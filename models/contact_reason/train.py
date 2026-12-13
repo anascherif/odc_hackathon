@@ -163,6 +163,15 @@ def main(argv: list[str]) -> None:
     if "--no-submit" not in argv:
         card["submission"] = write_submission("contact_reason", sub, "t3_contact_reason")
     write_card("contact_reason", card)
+    # stage-1 probabilities for every contact of the complaint files (out-of-fold for the training contacts),
+    # so that other models can use "what kind of contact this looks like" without seeing a label
+    rest = ctx[~ctx["contact_id"].isin(tr["contact_id"])]
+    p_rest = np.mean([m.predict(rest[base_feats]) for m in models1], axis=0)
+    proba = pd.concat([
+        pd.DataFrame(oof1, columns=[f"p_{c}" for c in CLASSES]).assign(contact_id=tr["contact_id"].values, source="out_of_fold"),
+        pd.DataFrame(p_rest, columns=[f"p_{c}" for c in CLASSES]).assign(contact_id=rest["contact_id"].values, source="model"),
+    ])
+    proba.to_parquet(paths.FEATURES / "contact_family_proba.parquet", index=False)
     lab = tr[["contact_id"]].assign(family=tr["type_reclamation"].values, family_source=tr["label_source"].values)
     prd = sub.rename(columns={"type_reclamation": "family"}).assign(family_source="model")
     pd.concat([lab, prd]).to_parquet(paths.FEATURES / "contact_family.parquet", index=False)
