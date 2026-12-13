@@ -61,8 +61,8 @@ def explain_churn(customer: str) -> dict:
     return {"result": {"customer": c["customer"], "product": c["product"], "churn": c["churn"], "global_score": c["global_score"],
                        "qoe": c["parts"]["qoe"]["score"], "value_month_tnd": c["value_month_tnd"], "value_is_assumed": c["value_is_assumed"],
                        "definition": "mobile: line inactive that month; Maxbox: box suspended that month",
-                       "model_test_period": {"month": "October 2026", "average_precision": test.get("average_precision"),
-                                             "lift_top_10_pct": test.get("lift_top10")},
+                       "model_test_period": {"month": "October 2026", "average_precision": data.r1(test.get("average_precision"), 3),
+                                             "lift_in_top_10_pct": data.r1(test.get("lift_top10"), 1)},
                        "wording": "reasons are associations found by the model, not causes"},
             "proof": _proof("churn_scores", {"customer": c["customer"]}, "LightGBM probability for December 2026; reasons = largest positive contributions"),
             "ui_actions": [{"type": "open_panel", "panel": "customer", "id": c["customer"]}]}
@@ -186,15 +186,23 @@ def query_metric(metric: str, zone: str = "national", product: str = "all") -> d
         params = [] if z["level"] == "national" else [z["zone_id"]]
         prod = " AND p.product = ?" if product in ("mobile", "maxbox") else ""
         params += [product] if prod else []
-        o = data.rows(f"""SELECT sum(p.churn_p) AS churners, sum(12 * p.value_month_tnd * p.churn_p) AS tnd, count(*) AS customers
+        o = data.rows(f"""SELECT sum(p.churn_p) AS churners, sum(12 * p.value_month_tnd * p.churn_p) AS tnd, count(*) AS customers,
+                                 sqrt(sum(p.churn_p * (1 - p.churn_p))) AS sd
                           FROM {data.t('priority_customers')} p LEFT JOIN {data.t('dim_site')} d USING (site_code) WHERE {where}{prod}""", params)[0]
         card = data.model_card("churn") or {}
-        return {"result": {"metric": metric, "zone": z["zone_name"], "product": product, "month": "December 2026",
-                           "value": data.r1(o["churners"], 0) if metric == "expected_churners" else data.r1(o["tnd"], 0),
-                           "unit": "customers (sum of probabilities)" if metric == "expected_churners" else "TND per year at risk",
-                           "customers": o["customers"], "is_a_forecast": True,
-                           "model_average_precision_on_test_month": (card.get("backtest_B_both_lines") or {}).get("average_precision"),
-                           "caution": "a forecast, not a certainty; mobile is a sample; Maxbox value uses an assumed price"},
+        ap = (card.get("backtest_B_both_lines") or {}).get("average_precision")
+        res = {"metric": metric, "zone": z["zone_name"], "product": product,
+               "forecast_exists_only_for": "December 2026 (the month after the last data); no forecast exists for any later month",
+               "customers": o["customers"], "is_a_forecast": True,
+               "model_average_precision_on_test_month_october": data.r1(ap, 3),
+               "caution": "a forecast, not a certainty; mobile is a sample of customers; Maxbox value uses an assumed price"}
+        if metric == "expected_churners":
+            res.update({"expected": data.r1(o["churners"], 0), "range_low": data.r1(o["churners"] - 1.645 * o["sd"], 0),
+                        "range_high": data.r1(o["churners"] + 1.645 * o["sd"], 0), "unit": "customers",
+                        "range_meaning": "90 % range if the probabilities are well calibrated"})
+        else:
+            res.update({"value_tnd_per_year": data.r1(o["tnd"], 0)})
+        return {"result": res,
                 "proof": _proof("priority_customers, churn_scores", {"zone": z["zone_name"], "product": product}, "sum of churn probabilities; value = 12 x monthly value x probability")}
     return {"error": f"unknown metric '{metric}'"}
 

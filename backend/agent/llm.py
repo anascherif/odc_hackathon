@@ -14,9 +14,15 @@ import urllib.request
 from . import tools as T
 
 
+import re
+
+_THINK = re.compile(r"<thinking>.*?</thinking>", re.S)
+
+
 class Turn:
     def __init__(self, text: str = "", calls: list[dict] | None = None, raw=None):
-        self.text, self.calls, self.raw = text, calls or [], raw
+        # some models write their reasoning between <thinking> tags: it is not part of the answer
+        self.text, self.calls, self.raw = _THINK.sub("", text).strip(), calls or [], raw
 
 
 # ---------------------------------------------------------------- Bedrock
