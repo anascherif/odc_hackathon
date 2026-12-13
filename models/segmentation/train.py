@@ -16,8 +16,10 @@ of "will this customer complain". So every contact gets a probability of being t
   unknown type                  -> P(not "other") for the product x P(technical) from the contact-reason model
 and history features are built the same way for every customer.
 
-Two checks are reported: the hub's own procedure on the probability label (all customers), and a
-plain AUC on the customers whose contacts are all typed (exact labels).
+The check reported is the hub's own procedure applied to the probability label, on all customers.
+(An AUC restricted to the sampled customers is not used: they were sampled because they have a typed
+contact somewhere in the year, so one with no history must have it in the test month, which reverses
+the relation between history and outcome inside that group.)
 """
 from __future__ import annotations
 
@@ -111,10 +113,17 @@ def build_panel() -> tuple[pd.DataFrame, dict]:
         soft.append(f"sum(coalesce(cm.{col}, 0)) OVER ({w} RANGE BETWEEN 5 PRECEDING AND CURRENT ROW) AS {col}_6")
         soft.append(f"sum(coalesce(cm.{col}, 0)) OVER ({w} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS {col}_ever")
     soft.append(f"f.mi - max(CASE WHEN cm.st >= 0.5 THEN f.mi END) OVER ({w} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_since_soft_tech")
+    # how much the other customers of the same home site called for technical reasons this month and over 3 months
+    soft.append("avg(coalesce(cm.st, 0)) OVER (PARTITION BY f.home_site, f.ligne_pdt, f.mi) AS site_tech_rate_now")
+    soft.append("avg(coalesce(cm.p_any_tech, 0)) OVER (PARTITION BY f.home_site, f.ligne_pdt, f.mi) AS site_tech_share_now")
+    soft.append("avg(coalesce(cm.p_any_tech, 0)) OVER (PARTITION BY f.localisation, f.ligne_pdt, f.mi) AS gov_tech_share_now")
+    soft.append("avg(coalesce(cm.p_any_tech, 0)) OVER (PARTITION BY f.offer_name, f.mi) AS offer_tech_share_now")
+    soft.append("coalesce(cm.p_any_tech, 0) AS p_any_tech_now")
+    soft.append(f"max(coalesce(cm.p_any_tech, 0)) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING) AS p_any_tech_lag1")
+    soft.append(f"max(coalesce(cm.p_any_tech, 0)) OVER ({w} RANGE BETWEEN 2 PRECEDING AND 2 PRECEDING) AS p_any_tech_lag2")
     df = con.execute(f"""
       SELECT f.*, {", ".join(soft)},
-             coalesce(nx.p_any_tech, 0.0) AS label_tech,
-             (f.msisdn IN (SELECT msisdn FROM '{S}/task_contact_reason_train.parquet'))::INT AS exact_labels
+             coalesce(nx.p_any_tech, 0.0) AS label_tech
       FROM '{F}/features_customer_month.parquet' f
       LEFT JOIN cm ON cm.msisdn = f.msisdn AND cm.mi = f.mi
       LEFT JOIN cm nx ON nx.msisdn = f.msisdn AND nx.mi = f.mi + 1""").df()
@@ -171,12 +180,9 @@ def main(argv: list[str]) -> None:
         layout_auc = {name: float(np.mean([hub_like_auc(bands(p, e), y, s) for s in range(60)])) for name, e in LAYOUTS.items()}
         best = max(layout_auc, key=layout_auc.get)
         edges = LAYOUTS[best]
-        ex = va["exact_labels"].values == 1
-        res = {"validation_customers": int(len(va)), "technical_rate_november": float(y.mean()), "positives": float(y.sum()),
+        res = {"validation_customers": int(len(va)), "technical_rate_november": float(y.mean()), "expected_positives": float(y.sum()),
                "auc_score": soft_auc(p, y), "hub_like_auc_by_layout": layout_auc, "layout": best,
                "auc_past_contact_rule": soft_auc(va["n_contacts_all"].values.astype(float), y),
-               "exact_label_customers": int(ex.sum()), "exact_label_positives": int((y[ex] > 0.5).sum()),
-               "auc_on_exact_labels": float(roc_auc_score((y[ex] > 0.5).astype(int), p[ex])) if (y[ex] > 0.5).sum() > 0 else None,
                "rate_by_band": pd.Series(y).groupby(bands(p, edges)).mean().round(5).to_dict()}
         full = d[(d["as_of"] >= 202603) & (d["as_of"] <= 202610)]
         now = d[(d["as_of"] == 202611) & d["msisdn"].isin(ids)]
@@ -192,8 +198,7 @@ def main(argv: list[str]) -> None:
         imp = pd.Series(finals[0].feature_importance("gain"), index=feats).sort_values(ascending=False)
         res["top_features_by_gain"] = [{"feature": f, "gain_share": round(float(v / imp.sum()), 4)} for f, v in imp.head(15).items()]
         card["lines"][key] = res
-        print(f"[{key}] Nov expected positives={res['positives']:.0f} AUC score={res['auc_score']:.4f} past-contact rule={res['auc_past_contact_rule']:.4f} "
-              f"| exact-label customers: {res['exact_label_customers']} ({res['exact_label_positives']} positives) AUC={res['auc_on_exact_labels']}")
+        print(f"[{key}] Nov expected positives={res['expected_positives']:.0f} AUC score={res['auc_score']:.4f} past-contact rule={res['auc_past_contact_rule']:.4f}")
         print(f"        hub-like AUC by layout: { {k: round(v, 4) for k, v in layout_auc.items()} } -> {best}", flush=True)
     allseg = pd.concat(out)
     allseg.to_parquet(paths.FEATURES / "segment_risk.parquet", index=False)
