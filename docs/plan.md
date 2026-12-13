@@ -42,6 +42,10 @@ These replace earlier assumptions wherever they differ. Details are in the model
 | Global score | Fully measured: 44,038 Maxbox customers (1.7 % below 65) and 21,197 mobile (9.2 %) | Most zones fall in the first map bucket. Governorates above 10 %: Sidi Bou Zid, Kairouan, Kassérine, Zaghouan |
 | Triage | Of 10,637 customers with QoE below 65: about 15 % network, 68 % customer side, 16 % undetermined, under 1 % device | Most bad experiences are not explained by the network of the place |
 | Site geography | 94 % of sites matched to a delegation by name, the rest by position; 58 sites have neither town nor coordinates | All 264 delegations have sites |
+| Twin transfer model | On 4G, a cell's daily KPIs explain 21 to 28 % of the variation of its sessions' QoE notes (held-out days and held-out sites). On 5G the link is not measurable (R² under 0.05): 5G sessions carry the name of their 4G anchor cell, and site-level 5G KPIs do not predict them | The twin estimates QoE gains for 4G sessions only, as a range. For 5G sessions it says "not estimated" |
+| Later-dated data in the churn task | The test customers were removed from the voice file and from complaints after 30 September, but they are still in the user-plane files (November and December) | A model using them scores 0.587 against 0.490 on the same validation, but it uses what the organisers meant to hide. The clean model is the one in the app and the recommended submission |
+| Typed contacts | Only the customers sampled for the contact tasks have typed contacts | Any feature or label built from typed contacts alone describes the sampling, not the customer. The segmentation label is a probability defined for every contact; churn drops typed counts |
+| Agent on Bedrock Nova Lite | It picks the right tool in about 2 seconds, but it sometimes returns nothing, invents a filter or a fix name, or misstates a unit | By default the answer is the sentence written by the tool itself; the model only chooses the tool and its arguments. Filters not named in the question are dropped, and approvals are always worded by the tool |
 
 ---
 
