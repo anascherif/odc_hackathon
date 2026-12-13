@@ -25,13 +25,16 @@ from models.common.cards import write_card
 from pipeline.common import paths
 from pipeline.common.db import connect
 
-# feature -> direction of its effect on every note (+1 helps, -1 hurts, 0 free)
+# feature -> direction of its effect on every note (+1 helps, -1 hurts)
+# Sessions on 5G carry the name of their 4G anchor cell, so a 5G row has the anchor cell's 4G KPIs
+# plus the 5G KPIs of the same site (mean of its 5G cells that day).
 FEATURES = {
     "4g": {"dl_prb_load_pct": -1, "ul_prb_load_pct": -1, "dl_user_thr_mbps": 1, "avg_cqi": 1, "drop_rate_pct": -1,
            "avg_rrc_users": -1, "dl_radio_delay_ms": -1, "avg_ue_queued_dl": -1, "cssr_pct": 1},
-    "5g": {"dl_prb_load_pct": -1, "ul_prb_load_pct": -1, "dl_user_thr_kbps": 1, "avg_cqi": 1, "drb_drop_rate_pct": -1,
-           "avg_nsa_users": -1, "avg_ue_queued_dl": -1, "sgnb_add_sr_pct": 1},
+    "5g": {"dl_prb_load_pct": -1, "avg_cqi": 1, "avg_rrc_users": -1, "drop_rate_pct": -1,
+           "d5_prb": -1, "d5_thr": 1, "d5_drop": -1, "d5_access": 1, "d5_users": -1},
 }
+RAT = {"4g": "EUTRAN", "5g": "NR"}
 TARGETS = {"throughput": ("thr_g", "thr_d", "thr_e"), "latency": ("lat_g", "lat_d", "lat_e"), "reliability": ("rel_g", "rel_d", "rel_e")}
 MIN_EVENTS = 30
 PARAMS = dict(objective="regression", learning_rate=0.05, num_leaves=15, min_data_in_leaf=100, feature_fraction=0.9,
@@ -40,16 +43,20 @@ PARAMS = dict(objective="regression", learning_rate=0.05, num_leaves=15, min_dat
 
 def load(techno: str) -> pd.DataFrame:
     con = connect(threads=6)
-    feats = ", ".join(f"k.{c}" for c in FEATURES[techno])
+    k_cols = [c for c in FEATURES[techno] if not c.startswith("d5_")]
+    s_cols = [c for c in FEATURES[techno] if c.startswith("d5_")]
+    feats = ", ".join([f"k.{c}" for c in k_cols] + [f"sd.{c}" for c in s_cols])
+    site = "coalesce(c.site_code, left(q.cell, 8))"
     return con.execute(f"""
       WITH q AS (
         SELECT cell, day, sum(sessions) AS sessions, sum(customers) AS customers,
                {", ".join(f"sum({c}) AS {c}" for t in TARGETS.values() for c in t)}
-        FROM '{paths.mart('qoe_cell_daily')}' GROUP BY 1, 2
+        FROM '{paths.mart('qoe_cell_daily')}' WHERE rat = '{RAT[techno]}' GROUP BY 1, 2
       )
-      SELECT q.*, {feats}, coalesce(c.site_code, left(q.cell, 8)) AS site_code
-      FROM q JOIN '{paths.SLIM}/kpi_daily/kpi_radio_{techno}_daily.parquet' k ON k.cell = q.cell AND k.date = q.day
-      LEFT JOIN '{paths.mart('dim_cell')}' c ON c.cell_name = q.cell""").df()
+      SELECT q.*, {feats}, {site} AS site_code
+      FROM q JOIN '{paths.SLIM}/kpi_daily/kpi_radio_4g_daily.parquet' k ON k.cell = q.cell AND k.date = q.day
+      LEFT JOIN '{paths.mart('dim_cell')}' c ON c.cell_name = q.cell
+      LEFT JOIN '{paths.FEATURES}/site_day.parquet' sd ON sd.site_code = {site} AND sd.date = q.day""").df()
 
 
 def wmae(y, p, w) -> float:
