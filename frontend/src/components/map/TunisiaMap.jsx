@@ -226,6 +226,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
   const hoverRef = useRef({ src: null, id: null });
   const introDone = useRef(false);
   const scopeKey = useRef('');
+  const restored = useRef(lastCam); // the camera saved by the previous visit, read before this map saves its own
   scopeKey.current = `${scope.gov || ''}|${scope.deleg || ''}|${scope.site || ''}`;
   const [ready, setReady] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -273,8 +274,8 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
           layers: [{ id: 'basemap-layer', type: 'raster', source: 'basemap', minzoom: 0, maxzoom: 22 }],
         },
         // back on the page: open where the user left the camera, with no opening flight
-        ...(lastCam
-          ? { center: lastCam.center, zoom: lastCam.zoom, pitch: lastCam.pitch, bearing: lastCam.bearing }
+        ...(restored.current
+          ? { center: restored.current.center, zoom: restored.current.zoom, pitch: restored.current.pitch, bearing: restored.current.bearing }
           : { bounds: TUNISIA, fitBoundsOptions: { padding: 40 }, pitch: 0, bearing: 0 }),
         minZoom: MIN_ZOOM,
         // The visible area never leaves this box around Tunisia: no Europe, no deep Sahara.
@@ -299,7 +300,8 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     map.on('load', () => {
       setProgress(55);
       // administrative separation: governorates, delegations
-      map.addSource('gov', { type: 'geojson', data: EMPTY, promoteId: 'gov_id' });
+      // boundaries: Map Tunisia (OSM, ODbL), credited as its licence asks
+      map.addSource('gov', { type: 'geojson', data: EMPTY, promoteId: 'gov_id', attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · <a href="https://github.com/Alaa-Taieb/map-tunisia" target="_blank" rel="noopener">Map Tunisia</a>' });
       map.addSource('del', { type: 'geojson', data: EMPTY, promoteId: 'deleg_id' });
       const hoverOpacity = (base) => ['case', ['boolean', ['feature-state', 'hover'], false], base + 0.2, base];
       map.addLayer({ id: 'gov-fill', type: 'fill', source: 'gov', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': hoverOpacity(0.45), 'fill-opacity-transition': { duration: 300 } } });
@@ -529,7 +531,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     const first = !introDone.current;
     introDone.current = true;
     // the camera was restored for this same selection: stay put
-    if (first && lastCam && lastCam.scope === scopeKey.current) return;
+    if (first && restored.current && restored.current.scope === scopeKey.current) return;
     frameRef.current(first ? 1200 : 1400);
   }, [ready, dataLoading, scope.gov, scope.deleg, scope.site, govGeo, delGeo, siteByName]);
 

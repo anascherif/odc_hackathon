@@ -57,3 +57,13 @@ cd frontend && npm install && npm run dev             # http://localhost:3001
 - **Associated, not caused.** Gaps around events are described as associated with the event. Simulations are labelled as hypotheses, with ranges.
 - **Nothing leaves without approval.** Every export and every action needs a preview and a confirmation, and each one is written to the audit log.
 - **Complaint text stays out.** It is read only by the contact-reason model and is never shown or sent to a language model.
+
+## Map boundaries
+
+The 24 governorates and the 279 delegations of the 2024 census come from
+[Map Tunisia](https://github.com/Alaa-Taieb/map-tunisia) by Alaa Taieb.
+Map data © OpenStreetMap contributors, ODbL 1.0. The map shows this credit.
+
+- **Rebuild the files:** clone that repository, then run `python scripts/build_boundaries.py <its folder>`.
+- **How sites are placed:** at startup the backend puts each site in the delegation drawn around it (`backend/services/geo_assign.py`).
+  This covers the 15 delegations created since 2014, which the 2014 codes in the marts lack.

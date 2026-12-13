@@ -1,4 +1,5 @@
 """Settings, the read-only DuckDB view over the Parquet tables, and config files."""
+import logging
 import os
 import threading
 from functools import lru_cache
@@ -10,6 +11,7 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
+log = logging.getLogger("netvision")
 
 DATA_MODE = os.getenv("DATA_MODE", "mock")  # mock | real
 DATA_DIR = ROOT / "data" / ("marts" if DATA_MODE == "real" else "mock")
@@ -41,6 +43,25 @@ def _has_col(src, col, con):
     return col in [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {src}").fetchall()]
 
 
+def _reassign_delegations(con):
+    """Sites take the delegation (and governorate) the map draws around them: 279 delegations of the 2024 census."""
+    from .services.geo_assign import assign_sites
+    rows = con.execute("SELECT site_code, longitude, latitude FROM dim_site WHERE latitude IS NOT NULL").fetchall()
+    found = assign_sites(rows)
+    if not found:
+        return
+    gov_names = dict(con.execute("SELECT gov_id, any_value(gouvernorat) FROM dim_site WHERE gov_id IS NOT NULL GROUP BY 1").fetchall())
+    con.execute("CREATE TEMP TABLE _site_deleg (site_code VARCHAR, deleg_id VARCHAR, ville VARCHAR, gov_id VARCHAR, gouvernorat VARCHAR)")
+    con.executemany("INSERT INTO _site_deleg VALUES (?, ?, ?, ?, ?)", [
+        (code, p["deleg_id"], p["deleg_name"], p["gov_id"], gov_names.get(p["gov_id"], p["gov_name"])) for code, p in found.items()])
+    moved = con.execute("""SELECT count(*) FROM dim_site d JOIN _site_deleg n USING (site_code)
+                           WHERE d.deleg_id IS DISTINCT FROM n.deleg_id""").fetchone()[0]
+    con.execute("""UPDATE dim_site SET deleg_id = n.deleg_id, ville = n.ville, gov_id = n.gov_id, gouvernorat = n.gouvernorat
+                   FROM _site_deleg n WHERE dim_site.site_code = n.site_code""")
+    con.execute("DROP TABLE _site_deleg")
+    log.info("delegations: %d of %d located sites placed, %d moved to another delegation", len(found), len(rows), moved)
+
+
 def _real_views(con, d):
     """Build the views the API reads (same names and columns as the mock) from the real marts."""
     f = lambda t: f"read_parquet('{(d / f'{t}.parquet').as_posix()}')"
@@ -55,6 +76,7 @@ def _real_views(con, d):
                    coalesce(map_lat, latitude) AS latitude, coalesce(map_lon, longitude) AS longitude, technos
             FROM {f('dim_site')}""")
         _present.add("dim_site")
+        _reassign_delegations(con)
     if has("customer_scores") and has("dim_site"):
         opt = lambda t, sql: sql if has(t) else ""
         con.execute(f"""CREATE TABLE customer_scores AS
