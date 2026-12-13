@@ -56,7 +56,7 @@ def main() -> None:
     te = test[["msisdn"]].merge(df, on="msisdn", how="left")
     y = tr["churn_oct"].values
     res = {}
-    params = {**PARAMS, "num_leaves": 31, "min_data_in_leaf": 100, "learning_rate": 0.05}
+    params = {**PARAMS, "num_leaves": 31, "min_data_in_leaf": 100, "learning_rate": 0.08, "num_threads": 3}
     rounds = {}
     for name, feats in (("clean (no SmartCare)", base), ("with SmartCare", base + SC)):
         oof, its = np.zeros(len(tr)), []
