@@ -1,5 +1,6 @@
 {
   "question": "Why is Kasserine red?",
+  "recorded_at": "2026-12-13 20:01",
   "answer": "Kass\u00e9rine is yellow on the map: 64 of 532 measured customers (12.0 %) have a global score below 65. Mean scores: QoE 78.8, network (QoS) 90.5, behaviour 53.4. Among customers with a bad QoE, the probable origin is the network for 32, the customer side for 33, the device for 0, and undetermined for 56. The first site to look at is Z14_0021 (probable network cause: saturation).",
   "trace": [
     {
@@ -10,11 +11,32 @@
       "dropped_args_not_in_question": null,
       "added_args_from_question": null,
       "ok": true,
-      "ms": 39,
+      "ms": 42,
+      "error": null
+    },
+    {
+      "tool": "explain_zone",
+      "args": {
+        "zone": "Kasserine"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 42,
       "error": null
     }
   ],
   "ui_actions": [
+    {
+      "type": "map_navigate",
+      "level": "governorate",
+      "id": "TN42"
+    },
+    {
+      "type": "open_panel",
+      "panel": "zone",
+      "id": "TN42"
+    },
     {
       "type": "map_navigate",
       "level": "governorate",
@@ -38,11 +60,22 @@
       },
       "formula": "global = 0.4 behaviour + 0.2 QoS + 0.4 QoE; share_below_65 = customers below 65 / measured customers",
       "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    },
+    {
+      "tool": "explain_zone",
+      "table": "agg_zone, priority_sites",
+      "filters": {
+        "zone": "Kass\u00e9rine",
+        "level": "governorate",
+        "product": "all"
+      },
+      "formula": "global = 0.4 behaviour + 0.2 QoS + 0.4 QoE; share_below_65 = customers below 65 / measured customers",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     }
   ],
   "provider": "bedrock:amazon.nova-lite-v1:0",
   "recorded": false,
   "written_by": "tool templates",
   "unsupported_numbers": [],
-  "seconds": 1.2
+  "seconds": 2.5
 }

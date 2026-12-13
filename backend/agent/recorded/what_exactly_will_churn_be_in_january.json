@@ -1,31 +1,197 @@
 {
   "question": "What exactly will churn be in January?",
-  "answer": "No forecast exists for the month you asked about; the only forecast is for December 2026. For December 2026 the model expects between 2154 and 2291 churning customers in Tunisia (among 159931 customers in the data; mobile is a sample). This is a forecast, not a certainty: on its test month (October) the model's average precision was 0.493.",
+  "recorded_at": "2026-12-13 20:01",
+  "answer": "Forecast for Tunisia, 2026-12-11 to 2027-01-07: mean network score around 92.3; 8 of 2631 sites have at least one day whose low range goes under 65. The weakest: Z17_0028 (low range 36.5), Z50_0276 (low range 56.4), Z38_0037 (low range 57.4). A forecast, not a certainty: mean error on the test weeks was 1.54 to 1.67 points, and 87.1 % of real values fell inside the range.",
   "trace": [
     {
-      "tool": "query_metric",
+      "tool": "get_forecast",
       "args": {
-        "month": "2023-01",
-        "metric": "expected_churners"
+        "zone": "national"
       },
       "dropped_args_not_in_question": null,
       "added_args_from_question": null,
       "ok": true,
-      "ms": 32,
+      "ms": 40,
+      "error": null
+    },
+    {
+      "tool": "get_forecast",
+      "args": {
+        "zone": "national"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 42,
+      "error": null
+    },
+    {
+      "tool": "get_forecast",
+      "args": {
+        "zone": "national"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 40,
+      "error": null
+    },
+    {
+      "tool": "get_forecast",
+      "args": {
+        "zone": "national"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 41,
+      "error": null
+    },
+    {
+      "tool": "get_forecast",
+      "args": {
+        "zone": "national"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 40,
+      "error": null
+    },
+    {
+      "tool": "get_forecast",
+      "args": {
+        "zone": "national"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 41,
       "error": null
     }
   ],
-  "ui_actions": [],
+  "ui_actions": [
+    {
+      "type": "map_navigate",
+      "level": "national",
+      "id": "TN"
+    },
+    {
+      "type": "set_filters",
+      "filters": {
+        "layer": "forecast"
+      }
+    },
+    {
+      "type": "map_navigate",
+      "level": "national",
+      "id": "TN"
+    },
+    {
+      "type": "set_filters",
+      "filters": {
+        "layer": "forecast"
+      }
+    },
+    {
+      "type": "map_navigate",
+      "level": "national",
+      "id": "TN"
+    },
+    {
+      "type": "set_filters",
+      "filters": {
+        "layer": "forecast"
+      }
+    },
+    {
+      "type": "map_navigate",
+      "level": "national",
+      "id": "TN"
+    },
+    {
+      "type": "set_filters",
+      "filters": {
+        "layer": "forecast"
+      }
+    },
+    {
+      "type": "map_navigate",
+      "level": "national",
+      "id": "TN"
+    },
+    {
+      "type": "set_filters",
+      "filters": {
+        "layer": "forecast"
+      }
+    },
+    {
+      "type": "map_navigate",
+      "level": "national",
+      "id": "TN"
+    },
+    {
+      "type": "set_filters",
+      "filters": {
+        "layer": "forecast"
+      }
+    }
+  ],
   "pending_action": null,
   "proof": [
     {
-      "tool": "query_metric",
-      "table": "priority_customers, churn_scores",
+      "tool": "get_forecast",
+      "table": "forecast_site_day, model card forecast",
       "filters": {
-        "zone": "Tunisia",
-        "product": "all"
+        "zone": "Tunisia"
       },
-      "formula": "sum of churn probabilities; value = 12 x monthly value x probability",
+      "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    },
+    {
+      "tool": "get_forecast",
+      "table": "forecast_site_day, model card forecast",
+      "filters": {
+        "zone": "Tunisia"
+      },
+      "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    },
+    {
+      "tool": "get_forecast",
+      "table": "forecast_site_day, model card forecast",
+      "filters": {
+        "zone": "Tunisia"
+      },
+      "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    },
+    {
+      "tool": "get_forecast",
+      "table": "forecast_site_day, model card forecast",
+      "filters": {
+        "zone": "Tunisia"
+      },
+      "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    },
+    {
+      "tool": "get_forecast",
+      "table": "forecast_site_day, model card forecast",
+      "filters": {
+        "zone": "Tunisia"
+      },
+      "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    },
+    {
+      "tool": "get_forecast",
+      "table": "forecast_site_day, model card forecast",
+      "filters": {
+        "zone": "Tunisia"
+      },
+      "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
       "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     }
   ],
@@ -33,5 +199,5 @@
   "recorded": false,
   "written_by": "tool templates",
   "unsupported_numbers": [],
-  "seconds": 0.9
+  "seconds": 3.9
 }

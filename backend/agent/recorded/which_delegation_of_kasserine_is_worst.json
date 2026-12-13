@@ -1,0 +1,48 @@
+{
+  "question": "Which delegation of Kasserine is worst?",
+  "recorded_at": "2026-12-13 20:01",
+  "answer": "By share of measured customers with a global score below 65, the worst delegation in Kass\u00e9rine is Foussana at 29.2 % (14 of 48 measured customers below 65; orange on the map). Next: Sbiba (21.2 %), Thala (21.1 %), Feriana (14.0 %). Only zones with at least 20 measured customers are ranked.",
+  "trace": [
+    {
+      "tool": "rank_zones",
+      "args": {
+        "parent": "Kasserine",
+        "level": "delegation",
+        "metric": "share_below_65",
+        "order": "worst"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 15,
+      "error": null
+    }
+  ],
+  "ui_actions": [
+    {
+      "type": "map_navigate",
+      "level": "delegation",
+      "id": "TN4261"
+    }
+  ],
+  "pending_action": null,
+  "proof": [
+    {
+      "tool": "rank_zones",
+      "table": "agg_zone",
+      "filters": {
+        "level": "delegation",
+        "product": "all",
+        "scope": "Kass\u00e9rine",
+        "min_measured": 20
+      },
+      "formula": "zones ordered by share of measured customers with a global score below 65; aggregate of customer_scores, measured customers only",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    }
+  ],
+  "provider": "bedrock:amazon.nova-lite-v1:0",
+  "recorded": false,
+  "written_by": "tool templates",
+  "unsupported_numbers": [],
+  "seconds": 5.8
+}

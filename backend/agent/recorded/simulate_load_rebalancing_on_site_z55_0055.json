@@ -1,0 +1,50 @@
+{
+  "question": "Simulate load rebalancing on site Z55_0055.",
+  "recorded_at": "2026-12-13 20:02",
+  "answer": "Simulation, hypothesis. Load rebalancing on site Z55_0055 (probable cause: saturation): the network score would go from 79.2 to between 86.8 and 92.9. It would help 6 to 6 of the 18 customers with a QoE below 65, and bring 1 to 3 of them above 65. 10 of the unhappy customers have a probable customer-side or device problem, which a network fix does not solve. Assumed cost of the fix: 2000 TND. Churn avoided is not estimated.",
+  "trace": [
+    {
+      "tool": "simulate_fix",
+      "args": {
+        "site": "Z55_0055",
+        "fix": "load_rebalancing"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 241,
+      "error": null
+    }
+  ],
+  "ui_actions": [
+    {
+      "type": "map_navigate",
+      "level": "site",
+      "id": "Z55_0055"
+    },
+    {
+      "type": "open_panel",
+      "panel": "twin",
+      "id": "Z55_0055",
+      "fix": "load_rebalancing"
+    }
+  ],
+  "pending_action": null,
+  "proof": [
+    {
+      "tool": "simulate_fix",
+      "table": "kpi daily (4G), transfer model, customer_scores, triage",
+      "filters": {
+        "site": "Z55_0055",
+        "fix": "load_rebalancing"
+      },
+      "formula": "fix -> KPIs (reference recovery rate) -> QoS (engine thresholds) -> QoE (transfer model, 4G sessions) -> customers; range = half to full recovery rate",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    }
+  ],
+  "provider": "bedrock:amazon.nova-lite-v1:0",
+  "recorded": false,
+  "written_by": "tool templates",
+  "unsupported_numbers": [],
+  "seconds": 6.3
+}

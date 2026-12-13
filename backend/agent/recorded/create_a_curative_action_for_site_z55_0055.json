@@ -1,0 +1,49 @@
+{
+  "question": "Create a curative action for site Z55_0055.",
+  "recorded_at": "2026-12-13 20:02",
+  "answer": "A curative action is ready for your approval: load rebalancing on site Z55_0055 (probable cause: saturation). After approval it enters the plan as 'to validate'.",
+  "trace": [
+    {
+      "tool": "create_action",
+      "args": {
+        "site": "Z55_0055"
+      },
+      "dropped_args_not_in_question": {
+        "note": ""
+      },
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 26,
+      "error": null
+    }
+  ],
+  "ui_actions": [],
+  "pending_action": {
+    "type": "create_action",
+    "preview": {
+      "site": "Z55_0055",
+      "fix": "load rebalancing",
+      "probable_cause": "saturation",
+      "customers_below_65": 16,
+      "owner": "Radio team",
+      "status_after_approval": "to validate",
+      "note": ""
+    }
+  },
+  "proof": [
+    {
+      "tool": "create_action",
+      "table": "priority_sites",
+      "filters": {
+        "site": "Z55_0055"
+      },
+      "formula": "action proposed from the probable network cause; a person validates",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    }
+  ],
+  "provider": "bedrock:amazon.nova-lite-v1:0",
+  "recorded": false,
+  "written_by": "tool templates",
+  "unsupported_numbers": [],
+  "seconds": 12.5
+}

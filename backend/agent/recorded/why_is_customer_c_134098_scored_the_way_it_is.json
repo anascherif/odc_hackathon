@@ -1,0 +1,42 @@
+{
+  "question": "Why is customer C-134098 scored the way it is?",
+  "recorded_at": "2026-12-13 20:02",
+  "answer": "Customer C-134098 (mobile, Zaghouan) has a global score of 69.7/100 (degraded). It is 0.4 x behaviour (72.5) + 0.2 x QoS (75.2) + 0.4 x QoE (64.1). The lowest part is qoe at 64.1.",
+  "trace": [
+    {
+      "tool": "explain_score",
+      "args": {
+        "customer": "C-134098"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 92,
+      "error": null
+    }
+  ],
+  "ui_actions": [
+    {
+      "type": "open_panel",
+      "panel": "customer",
+      "id": "C-134098"
+    }
+  ],
+  "pending_action": null,
+  "proof": [
+    {
+      "tool": "explain_score",
+      "table": "customer_scores",
+      "filters": {
+        "customer": "C-134098"
+      },
+      "formula": "global = 0.4 x behaviour + 0.2 x QoS + 0.4 x QoE; note = 100 x (good + 0.5 x degraded) / eligible",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    }
+  ],
+  "provider": "bedrock:amazon.nova-lite-v1:0",
+  "recorded": false,
+  "written_by": "tool templates",
+  "unsupported_numbers": [],
+  "seconds": 1.6
+}
