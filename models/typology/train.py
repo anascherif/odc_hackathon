@@ -33,6 +33,47 @@ def fit_predict(xtr, ytr, xte, n_class, leaves, rounds, seed=7):
     return lgb.train(params, lgb.Dataset(xtr, ytr), rounds).predict(xte)
 
 
+def prepare():
+    """Training and test rows with features, and the grouped target for rare codes."""
+    ctx = load_context()
+    train = pd.read_parquet(paths.SLIM / "task_typology_train.parquet")
+    test = pd.read_parquet(paths.SLIM / "task_typology_test.parquet")
+    train["code"] = train["typologie"].str.split("-").str[0].str.strip()
+    train["family"] = train["code"].str.extract(r"^([A-Z]+)")[0]
+    # what kind of contact this looks like, from the contact-reason model (out-of-fold where it was trained on the row)
+    proba_file = paths.FEATURES / "contact_family_proba.parquet"
+    if proba_file.exists():
+        ctx = ctx.merge(pd.read_parquet(proba_file).drop(columns=["source"]), on="contact_id", how="left")
+    # typologies the same customer was given BEFORE this contact (the lot keeps them for contacts outside the task)
+    meta = pd.read_parquet(paths.SLIM / "complaints_meta.parquet", columns=["contact_id", "msisdn", "creation_date", "typologie"])
+    # only contacts outside the task: a test customer's task contacts have no typology, so a train customer's must not be used either
+    task_ids = set(train["contact_id"]) | set(test["contact_id"])
+    known = meta[meta["typologie"].notna() & ~meta["contact_id"].isin(task_ids)].copy()
+    known["prefix"] = known["typologie"].str.extract(r"^([A-Z]+)")[0]
+    known["kcode"] = known["typologie"].str.split("-").str[0].str.strip()
+    cur = meta[["contact_id", "msisdn", "creation_date"]].merge(
+        known[["msisdn", "creation_date", "prefix", "kcode", "contact_id"]].rename(columns={"creation_date": "kd", "contact_id": "kid"}), on="msisdn")
+    cur = cur[(cur["kd"] < cur["creation_date"])].sort_values("kd")
+    prior = cur.groupby("contact_id").agg(prior_typed=("kid", "count"), last_prefix=("prefix", "last"), last_code=("kcode", "last"),
+                                           prior_ret=("prefix", lambda x: (x == "RET").sum()), prior_rec=("prefix", lambda x: (x == "REC").sum()),
+                                           prior_inf=("prefix", lambda x: (x == "INF").sum()), prior_ach=("prefix", lambda x: (x == "ACH").sum())).reset_index()
+    ctx = ctx.merge(prior, on="contact_id", how="left")
+    for c in ("last_prefix", "last_code"):
+        ctx[c] = ctx[c].astype("category")
+    feats = [c for c in ctx.columns if c not in DROP]
+    tr = train[["contact_id", "code", "family"]].merge(ctx, on="contact_id", how="left")
+    te = test[["contact_id"]].merge(ctx, on="contact_id", how="left")
+
+    counts = tr["code"].value_counts()
+    top_code = counts.index[0]
+    tr["target"] = np.where(tr["code"].map(counts) >= MIN_COUNT, tr["code"], "RARE_" + tr["family"])
+    targets = sorted(tr["target"].unique())
+    t_idx = {t: i for i, t in enumerate(targets)}
+    y = tr["target"].map(t_idx).values
+    rare_answer = {t: tr.loc[tr["target"] == t, "code"].value_counts().index[0] for t in targets}
+    return tr, te, feats, y, targets, rare_answer, tr["code"].values
+
+
 def main(argv: list[str]) -> None:
     t0 = time.time()
     ctx = load_context()
