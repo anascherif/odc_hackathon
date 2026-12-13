@@ -79,3 +79,12 @@ qos:                        # network score per cell and site (plan Part F2). so
         - [saturation, tch_blocking_pct, 0.5, 2, false]
         - [coverage, drop_rate_speech_pct, 0.5, 1.5, false]
         - [coverage, ho_sr_pct, 98, 95, true]
+
+behaviour:                  # plan Part F3. Trends compare the last 3 months with the 3 months before.
+  trend_ratio: {good: 0.9, degraded: 0.6}                  # source: team
+  sos_share: {good: 0.1, degraded: 0.3}                    # SOS credit bought / top-ups (source: team)
+  mobile_weights: {activity: 25, usage: 20, recharge: 20, sos: 10, options: 10, complaints: 15}
+  maxbox_weights: {activity: 35, usage: 35, complaints: 30}   # top-up, SOS and revenue columns are empty for Maxbox
+  multi_complainer_contacts: 3                             # contacts in one month (source: brief)
+value:
+  terciles: [0.3333, 0.6667]                               # value segment inside each product line
