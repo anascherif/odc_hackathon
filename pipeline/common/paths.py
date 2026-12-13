@@ -21,12 +21,13 @@ REGION = "eu-north-1"
 LOT = "Data/lot_teams/"
 COMP = "Data/competition/"
 
-# Task folders, numbered as in the organisers' guide.
+# Task folders as they are in the bucket since 13 December 16:13 (the organisers renumbered them
+# and replaced the text classification task with a typology task without text).
 TASKS = {
     "churn": COMP + "t1_churn/",
-    "complaints": COMP + "t3_complaints/",
-    "contact_reason": COMP + "t4_contact_reason/",
-    "segmentation": COMP + "t5_segmentation/",
+    "typology": COMP + "t2_typology/",
+    "contact_reason": COMP + "t3_contact_reason/",
+    "segmentation": COMP + "t4_segmentation/",
 }
 
 
