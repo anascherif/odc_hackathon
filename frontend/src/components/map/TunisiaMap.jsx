@@ -114,10 +114,11 @@ function getCellStatus(r) {
 }
 
 const FLAGGED = ['any', ['to-boolean', ['get', 'congested']], ['to-boolean', ['get', 'hotspot']]];
-const SITE_ZONE_OPACITY = 0; // the zone's own fill steps aside for the pale tint below
 // the selected site's zone: its colour mixed with white (pastel), fairly opaque so the imagery calms down
 const PALE_MIX = 0.7;
-const PALE_OPACITY = 0.75;
+const PALE_OPACITY = 0.8;
+// only once zoomed in on the site, where its sectors are read; zoomed out the zone keeps its normal colour
+const PALE_ZOOM = [11.5, 12.5];
 function pale(hex) {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
   if (!m) return '#f2f2f2';
@@ -343,7 +344,8 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
       map.addLayer({ id: 'imada-inner', type: 'line', source: 'imada', filter: ['==', ['get', 'deleg_id'], '__none__'], paint: { 'line-color': '#ffffff', 'line-width': 1.4, 'line-opacity': 0.85 } });
       map.addSource('imada-lbl', { type: 'geojson', data: EMPTY });
       map.addSource('site-area', { type: 'geojson', data: EMPTY });
-      map.addLayer({ id: 'site-area', type: 'fill', source: 'site-area', paint: { 'fill-color': ['get', 'pale'], 'fill-opacity': PALE_OPACITY } });
+      map.addLayer({ id: 'site-area', type: 'fill', source: 'site-area', paint: { 'fill-color': ['get', 'pale'],
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], PALE_ZOOM[0], 0, PALE_ZOOM[1], PALE_OPACITY] } });
       map.addLayer({ id: 'gov-sel', type: 'line', source: 'gov', filter: ['==', ['get', 'gov_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3, 'line-blur': 0.5 } });
       map.addLayer({ id: 'del-sel', type: 'line', source: 'del', filter: ['==', ['get', 'deleg_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3, 'line-blur': 0.5 } });
       map.addLayer({ id: 'part-sel', type: 'line', source: 'part', filter: ['==', ['get', 'pid'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3.5, 'line-blur': 0.5 } });
@@ -529,7 +531,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     const zone = inImada ? imadaSrc.features.find((f) => f.properties.imada_id === selected.imada_id)
       : selected?.deleg_id && g ? delSrc.features.find((f) => f.properties.deleg_id === selected.deleg_id) : null;
     map.getSource('site-area').setData(zone ? { type: 'FeatureCollection', features: [{ ...zone, properties: { pale: pale(zone.properties.color) } }] } : EMPTY);
-    const fade = (key, id, base) => (id ? ['case', ['==', ['get', key], id], SITE_ZONE_OPACITY, base] : base);
+    const fade = (key, id, base) => base; // the pale layer covers the zone when zoomed in
     map.setPaintProperty('del-fill', 'fill-opacity', fade('deleg_id', !inImada && selected?.deleg_id, scope.deleg
       ? ['case', ['==', ['get', 'deleg_id'], scope.deleg], 0, hov(0.5, 0.3)]
       : hov(0.6, 0.4)));
