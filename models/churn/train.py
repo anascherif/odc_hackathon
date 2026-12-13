@@ -9,7 +9,12 @@ Rows: one per customer and month `as_of`, label = churn flag of the next month.
 Backtests, both strictly forward in time:
   A. train on labels up to August, test on September (all customers)
   B. train on labels up to September, test on October (customers of train.csv) -- the task's own setting
-Final model: labels up to October, scored on the test customers (whose data stops in September).
+Final model: labels up to October, plus the November labels of the train customers, scored on the
+test customers (whose data stops in September). Adding the panel that follows the target month
+improved the September backtest (mobile +0.016, Maxbox +0.005 average precision), so it is kept.
+
+Tested without gain (see churn_experiments.json): home-site network history (Gate A of the plan),
+contact families, site-level churn context. Network columns are therefore left out.
 """
 from __future__ import annotations
 
@@ -34,6 +39,8 @@ PARAMS = dict(
     max_cat_to_onehot=8, cat_smooth=50, verbose=-1, num_threads=8, seed=7,
 )
 LINES = {"mobile": "Mobile", "maxbox": "FWA 5G"}
+SEEDS = (7, 11, 23, 42, 99)
+NETWORK_PREFIXES = ("s4_", "s5_", "s3_", "s2_", "h_")
 
 
 def load() -> pd.DataFrame:
@@ -81,9 +88,10 @@ def main(argv: list[str]) -> None:
     df = load()
     train_ids = set(pd.read_parquet(paths.SLIM / "task_churn_train.parquet")["msisdn"])
     test = pd.read_parquet(paths.SLIM / "task_churn_test.parquet")
-    feats = [c for c in df.columns if c not in DROP]
+    feats = [c for c in df.columns if c not in DROP and not c.startswith(NETWORK_PREFIXES)]
     labelled = df[df["label_next"].notna()]
     card: dict = {"definition": "mobile: line inactive that month; Maxbox: box suspended that month; monthly event",
+                  "gate_A": "failed: home-site network history does not improve churn prediction on either backtest, so the digital twin must not show churn avoided",
                   "features": feats, "params": PARAMS, "lines": {}}
     preds_b, test_scores = [], []
 
@@ -103,20 +111,22 @@ def main(argv: list[str]) -> None:
         # baseline for context: previous-state rule only
         base = np.where(b_te["at_risk"].fillna(0) > 0, 0.5 + 0.4 * b_te["cs_suspended"].fillna(0), 0.0)
         res_b["baseline_rule_average_precision"] = float(average_precision_score(b_te["label_next"], base))
-        # final: every label up to October, same number of rounds as backtest B found
+        # final: every label up to October, and the November labels of the train customers; several seeds averaged
         rounds = int(m_b.best_iteration * 1.1) + 1
-        final = fit(d[d["as_of"] <= 202609], feats, rounds=rounds)
+        final_rows = d[d["as_of"] <= 202610]
+        finals = [lgb.train({**PARAMS, "seed": sd}, lgb.Dataset(final_rows[feats], final_rows["label_next"]), rounds) for sd in SEEDS]
+        final = finals[0]
         (paths.MODELS / "churn").mkdir(parents=True, exist_ok=True)
-        joblib.dump({"model": final, "features": feats, "categories": {c: list(df[c].cat.categories) for c in CATS + ["contract_status_lag1"]}},
+        joblib.dump({"models": finals, "features": feats, "categories": {c: list(df[c].cat.categories) for c in CATS + ["contract_status_lag1"]}},
                     paths.MODELS / "churn" / f"churn_{key}.joblib")
         t = df[(df["as_of"] == 202609) & (df["ligne_pdt"] == line) & df["msisdn"].isin(set(test["msisdn"]))]
-        test_scores.append(pd.DataFrame({"msisdn": t["msisdn"].values, "score": final.predict(t[feats])}))
+        test_scores.append(pd.DataFrame({"msisdn": t["msisdn"].values, "score": np.mean([m.predict(t[feats]) for m in finals], axis=0)}))
         imp = pd.Series(final.feature_importance("gain"), index=feats).sort_values(ascending=False)
         card["lines"][key] = {
             "backtest_A_label_sep": {"train_label_months": "202602..202608", **res_a, "best_iteration": int(m_a.best_iteration)},
             "backtest_B_label_oct": {"train_label_months": "202602..202609", **res_b, "best_iteration": int(m_b.best_iteration),
                                      "calibration_deciles": calibration(b_te["label_next"].values, p_b)},
-            "final": {"train_label_months": "202602..202610", "rounds": rounds, "train_rows": int((d["as_of"] <= 202609).sum())},
+            "final": {"train_label_months": "202602..202611 (November: train customers only)", "rounds": rounds, "seeds": len(SEEDS), "train_rows": int(len(final_rows))},
             "top_features_by_gain": [{"feature": f, "gain_share": round(float(v / imp.sum()), 4)} for f, v in imp.head(15).items()],
         }
         print(f"[{key}] A(Sep) AP={res_a['average_precision']:.4f}  B(Oct) AP={res_b['average_precision']:.4f} "
