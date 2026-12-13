@@ -1,0 +1,92 @@
+# T3 · QoE score per customer, from an explainable formula. No model is trained.
+#
+#   note(parameter) = 100 at the "good" value or better, 0 at the "bad" value or worse, straight line between
+#   QoE             = sum(weight x note) / sum(weight), over the parameters measured for the customer
+#
+# A parameter is "measured" when the customer has enough evidence for it (min_evidence). A parameter that is
+# not measured gives its weight to the others. A customer with nothing measured gets the neutral score.
+#
+# source: where the good / bad values come from. "dictionary" = the organisers' data dictionary,
+# "brief" = the challenge brief, "data" = read on the distribution of the customers (see docs/findings.md).
+
+neutral_score: 50
+min_evidence:
+  sessions: 20        # data sessions in the window (22/11 -> 10/12)
+  calls: 5            # voice calls in the window (12/11 -> 09/12)
+
+parameters:
+  # --- does the service work at all ---------------------------------------------------------------
+  outgoing_call_success:
+    label: Outgoing calls that connect
+    column: call_mo_fail_rate        # share of the customer's outgoing calls that did not connect
+    evidence: calls
+    good: 0.05
+    bad: 0.60
+    weight: 30
+    source: data
+    why: A call that does not connect is the most direct failure a mobile customer meets.
+  session_delivery:
+    label: Data sessions that deliver something
+    column: tiny_share               # share of sessions that brought back less than 10 KB
+    evidence: sessions
+    good: 0.10
+    bad: 0.60
+    weight: 20
+    source: data
+    why: A session that opens and brings back almost nothing is a page or an app that did not load.
+  download_answered:
+    label: Requests that get an answer
+    column: ul_heavier_share         # share of sessions where the customer sent more than was received
+    evidence: sessions
+    good: 0.05
+    bad: 0.50
+    weight: 20
+    source: data
+    why: Sending more than is received means the request left and the content did not come back.
+  # --- how good is the service when it works --------------------------------------------------------
+  packet_loss:
+    label: Packet loss
+    column: loss_mean                # mean downlink packet loss of the sessions, in %
+    evidence: sessions
+    good: 0.02
+    bad: 0.30
+    weight: 8
+    source: data
+    why: Lost packets are what the customer feels as freezes and reloads.
+  throughput:
+    label: Download speed
+    column: thr_med                  # median downlink throughput of sessions of 500 KB or more, kbit/s
+    evidence: sessions
+    good: 5000                       # dictionary, 4G user throughput: good from 5 000 kbit/s
+    bad: 1000
+    weight: 6
+    higher_is_better: true
+    source: dictionary
+    why: Speed of the sessions large enough to measure it.
+  latency:
+    label: Response time of the network
+    column: rtt_med                  # median round-trip time, ms
+    evidence: sessions
+    good: 50                         # brief: good up to 50 ms
+    bad: 150
+    weight: 6
+    source: brief
+    why: Delay before anything starts to load.
+  call_drop:
+    label: Calls not cut
+    column: call_drop_rate           # share of connected calls cut by the radio
+    evidence: calls
+    good: 0.015                      # dictionary, 3G drop call rate: good up to 1.5 %
+    bad: 0.03
+    weight: 5
+    source: dictionary
+    why: A call cut in the middle.
+  call_setup_time:
+    label: Time to ring
+    column: alert_med                # median time before the called phone rings, ms
+    evidence: calls
+    good: 4500                       # dictionary, call establishment time: good up to 4 500 ms
+    bad: 5000
+    weight: 5
+    source: dictionary
+    why: Waiting before the call starts.

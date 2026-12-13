@@ -1,0 +1,78 @@
+"""T3, step 2. QoE score per customer from the formula in config/qoe_formula.yaml.
+
+    python -m models.qoe_formula.score [--no-submit] [--config other.yaml] [--name file_name]
+
+    note(parameter) = 100 at the good value or better, 0 at the bad value or worse, straight line between
+    QoE             = sum(weight x note) / sum(weight) over the parameters measured for the customer
+
+Nothing is fitted here: thresholds and weights are read from the configuration file and applied.
+The output keeps every note next to the score, so the app can show what drives one customer's score.
+"""
+from __future__ import annotations
+
+import sys
+import time
+
+import numpy as np
+import pandas as pd
+import yaml
+
+from models.common.cards import write_card
+from models.common.submission import write_submission
+from pipeline.common import paths
+
+
+def note(x: pd.Series, good: float, bad: float) -> pd.Series:
+    """100 at `good`, 0 at `bad`, linear between. Works for both directions (good < bad or good > bad)."""
+    return (100.0 * (x - bad) / (good - bad)).clip(0, 100)
+
+
+def score(params: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    out = params[["msisdn", "product"]].copy()
+    num = pd.Series(0.0, index=params.index)
+    den = pd.Series(0.0, index=params.index)
+    for name, p in cfg["parameters"].items():
+        ev = params[p["evidence"]].fillna(0) >= cfg["min_evidence"][p["evidence"]]
+        n = note(params[p["column"]], p["good"], p["bad"]).where(ev)
+        out[f"note_{name}"] = n
+        measured = n.notna()
+        num += (n.fillna(0) * p["weight"]).where(measured, 0)
+        den += measured * p["weight"]
+    out["weight_measured"] = den
+    out["score"] = (num / den.replace(0, np.nan)).fillna(cfg["neutral_score"]).clip(0, 100).round(2)
+    return out
+
+
+def main(argv: list[str]) -> None:
+    t0 = time.time()
+    cfg_path = paths.REPO / "config" / (argv[argv.index("--config") + 1] if "--config" in argv else "qoe_formula.yaml")
+    name = argv[argv.index("--name") + 1] if "--name" in argv else "t3_qoe_score"
+    cfg = yaml.safe_load(cfg_path.read_text())
+    params = pd.read_parquet(paths.FEATURES / "qoe_params.parquet")
+    res = score(params, cfg)
+    res.to_parquet(paths.mart("qoe_formula_score"), index=False)
+    total_w = sum(p["weight"] for p in cfg["parameters"].values())
+    card = {
+        "task": "T3 QoE score", "formula": "sum(weight x note) / sum(weight) over measured parameters; note linear between good (100) and bad (0)",
+        "config": cfg_path.name, "customers": int(len(res)), "total_weight": total_w,
+        "scored_from_measurements": float((res["weight_measured"] > 0).mean()),
+        "parameters": {
+            k: {"label": p["label"], "weight": p["weight"], "good": p["good"], "bad": p["bad"], "source": p["source"], "why": p["why"],
+                "measured_share": float(res[f"note_{k}"].notna().mean()), "mean_note": float(res[f"note_{k}"].mean())}
+            for k, p in cfg["parameters"].items()},
+        "score_by_product": {prod: {"mean": float(g["score"].mean()), "p10": float(g["score"].quantile(0.1)), "median": float(g["score"].median()),
+                                    "below_65_share_of_measured": float((g.loc[g["weight_measured"] > 0, "score"] < 65).mean())}
+                             for prod, g in res.groupby("product")},
+    }
+    for prod, v in card["score_by_product"].items():
+        print(f"{prod:7s} mean={v['mean']:.1f} p10={v['p10']:.1f} median={v['median']:.1f} below 65 (measured)={v['below_65_share_of_measured']:.3f}")
+    for k, v in card["parameters"].items():
+        print(f"  {k:24s} weight={v['weight']:>3} measured={v['measured_share']:.3f} mean note={v['mean_note']:.1f}")
+    if "--no-submit" not in argv:
+        card["submission"] = write_submission("qoe", res[["msisdn", "score"]], name)
+    card["seconds"] = round(time.time() - t0, 1)
+    write_card("qoe_formula", card)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
