@@ -21,7 +21,7 @@ export default function Tile({ label, value, share, delta, coverage, proxy, note
       <Ring value={value} />
       <div className="meta">
         <div className="label">{label}{proxy && <Tag>proxy</Tag>}</div>
-        <div style={{ color: g.c, fontWeight: 600, fontSize: 13 }}>{g.label}</div>
+        <div className="nv-ink" style={{ '--c': g.c, fontWeight: 600, fontSize: 13 }}>{g.label}</div>
         {delta != null && <div className={`delta ${delta < 0 ? 'down' : 'up'}`} title="Change against the previous period">{delta > 0 ? '▲ +' : '▼ '}{Math.abs(delta).toFixed(1)} pts</div>}
         {share != null && <div className="caption" style={{ color: 'var(--text-2)' }}>{pct(share)} below 65</div>}
         {coverage != null && <div className="caption">Coverage {pct(coverage, 0)}</div>}

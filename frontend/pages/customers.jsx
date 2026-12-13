@@ -15,7 +15,7 @@ import { revealRow } from '@/components/lists/SortTable';
 const SORTS = [['priority', 'Priority'], ['score', 'Lowest score'], ['churn', 'Churn risk'], ['value', 'Value']];
 const PRESET_ICONS = { high_value_device: 'workspace_premium', half_speed: 'speed', score_drop: 'trending_down', bad_start: 'fiber_new', silent: 'volume_off' };
 const PAGE = 50;
-const SCOPE_KEYS = ['gov', 'deleg', 'site', 'q'];
+const SCOPE_KEYS = ['region', 'district', 'gov', 'deleg', 'imada', 'site', 'q'];
 
 export default function Customers() {
   const router = useRouter();
@@ -90,7 +90,7 @@ export default function Customers() {
         {Object.keys(scope).length > 0 && (
           <span className="nv-chip" style={{ '--c': '#ff7900' }}>
             <span className="icon" style={{ fontSize: 15 }}>location_on</span>{label || Object.values(scope).join(' · ')}
-            <button type="button" aria-label="Remove zone" className="btn-link btn p-0" style={{ color: 'inherit' }} onClick={() => nav({ gov: undefined, deleg: undefined, site: undefined, q: undefined, label: undefined, page: undefined })}><span className="icon" style={{ fontSize: 15 }}>close</span></button>
+            <button type="button" aria-label="Remove zone" className="btn-link btn p-0" style={{ color: 'inherit' }} onClick={() => nav({ region: undefined, district: undefined, gov: undefined, deleg: undefined, imada: undefined, site: undefined, q: undefined, label: undefined, page: undefined })}><span className="icon" style={{ fontSize: 15 }}>close</span></button>
           </span>
         )}
         <div className="ms-auto">
@@ -108,7 +108,7 @@ export default function Customers() {
                 Ranked by {sort === 'priority' ? <code>{d.rule}</code> : SORTS.find((s) => s[0] === sort)?.[1].toLowerCase()} · <strong style={{ color: 'var(--text)' }}>{num(d.total)}</strong> customers
               </span>
             </div>
-            {d.rows.length === 0 ? <Empty icon="search_off">No customer matches these filters. Untick "Only measured customers below 65" or clear a filter.</Empty> : (
+            {d.rows.length === 0 ? <Empty title="No customer matches" icons={['person_search', 'search_off', 'filter_alt']}>Untick “Only measured customers below 65” or clear a filter.</Empty> : (
               <div className="nv-tablebox">
                 <div className="nv-scroll">
                   <table className="nv-table">

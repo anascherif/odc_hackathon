@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Chart as ChartJS, LinearScale, PointElement, Tooltip } from 'chart.js';
 import { Scatter } from 'react-chartjs-2';
+import { useTheme } from '@/state/theme';
 
 ChartJS.register(LinearScale, PointElement, Tooltip);
 
@@ -18,6 +19,7 @@ const rgba = ([r, g, b, a], k = 1) => `rgba(${r},${g},${b},${a * k})`;
  * hot: site lit from outside (a table row). onHover(site|null), onPoint(point), onRegion(quadrant|null).
  */
 export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion }) {
+  const { c: th } = useTheme();
   const { qos_green: xT, pain_angry: yT } = data.thresholds;
   const chart = useRef(null);
   const points = useMemo(() => data.points.map((p) => ({ x: p.qos, y: p.pain, r: 2 + Math.sqrt(p.below_65) * 2, p })), [data]);
@@ -32,14 +34,14 @@ export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion
       if (!reg) return;
       const px = x.getPixelForValue(xT); const py = y.getPixelForValue(yT);
       const right = reg.startsWith('green'); const top = reg.endsWith('angry');
-      ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.05)';
+      ctx.save(); ctx.fillStyle = th.shade;
       ctx.fillRect(right ? px : a.left, top ? a.top : py, right ? a.right - px : px - a.left, top ? py - a.top : a.bottom - py);
       ctx.restore();
     },
     afterDraw(c) {
       const { ctx, chartArea: a, scales: { x, y } } = c;
       ctx.save();
-      ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.setLineDash([2, 4]); ctx.lineWidth = 1;
+      ctx.strokeStyle = th.faint; ctx.setLineDash([2, 4]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x.getPixelForValue(xT), a.top); ctx.lineTo(x.getPixelForValue(xT), a.bottom); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(a.left, y.getPixelForValue(yT)); ctx.lineTo(a.right, y.getPixelForValue(yT)); ctx.stroke();
       ctx.setLineDash([]); ctx.font = '500 12px "Inter", sans-serif';
@@ -48,7 +50,7 @@ export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion
       // a narrow plot drops the leading "Net" so the two top corners never collide
       const tight = ctx.measureText(full('red_angry')).width + ctx.measureText(full('green_angry')).width + 24 > a.right - a.left;
       const text = (q) => (tight ? `${QUADRANTS[q].replace('Net ', '').replace(/^./, (c) => c.toUpperCase())} (${n[q]})` : full(q));
-      const label = (q, align, px, py) => { ctx.fillStyle = !reg || reg === q ? '#d5d9e1' : '#6b7385'; ctx.textAlign = align; ctx.fillText(text(q), px, py); };
+      const label = (q, align, px, py) => { ctx.fillStyle = !reg || reg === q ? th.label : th.labelOff; ctx.textAlign = align; ctx.fillText(text(q), px, py); };
       label('red_angry', 'left', a.left + 6, a.top + 14);
       label('red_calm', 'left', a.left + 6, a.bottom - 6);
       label('green_angry', 'right', a.right - 6, a.top + 14);
@@ -63,7 +65,7 @@ export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion
       }
       ctx.restore();
     },
-  }), [data, points, xT, yT]);
+  }), [data, points, xT, yT, th]);
 
   // repaint without rebuilding the chart when the lit site or the region changes
   useEffect(() => { chart.current?.update('none'); }, [hot, region]);
@@ -86,17 +88,17 @@ export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion
 
   return (
     <div style={{ height: 380 }} onMouseLeave={() => onHover?.(null)}>
-      <Scatter
+      <Scatter key={th.surface}
         ref={chart}
-        data={{ datasets: [{ data: points, pointRadius: points.map((p) => p.r), pointHoverRadius: points.map((p) => p.r + 2), backgroundColor: colour, hoverBackgroundColor: colour, borderWidth: 1.5, borderColor: '#14161b', hoverBorderColor: '#14161b', clip: false }] }}
+        data={{ datasets: [{ data: points, pointRadius: points.map((p) => p.r), pointHoverRadius: points.map((p) => p.r + 2), backgroundColor: colour, hoverBackgroundColor: colour, borderWidth: 1.5, borderColor: th.surface, hoverBorderColor: th.surface, clip: false }] }}
         plugins={[guides]}
         options={{
           maintainAspectRatio: false,
           animation: false,
           layout: { padding: { top: 10, right: 10 } },
           scales: {
-            x: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,.05)' }, border: { display: false }, title: { display: true, color: '#b0b5bf', text: 'Network score of the site (QoS)' } },
-            y: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,.05)' }, border: { display: false }, title: { display: true, color: '#b0b5bf', text: 'Customer pain: % below 65' } },
+            x: { min: 0, max: 100, grid: { color: th.grid }, border: { display: false }, title: { display: true, color: th.title, text: 'Network score of the site (QoS)' } },
+            y: { min: 0, max: 100, grid: { color: th.grid }, border: { display: false }, title: { display: true, color: th.title, text: 'Customer pain: % below 65' } },
           },
           plugins: { tooltip: { callbacks: { label: (c) => `${c.raw.p.site_code} (${c.raw.p.gouvernorat}): QoS ${c.raw.p.qos}, ${c.raw.p.below_65}/${c.raw.p.measured} below 65` } } },
           onHover: (evt, els, c) => {

@@ -157,3 +157,26 @@ def test_customer_pages_neither_repeat_nor_skip(client):
 def test_empty_selection_is_not_a_500(client, path):
     # was: 0/0 coverage became NaN, which JSON cannot carry: one governorate + one verdict gave a 500
     assert client.get(path, params={"gov": "NOPE", "verdict": "network"}).status_code == 200
+def test_every_division_of_map_tunisia(client):
+    """Regions (7), districts (5) and imadas come from the site's place on the map's own boundaries."""
+    regions = client.get("/api/zones?level=region").json()["rows"]
+    districts = client.get("/api/zones?level=district").json()["rows"]
+    assert regions and len(regions) <= 7 and all(r["id"] and r["name"] for r in regions)
+    assert districts and len(districts) <= 5 and all(r["id"].startswith("district-") for r in districts)
+    deleg = client.get("/api/zones?level=delegation").json()["rows"][0]["id"]
+    imadas = client.get(f"/api/zones?level=imada&deleg={deleg}").json()["rows"]
+    if imadas:  # a mock delegation can fall outside the imadas drawn for it
+        i = imadas[0]["id"]
+        sites = client.get(f"/api/zones?level=site&imada={i}").json()["rows"]
+        assert sites and sum(s["customers"] for s in sites) == imadas[0]["customers"]
+        assert client.get(f"/api/zones/imada/{i}").status_code == 200
+
+
+def test_irritant_counters_have_monthly_series_on_the_same_rules(client):
+    d = client.get("/api/insights/complaints").json()
+    for k in ("unhappy", "unresolved"):
+        months = [r["month"] for r in d["series"][k]]
+        assert months == sorted(months) and all(r["n"] > 0 for r in d["series"][k])
+    # a customer counted as unresolved started a repeat in some month: the months cover every one of them
+    assert sum(r["n"] for r in d["series"]["unresolved"]) >= d["unresolved"]
+    assert "silent" not in d["series"] and "bad_starts" not in d["series"]  # snapshots: no invented history

@@ -4,9 +4,12 @@ from typing import Optional
 
 from ..deps import config
 
-LEVELS = {  # level -> (id column, name column) in customer_scores
+LEVELS = {  # level -> (id column, name column) in customer_scores; Map Tunisia's nesting, 2024 census
+    "region": ("region_id", "region_name"),        # 7 economic regions
+    "district": ("district_id", "district_name"),  # 5 districts (2023)
     "governorate": ("gov_id", "gouvernorat"),
     "delegation": ("deleg_id", "ville"),
+    "imada": ("imada_id", "imada_name"),           # 2,083 imadas (sectors)
     "site": ("home_site", "home_site"),
 }
 
@@ -60,6 +63,9 @@ class Filters:
     silent: Optional[bool] = None      # silent sufferers (D15)
     max_qoe: Optional[float] = None
     segment: Optional[str] = None      # M5 segment (S1_silent_line ... S8_open_case)
+    imada: Optional[str] = None        # imada (sector) inside a delegation
+    region: Optional[str] = None       # economic region (centre-est ...)
+    district: Optional[str] = None     # district (district-1 ...)
 
     def __post_init__(self):
         # Filters arrive from query strings and JSON bodies: "" means unset, "true"/"false" are booleans.
@@ -78,6 +84,7 @@ class Filters:
         """WHERE clause and parameters over customer_scores."""
         parts, params = ["1=1"], []
         for col, val in [("product", self.product), ("gov_id", self.gov), ("deleg_id", self.deleg),
+                         ("imada_id", self.imada), ("region_id", self.region), ("district_id", self.district),
                          ("home_site", self.site), ("offer_name", self.offer), ("verdict", self.verdict),
                          ("state", self.state), ("segment", self.segment)]:
             if val:

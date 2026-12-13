@@ -7,7 +7,9 @@ import { num, pct } from '@/lib/format';
 import { Async } from '@/components/ui/States';
 import HBars from '@/components/charts/HBars';
 import Ticker from '@/components/fx/Ticker';
-import MonthlyBars, { FAMILY_COLOURS } from '@/components/charts/MonthlyBars';
+import Spark from '@/components/fx/Spark';
+import MonthlyBars, { familyColours } from '@/components/charts/MonthlyBars';
+import { useTheme } from '@/state/theme';
 
 const FAMILY = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing', unclassified: 'Not classified yet', other: 'Other' };
 const CONFIRMED = { confirmed: ['Confirmed', '#32c832'], not_confirmed: ['Not confirmed', '#cd3c14'], not_measurable: ['Not measurable', '#5d6370'] };
@@ -60,11 +62,11 @@ function Journeys({ j }) {
   );
 }
 
-function Counter({ value, label, note, href, icon, extra }) {
+function Counter({ value, label, note, href, icon, extra, series }) {
   return (
     <div className="nv-stat">
       <div className="top"><span>{label}</span><span className="icon">{icon}</span></div>
-      <div className="big"><Ticker value={value} />{extra}</div>
+      <div className="big-row"><div className="big"><Ticker value={value} />{extra}</div><Spark series={series} /></div>
       <div className="sub caption">{note}</div>
       {href && <Link href={href}>See the list<span className="icon">chevron_right</span></Link>}
     </div>
@@ -75,6 +77,7 @@ export default function Irritants() {
   const { filters } = useFilters();
   const q = useApi('/insights/complaints', filters);
   const [family, setFamily] = useState(null); // one family followed across the bars and the months
+  const FAMILY_COLOURS = familyColours(useTheme().theme);
   return (
     <Layout title="Irritants">
       <Async q={q} lines={14}>
@@ -86,9 +89,9 @@ export default function Irritants() {
             <>
               <div className="row g-3 mb-3">
                 <div className="col-3"><Counter icon="volume_off" value={d.silent_sufferers} label="Silent sufferers" note="QoE below 65, no contact in 3 months, high churn risk. They will not call: we call them." href="/customers?preset=silent" /></div>
-                <div className="col-3"><Counter icon="sentiment_very_dissatisfied" value={d.unhappy_complainers} label="Unhappy and complaining" note="QoE below 65 and at least one contact." href="/customers?below=1" /></div>
+                <div className="col-3"><Counter icon="sentiment_very_dissatisfied" value={d.unhappy_complainers} label="Unhappy and complaining" series={d.series?.unhappy} note="QoE below 65 and at least one contact. The line: those who contacted us each month." href="/customers?below=1" /></div>
                 <div className="col-3"><Counter icon="fiber_new" value={d.bad_starts} label="Bad starts" note={d.journeys ? 'New customers whose first three months went wrong (M10).' : 'New customers (under 90 days) below 65.'} href="/customers?preset=bad_start" /></div>
-                <div className="col-3"><Counter icon="repeat" value={d.unresolved} label="Unresolved" note={`Same family again the next month. Repeat callers (3+ contacts of one family in a month): ${num(d.multi_complainers)}.`} /></div>
+                <div className="col-3"><Counter icon="repeat" value={d.unresolved} label="Unresolved" series={d.series?.unresolved} note={`Same family again the next month. Repeat callers (3+ contacts of one family in a month): ${num(d.multi_complainers)}.`} /></div>
               </div>
               <div className="row g-3">
                 <div className="col-4">

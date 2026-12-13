@@ -1,4 +1,5 @@
 import { BUCKETS, VERDICTS, grid, isNum } from '@/lib/format';
+import Glyph from '@/components/ui/Glyph';
 
 export function ScoreChip({ value, state, label = false, title }) {
   if (state === 'partial') {
@@ -24,7 +25,7 @@ export function VerdictChip({ verdict, probable = false }) {
   const v = VERDICTS[verdict] || VERDICTS.undetermined;
   return (
     <span className="nv-chip" style={{ '--c': v.c }} title={verdict === 'undetermined' ? 'Not enough evidence' : `Probable ${v.label.toLowerCase()} issue`}>
-      <span className="icon" style={{ fontSize: 15 }}>{v.icon}</span>{probable && verdict !== 'undetermined' ? 'Probable ' : ''}{probable ? v.label.toLowerCase() : v.label}
+      <Glyph name={VERDICTS[verdict] ? verdict : 'undetermined'} size={14} stroke={1.8} />{probable && verdict !== 'undetermined' ? 'Probable ' : ''}{probable ? v.label.toLowerCase() : v.label}
     </span>
   );
 }

@@ -11,6 +11,7 @@ import Proof from '@/components/ui/Proof';
 import VerdictBar from '@/components/charts/VerdictBar';
 import Timeline from '@/components/charts/Timeline';
 import ActionPlan from '@/components/lists/ActionPlan';
+import Glyph from '@/components/ui/Glyph';
 import Ticker from '@/components/fx/Ticker';
 import Pulse from '@/components/fx/Pulse';
 import Briefing from '@/components/fx/Briefing';
@@ -242,7 +243,10 @@ export default function Executive() {
     <Layout title="Executive overview">
       <Async q={q} lines={16}>
         {(d) => (d.national.customers === 0 ? (
-          <Empty icon="filter_alt_off">No customer matches these filters. <button type="button" className="btn btn-link p-0 align-baseline" onClick={reset}>Clear the filters</button></Empty>
+          <Empty title="No customer matches these filters" icons={['filter_alt', 'filter_alt_off', 'groups']}
+            action={<button type="button" className="nv-act primary" onClick={reset}><span className="icon">restart_alt</span>Clear the filters</button>}>
+            The combination leaves nobody to score. Remove a filter from the bar above, or start again.
+          </Empty>
         ) : (
           <>
             <ScoreHero d={d} period={meta?.period} weeks={national ? tl.data?.rows?.map((r) => r.mean_score) : null} />
@@ -292,7 +296,7 @@ export default function Executive() {
                       <button key={r.verdict} type="button" className={`nv-owner${hotVerdict === r.verdict ? ' hot' : ''}`} style={{ '--c': VERDICTS[r.verdict].c }}
                         onMouseEnter={() => setHotVerdict(r.verdict)} onFocus={() => setHotVerdict(r.verdict)}
                         disabled={r.verdict === 'undetermined'} onClick={() => openVerdict(r.verdict)}>
-                        <span className="icon">{NEXT_STEP[r.verdict][1]}</span>
+                        <span className="nv-owner-ic"><Glyph name={r.verdict} size={19} /><i /></span>
                         <span className="who"><b>{VERDICTS[r.verdict].owner === '—' ? 'Nobody yet' : VERDICTS[r.verdict].owner}</b><small>{NEXT_STEP[r.verdict][0]}</small></span>
                         <strong><Ticker value={r.n} /></strong>
                         {r.verdict !== 'undetermined' && <span className="icon go">chevron_right</span>}

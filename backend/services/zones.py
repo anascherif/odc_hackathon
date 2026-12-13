@@ -26,21 +26,50 @@ def list_zones(level, f: Filters):
         SELECT {id_col} AS id, any_value({name_col}) AS name, any_value(gouvernorat) AS gouvernorat, {AGG}
         FROM customer_scores WHERE {where}
         GROUP BY {id_col} ORDER BY share_below_65 DESC NULLS LAST, {id_col}""", params)
+    if level in ("region", "district", "imada"):  # sites with no location have none of these
+        rows = [r for r in rows if r["id"] is not None]
     if level == "site":  # coordinates for the map
         pos = {r["site_code"]: r for r in query("""
-            SELECT d.site_code, d.ville, d.latitude, d.longitude, k.prb_load, k.cqi, k.throughput_kbps, k.active_users, k.band, k.tilt
+            SELECT d.site_code, d.ville, d.deleg_id, d.imada_id, d.latitude, d.longitude, k.prb_load, k.cqi, k.throughput_kbps, k.active_users, k.band, k.tilt
             FROM dim_site d LEFT JOIN kpi_site k USING (site_code)""")}
         for r in rows:
             p = pos.get(r["id"], {})
-            for k in ("ville", "latitude", "longitude", "prb_load", "cqi", "throughput_kbps", "active_users", "band", "tilt"):
+            for k in ("ville", "deleg_id", "imada_id", "latitude", "longitude", "prb_load", "cqi", "throughput_kbps", "active_users", "band", "tilt"):
                 r[k] = p.get(k)
     _site_layers(level, rows)
+    _contact_layer(id_col, rows, where, params)
     return [_decorate(r) for r in rows]
+
+
+def _contact_layer(id_col, rows, where, params):
+    """Contact types per zone (T2): share of technical contacts among the typed ones, and the most frequent typology."""
+    by = {r["id"]: r for r in query(f"""
+        SELECT s.{id_col} AS id,
+               count(*) FILTER (WHERE c.family = 'technical') AS tech,
+               count(*) FILTER (WHERE c.family IN ('technical', 'commercial', 'termination')) AS typed,
+               mode(c.typology) FILTER (WHERE c.family IN ('technical', 'commercial', 'termination') AND c.typology <> '') AS top_typology
+        FROM complaints c JOIN customer_scores s USING (msisdn) WHERE {where} GROUP BY 1""", params)}
+    for r in rows:
+        x = by.get(r["id"], {})
+        typed = x.get("typed") or 0
+        r["technical_share"] = round(100 * x["tech"] / typed, 1) if typed >= 20 else None
+        r["typed_contacts"] = typed
+        r["top_typology"] = x.get("top_typology")
+
+
+def site_sectors():
+    """Real 4G sectors from the inventory: one per (site, azimuth, band), with the mean electrical tilt."""
+    if "m_inv_cells" not in available_tables():
+        return []
+    return query("""SELECT site_code, azimut AS azimuth, TRY_CAST(bande AS INTEGER) AS band,
+                           round(avg(tilt_elec))::INT AS tilt, count(*) AS cells
+                    FROM m_inv_cells WHERE techno = '4G' AND azimut IS NOT NULL AND active = 1 GROUP BY 1, 2, 3""")
 
 
 def _site_layers(level, rows):
     """Per-zone figures that come from sites, not customers: M8 forecast and 5G coverage (real mode)."""
-    key = {"governorate": "d.gov_id", "delegation": "d.deleg_id", "site": "d.site_code"}[level]
+    key = {"region": "d.region_id", "district": "d.district_id", "governorate": "d.gov_id",
+           "delegation": "d.deleg_id", "imada": "d.imada_id", "site": "d.site_code"}[level]
     extra = {}
     if "m_forecast_site_day" in available_tables():
         for r in query(f"""SELECT {key} AS id, round(avg(f.p50), 1) AS forecast_p50, round(min(f.p10), 1) AS forecast_p10_min
@@ -50,9 +79,20 @@ def _site_layers(level, rows):
         for r in query(f"""SELECT {key} AS id, round(100.0 * avg((technos LIKE '%5G%')::INT), 1) AS share_5g
                              FROM dim_site d GROUP BY 1"""):
             extra.setdefault(r["id"], {}).update(r)
+    if "m_incidents_sites" in available_tables():  # network incidents of 2026 on the zone's sites
+        for r in query(f"""
+            WITH s AS (SELECT {key} AS id, count(*) AS sites FROM dim_site d GROUP BY 1)
+            SELECT s.id, s.sites, count(DISTINCT i.incident_id) AS incidents, round(sum(inc.duree_min)) AS incident_min,
+                   count(DISTINCT i.incident_id) FILTER (WHERE inc.criticite IN ('Majeur', 'Critique')) AS incidents_major
+            FROM s LEFT JOIN dim_site d ON {key} = s.id
+            LEFT JOIN m_incidents_sites i ON i.site_code = d.site_code
+            LEFT JOIN m_incidents inc ON inc.incident_id = i.incident_id
+            GROUP BY 1, 2"""):
+            r["incidents_per_site"] = round(r["incidents"] / r["sites"], 2) if r["sites"] else None
+            extra.setdefault(r["id"], {}).update(r)
     for r in rows:
         e = extra.get(r["id"], {})
-        for k in ("forecast_p50", "forecast_p10_min", "share_5g"):
+        for k in ("forecast_p50", "forecast_p10_min", "share_5g", "incidents", "incidents_per_site", "incident_min", "incidents_major"):
             r[k] = e.get(k)
 
 

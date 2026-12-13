@@ -27,7 +27,7 @@ function UsageQoE({ c }) {
             <span className="icon">{icon}</span>
             <span className="lbl">{label}<small>{w} %</small></span>
             <div className="track">{isNum(v) && <div className="fill" style={{ width: `${v}%`, background: g.c }} />}<i style={{ left: '65%' }} /></div>
-            <strong>{isNum(v) ? Math.round(v) : 'n.e.'}</strong>
+            <strong className="nv-ink" style={{ '--c': g.c }}>{isNum(v) ? Math.round(v) : 'n.e.'}</strong>
           </div>
         );
       })}
@@ -95,6 +95,8 @@ export default function CustomerCard({ customerRef, onClose, onToast }) {
             <div>
               <div className="kind">Customer {c.is_new && <Tag warn>new</Tag>}</div>
               <h2>{c.customer_ref}</h2>
+              {c.token && <div className="nv-token" title="Customer token of the lot (pseudonym)"><span className="mono">{c.token}</span>
+                <button type="button" className="btn-link btn p-0" aria-label="Copy the token" onClick={() => navigator.clipboard?.writeText(c.token)}><span className="icon" style={{ fontSize: 14 }}>content_copy</span></button></div>}
               <div className="caption">{c.product === 'maxbox' ? 'Maxbox' : 'Mobile'} · {c.offer_name} · {c.life_time} months</div>
             </div>
             <button type="button" className="btn-close" aria-label="Close panel" onClick={onClose} />

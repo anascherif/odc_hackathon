@@ -4,6 +4,8 @@ import { api } from '@/lib/api';
 import { useFilters } from '@/state/filters';
 import ExportDialog from '@/components/ui/ExportDialog';
 import ActionDialog from '@/components/ui/ActionDialog';
+import ToolSteps from '@/components/fx/ToolSteps';
+import Glyph from '@/components/ui/Glyph';
 
 const SUGGESTIONS = [
   'Why is Kasserine red?',
@@ -104,23 +106,7 @@ function Answer({ m, onApprove }) {
           <button type="button" className="btn btn-sm btn-primary" onClick={() => onApprove(r.pending_action)}><span className="icon">check</span>Review and approve</button>
         </div>
       )}
-      {(r.trace?.length > 0 || r.proof?.length > 0) && (
-        <details className="nv-trace">
-          <summary><span className="icon">account_tree</span>Trace · {r.trace?.length || 0} tool call{r.trace?.length === 1 ? '' : 's'}</summary>
-          {r.trace?.map((t, i) => (
-            <div key={i} className="nv-trace-row">
-              <span className={`icon ${t.ok ? 'ok' : 'ko'}`}>{t.ok ? 'check_circle' : 'error'}</span>
-              <div><b>{TOOL_NAMES[t.tool] || t.tool}</b> <code>{t.tool}</code>
-                <small>{Object.entries(t.args || {}).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ') || 'no arguments'} · {t.ms} ms</small>
-                {t.dropped_args_not_in_question && <small className="warn">dropped (not in the question): {Object.keys(t.dropped_args_not_in_question).join(', ')}</small>}
-              </div>
-            </div>
-          ))}
-          {r.proof?.map((p, i) => (
-            <div key={`p${i}`} className="nv-trace-proof"><span className="icon">verified</span><div><b>{p.table}</b><small>{p.formula}</small><small>{p.period}{p.filters && Object.keys(p.filters).length ? ` · ${Object.entries(p.filters).map(([k, v]) => `${k}: ${v}`).join(', ')}` : ''}</small></div></div>
-          ))}
-        </details>
-      )}
+      <ToolSteps trace={r.trace || []} proof={r.proof || []} names={TOOL_NAMES} />
     </div>
   );
 }
@@ -176,12 +162,12 @@ export default function AgentDrawer() {
     <>
       {!open && (
         <button type="button" className="nv-agent-fab" onClick={() => setOpen(true)} title="Ask NetVision (Ctrl+J)" aria-keyshortcuts="Control+J Meta+J">
-          <span className="beam" aria-hidden="true" /><span className="icon">auto_awesome</span><span>Ask</span>
+          <span className="beam" aria-hidden="true" /><Glyph name="ask" size={21} /><span>Ask</span>
         </button>
       )}
       <div className={`nv-agent${open ? ' open' : ''}`} role="dialog" aria-label="Ask NetVision">
         <header>
-          <span className="icon">auto_awesome</span>
+          <span className="nv-agent-mark"><Glyph name="ask" size={19} /></span>
           <div><b>Ask NetVision</b><small>Answers come from tools on the data; every figure has a trace.</small></div>
           <div className="ms-auto d-flex gap-2">
             {msgs.length > 0 && <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setMsgs([])}>Clear</button>}
@@ -198,7 +184,7 @@ export default function AgentDrawer() {
           {msgs.map((m, i) => (m.role === 'user'
             ? <div key={i} className="nv-msg user">{m.text}</div>
             : <Answer key={i} m={m} onApprove={setApprove} />))}
-          {busy && <div className="nv-msg agent"><span className="nv-typing"><i /><i /><i /></span></div>}
+          {busy && <div className="nv-msg agent"><ToolSteps running /></div>}
           <div ref={end} />
         </div>
         <form className="nv-agent-input" onSubmit={(e) => { e.preventDefault(); ask(); }}>

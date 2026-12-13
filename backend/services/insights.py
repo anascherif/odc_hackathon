@@ -116,7 +116,19 @@ def complaints(f: Filters):
         WITH m AS (SELECT DISTINCT msisdn, family, date_trunc('month', creation_date) AS mo FROM complaints WHERE {scope})
         SELECT count(DISTINCT a.msisdn) AS n FROM m a JOIN m b
           ON a.msisdn = b.msisdn AND a.family = b.family AND b.mo = a.mo + INTERVAL 1 MONTH""", params)["n"]
+    # Month-by-month history behind two counters, on the same definitions (sparklines on the Irritants page).
+    # The other counters are snapshots of the current state: they get no invented history.
+    series = {"unhappy": query(f"""
+        SELECT strftime(date_trunc('month', creation_date), '%Y-%m') AS month, count(DISTINCT msisdn) AS n
+        FROM complaints WHERE msisdn IN (SELECT msisdn FROM customer_scores WHERE {where} AND qoe < 65)
+        GROUP BY 1 ORDER BY 1""", params)}
     scope_ids = f"msisdn IN (SELECT msisdn FROM customer_scores WHERE {where})"
+    if "m_complaint_flags" not in available_tables():  # with official flags the count comes from them, not from this rule
+        series["unresolved"] = query(f"""
+            WITH m AS (SELECT DISTINCT msisdn, family, date_trunc('month', creation_date) AS mo FROM complaints WHERE {scope})
+            SELECT strftime(a.mo, '%Y-%m') AS month, count(DISTINCT a.msisdn) AS n FROM m a JOIN m b
+              ON a.msisdn = b.msisdn AND a.family = b.family AND b.mo = a.mo + INTERVAL 1 MONTH
+            GROUP BY 1 ORDER BY 1""", params)
     if "m_complaint_flags" in available_tables():  # D11: official multi-complainer and unresolved flags
         fl = query_one(f"""SELECT count(DISTINCT msisdn) FILTER (WHERE multi_complainer = 1) AS multi,
                                   count(DISTINCT msisdn) FILTER (WHERE unresolved = 1) AS unresolved
@@ -139,7 +151,7 @@ def complaints(f: Filters):
     return {"by_family": by_family, "per_1000": per_1000, "confirmed": confirmed, "monthly": monthly, "journeys": journeys,
             "unresolved": unresolved,
             "multi_complainers": multi, "silent_sufferers": silent,
-            "unhappy_complainers": complainers, "bad_starts": bad_starts}
+            "unhappy_complainers": complainers, "bad_starts": bad_starts, "series": series}
 
 
 def quality():

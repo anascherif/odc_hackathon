@@ -2,24 +2,40 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CategoryScale, Chart as ChartJS, Filler, LinearScale, LineElement, PointElement, Tooltip } from 'chart.js';
 import { Line } from 'react-chartjs-2';
 import { isNum, pct } from '@/lib/format';
-import Segmented from '@/components/fx/Segmented';
+import { useTheme } from '@/state/theme';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip);
 
+// up: which way is good. The tiles double as the series picker (21st "Metric Trend Chart" pattern).
 const METRIC = {
-  score: { key: 'mean_score', label: 'Mean score', fmt: (v) => `${v.toFixed(1)}/100`, colour: '#ff7900' },
-  share: { key: 'share_below_65', label: 'Below 65', fmt: (v) => pct(v), colour: '#ff7900' },
+  score: { key: 'mean_score', label: 'Mean score', fmt: (v) => `${v.toFixed(1)}/100`, short: (v) => v.toFixed(1), unit: '/100', colour: '#ff7900', up: 'good', pts: 'pts' },
+  share: { key: 'share_below_65', label: 'Below 65', fmt: (v) => pct(v), short: (v) => v.toFixed(1), unit: '%', colour: '#ff7900', up: 'bad', pts: 'pts of share' },
 };
+const KEYS = Object.keys(METRIC);
+
+/** National weekly rows as CSV: aggregates only, nothing about a customer. */
+function downloadCsv(rows, forecast) {
+  const head = ['week', 'mean_score', 'share_below_65', 'measured_customers', 'event', 'forecast_p10', 'forecast_p50', 'forecast_p90'];
+  const q = (v) => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+  const body = [...rows.map((r) => [r.week, r.mean_score, r.share_below_65, r.measured, r.event]),
+    ...forecast.map((f) => [f.week, '', '', '', 'forecast', f.p10, f.p50, f.p90])];
+  const blob = new Blob([[head, ...body].map((r) => r.map(q).join(',')).join('\n')], { type: 'text/csv' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'national_weekly.csv' });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 500);
+}
 const fmtWeek = (w) => new Date(w).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 
 /** National weekly series: play it, read any week, open an event's before / after. */
 export default function Timeline({ rows, labels, forecast = [], effects = [] }) {
+  const { c } = useTheme();
   const [metric, setMetric] = useState('score');
   const [cursor, setCursor] = useState(rows.length - 1);
   const [playing, setPlaying] = useState(false);
   const [event, setEvent] = useState(null);
   const [hover, setHover] = useState(null); // week under the pointer: read without moving the pinned week
+  const [table, setTable] = useState(false);
+  const tabs = useRef({});
   const timer = useRef(null);
   const m = { ...METRIC[metric], label: labels?.[metric] || METRIC[metric].label };
   const values = rows.map((r) => r[m.key]);
@@ -49,7 +65,7 @@ export default function Timeline({ rows, labels, forecast = [], effects = [] }) 
       ctx.save();
       events.forEach((e) => {
         const px = x.getPixelForValue(e.i);
-        ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.setLineDash([2, 4]); ctx.lineWidth = 1;
+        ctx.strokeStyle = c.faint; ctx.setLineDash([2, 4]); ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(px, a.top + 16); ctx.lineTo(px, a.bottom); ctx.stroke();
         ctx.setLineDash([]); ctx.fillStyle = '#ff7900';
         ctx.beginPath(); ctx.arc(px, a.top + 8, 4, 0, Math.PI * 2); ctx.fill();
@@ -58,20 +74,20 @@ export default function Timeline({ rows, labels, forecast = [], effects = [] }) 
       const pin = chart.$cursor ?? 0; const at = chart.$hover ?? pin;
       if (at !== pin) { // the pinned week stays as a faint line while the pointer reads another
         const px = x.getPixelForValue(pin);
-        ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.stroke();
+        ctx.strokeStyle = c.faint; ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.stroke();
       }
       const cx = x.getPixelForValue(at);
-      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1;
+      ctx.strokeStyle = c.ref; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(cx, a.top); ctx.lineTo(cx, a.bottom); ctx.stroke();
       const v = chart.$values?.[at];
       if (v != null) {
-        ctx.fillStyle = '#ff7900'; ctx.strokeStyle = '#14161b'; ctx.lineWidth = 2;
+        ctx.fillStyle = '#ff7900'; ctx.strokeStyle = c.surface; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(cx, y.getPixelForValue(v), 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
       ctx.restore();
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [rows]);
+  }), [rows, c]);
 
   const chartRef = useRef(null);
   useEffect(() => {
@@ -105,7 +121,7 @@ export default function Timeline({ rows, labels, forecast = [], effects = [] }) 
   const data = {
     labels: [...rows.map((r) => fmtWeek(r.week)), ...fc.map((f) => fmtWeek(f.week))],
     datasets: [...fcSets,
-      { data: pad(values), borderColor: 'rgba(255,255,255,.14)', borderWidth: 1.5, pointRadius: 0, tension: 0.35 },
+      { data: pad(values), borderColor: c.line, borderWidth: 1.5, pointRadius: 0, tension: 0.35 },
       { data: pad(played), borderColor: m.colour, borderWidth: 2.5, pointRadius: 0, tension: 0.35, fill: 'origin',
         backgroundColor: (c) => { const { ctx, chartArea } = c.chart; if (!chartArea) return 'transparent'; const g = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom); g.addColorStop(0, `${m.colour}30`); g.addColorStop(1, `${m.colour}00`); return g; } },
     ],
@@ -129,7 +145,7 @@ export default function Timeline({ rows, labels, forecast = [], effects = [] }) 
     plugins: { legend: { display: false }, tooltip: { enabled: false } },
     scales: {
       x: { grid: { display: false }, ticks: { maxTicksLimit: 12, maxRotation: 0 } },
-      y: { min: Math.max(0, lo), max: Math.min(100, hi), grid: { color: 'rgba(255,255,255,.05)' }, border: { display: false } },
+      y: { min: Math.max(0, lo), max: Math.min(100, hi), grid: { color: c.grid }, border: { display: false } },
     },
   };
 
@@ -146,24 +162,70 @@ export default function Timeline({ rows, labels, forecast = [], effects = [] }) 
 
   return (
     <div>
-      <div className="d-flex align-items-center gap-3 mb-2">
+      <div className="nv-tl-head">
         <button type="button" className="nv-play" onClick={play} aria-label={playing ? 'Pause' : 'Play the year'}>
           <span className="icon">{playing ? 'pause' : 'play_arrow'}</span>
         </button>
-        <div className="nv-readout">
-          <span className="caption">Week of {fmtWeek(cur.week)}</span>
-          <strong>{m.fmt(cur[m.key])}</strong>
-          {at >= 4 && <span className="caption">{(cur[m.key] - prev[m.key] >= 0 ? '▲ +' : '▼ ')}{Math.abs(cur[m.key] - prev[m.key]).toFixed(1)} over 4 weeks</span>}
+        <div className="nv-tl-week">
+          <span className="caption">Week of</span>
+          <strong>{fmtWeek(cur.week)}</strong>
           {cur.event && <span className="nv-evtag"><span className="icon">flag</span>{cur.event}</span>}
         </div>
-        <div className="ms-auto"><Segmented label="Metric" value={metric} onChange={setMetric} options={Object.entries(METRIC).map(([k, v]) => [k, labels?.[k] || v.label])} /></div>
+        <div className="nv-kpitabs" role="tablist" aria-label="Series">
+          {KEYS.map((k, i) => {
+            const d = METRIC[k]; const v = cur[d.key]; const was = prev[d.key];
+            const delta = at >= 4 && isNum(v) && isNum(was) ? v - was : null;
+            const tone = delta == null || Math.abs(delta) < 0.05 ? 'flat' : (delta > 0) === (d.up === 'good') ? 'good' : 'bad';
+            const on = metric === k;
+            return (
+              <button key={k} ref={(el) => { tabs.current[k] = el; }} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1}
+                className={`nv-kpitab${on ? ' on' : ''}`} onClick={() => setMetric(k)}
+                onKeyDown={(e) => {
+                  const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: KEYS.length - 1 }[e.key];
+                  if (j === undefined) return;
+                  e.preventDefault(); const n = KEYS[(j + KEYS.length) % KEYS.length]; setMetric(n); tabs.current[n]?.focus();
+                }}>
+                <span className="l"><i style={{ background: d.colour }} />{labels?.[k] || d.label}</span>
+                <span className="v">{isNum(v) ? d.short(v) : '—'}<small>{d.unit}</small></span>
+                <span className={`d ${tone}`}>
+                  {delta == null ? '\u00a0' : <><span className="icon" aria-hidden="true">{tone === 'flat' ? 'trending_flat' : delta > 0 ? 'arrow_upward' : 'arrow_downward'}</span>{Math.abs(delta).toFixed(1)} {d.pts} · 4 wks</>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
       <div className="nv-tl" style={{ height: 210 }} tabIndex={0} role="slider" aria-label="Week" aria-valuemin={0} aria-valuemax={rows.length - 1}
         aria-valuenow={cursor} aria-valuetext={`Week of ${fmtWeek(rows[cursor].week)}: ${m.fmt(values[cursor])}`}
         onKeyDown={onKey} onMouseLeave={() => setHover(null)}>
-        <Line ref={chartRef} data={data} options={options} plugins={[plugin]} />
+        <Line key={c.surface} ref={chartRef} data={data} options={options} plugins={[plugin]} />
       </div>
-      <div className="caption mt-1">Point at any week to read it, click to pin it. With the chart focused: <kbd className="nv-kbd">←</kbd> <kbd className="nv-kbd">→</kbd> one week, <kbd className="nv-kbd">PgUp</kbd> <kbd className="nv-kbd">PgDn</kbd> four, <kbd className="nv-kbd">space</kbd> plays.</div>
+      <div className="nv-tl-foot">
+        <span className="caption">Point at any week to read it, click to pin it. With the chart focused: <kbd className="nv-kbd">←</kbd> <kbd className="nv-kbd">→</kbd> one week, <kbd className="nv-kbd">PgUp</kbd> <kbd className="nv-kbd">PgDn</kbd> four, <kbd className="nv-kbd">space</kbd> plays.</span>
+        <div className="ms-auto d-flex gap-1">
+          <button type="button" className="nv-act" aria-expanded={table} aria-controls="tl-table" onClick={() => setTable((t) => !t)}>
+            <span className="icon">table_rows</span>{table ? 'Hide table' : 'View as table'}
+          </button>
+          <button type="button" className="nv-act" onClick={() => downloadCsv(rows, fc)}><span className="icon">download</span>Export CSV</button>
+        </div>
+      </div>
+      <div className="nv-collapse" data-open={table || undefined} id="tl-table" inert={!table}>
+        <div className="nv-collapse-clip">
+          <div className="nv-scroll nv-tl-table" style={{ maxHeight: 280 }}>
+            <table className="nv-table">
+              <thead><tr><th>Week</th><th className="num">{labels?.score || 'Mean score'}</th><th className="num">{labels?.share || 'Below 65'}</th><th className="num">Measured</th><th>Event</th></tr></thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={r.week} className={`click${i === cursor ? ' selected' : ''}`} onClick={() => pinAt(i)}>
+                    <td>{fmtWeek(r.week)}</td><td className="num">{isNum(r.mean_score) ? r.mean_score.toFixed(1) : '—'}</td>
+                    <td className="num">{isNum(r.share_below_65) ? pct(r.share_below_65) : '—'}</td><td className="num">{r.measured?.toLocaleString('en-US') ?? '—'}</td><td>{r.event || ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
       <div className="d-flex flex-wrap gap-2 mt-2">
         {events.map((e) => (
           <button key={e.i} type="button" className={`nv-evchip${event?.i === e.i ? ' on' : ''}`} onClick={() => { setPlaying(false); setCursor(e.i); setEvent(event?.i === e.i ? null : e); }}>

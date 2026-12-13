@@ -8,6 +8,12 @@ import Link from 'next/link';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { BUCKETS, GRID, grid, isNum } from '@/lib/format';
+import { api } from '@/lib/api';
+
+// Kept for the life of the tab, so leaving the map and coming back costs nothing:
+// the last camera (and the selection it framed), and the 4G sectors from the inventory (~1.6 MB).
+let lastCam = null;
+const sectorsMemo = { map: null, p: null };
 
 export const METRICS = [
   { id: 'share', label: 'Below 65', field: 'share_below_65' },
@@ -19,6 +25,8 @@ export const METRICS = [
   { id: 'silent', label: 'Silent sufferers', field: 'silent_per_1000', ranked: true, unit: '', title: 'Silent sufferers per 1,000 customers' },
   { id: 'forecast', label: 'Forecast', field: 'forecast_p50', ranked: true, higherIsBetter: true, unit: '', title: 'Forecast network score, next 4 weeks (M8, P50)' },
   { id: 'tech', label: '5G coverage', field: 'share_5g', ranked: true, higherIsBetter: true, unit: ' %', title: 'Sites with 5G' },
+  { id: 'typology', label: 'Contact types (T2)', field: 'technical_share', ranked: true, unit: ' %', title: 'Technical share of typed contacts' },
+  { id: 'incidents', label: 'Incidents', field: 'incidents_per_site', ranked: true, unit: '', title: 'Network incidents per site, 2026' },
 ];
 const MAIN_METRICS = ['share', 'score', 'qoe', 'qos'];
 const RANK_COLOURS = ['#4caf50', '#ffd54f', '#ff9100', '#ef5350'];
@@ -36,9 +44,10 @@ const CONFIG = {
   DEFAULT_RADIUS_METERS: 400,
   MIN_RADIUS: 150,
   MAX_RADIUS: 2000,
-  SECTOR_MIN_ZOOM: 9.5,
   SECTOR_ARC_STEPS: 16,
-  CQI_THRESHOLD: 8,
+  CQI_THRESHOLD: 7,          // Orange dictionary, 4G: CQI bad below 7
+  PRB_DEGRADED: 78,          // PRB load: good up to 78 %, degraded to 80 %, bad above 80 %
+  PRB_BAD: 80,
   HEATMAP_OPACITY: 0.8,
   // The data has no antenna azimuth: every site is drawn as the usual three sectors.
   SECTOR_AZIMUTHS: [0, 120, 240],
@@ -91,20 +100,31 @@ function getLoadColor(load, isCongested, cqi) {
   if (load === 0) return C.IDLE;
   if (load < 30) return C.HEALTHY;
   if (load < 50) return C.LOW_LOAD;
-  if (load < 70) return C.MEDIUM_LOAD;
-  if (load < 85) return C.HIGH_LOAD;
+  if (load <= CONFIG.PRB_DEGRADED) return C.MEDIUM_LOAD;
+  if (load <= CONFIG.PRB_BAD) return C.HIGH_LOAD;
   return C.CONGESTED;
 }
 
 function getCellStatus(r) {
   if (!isNum(r.prb_load)) return 'no-data';
-  if (r.prb_load >= 85) return 'congested';
+  if (r.prb_load > CONFIG.PRB_BAD) return 'congested';
   if (isNum(r.cqi) && r.cqi < CONFIG.CQI_THRESHOLD) return 'poor-cqi';
   if (r.prb_load === 0) return 'idle';
-  if (r.prb_load >= 70) return 'high-load';
+  if (r.prb_load > CONFIG.PRB_DEGRADED) return 'high-load';
   return 'normal';
 }
 
+const FLAGGED = ['any', ['to-boolean', ['get', 'congested']], ['to-boolean', ['get', 'hotspot']]];
+// the selected site's zone: its colour mixed with white (pastel), fairly opaque so the imagery calms down
+const PALE_MIX = 0.7;
+const PALE_OPACITY = 0.8;
+// only once zoomed in on the site, where its sectors are read; zoomed out the zone keeps its normal colour
+const PALE_ZOOM = [11.5, 12.5];
+function pale(hex) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+  if (!m) return '#f2f2f2';
+  return `#${m.slice(1).map((h) => Math.round(parseInt(h, 16) + (255 - parseInt(h, 16)) * PALE_MIX).toString(16).padStart(2, '0')).join('')}`;
+}
 const STATUS_TEXT = { congested: 'Congested', 'poor-cqi': 'Poor CQI', 'high-load': 'High load', normal: 'Normal', idle: 'Idle', 'no-data': 'No data' };
 const STATUS_CLASS = { congested: 'congested', 'poor-cqi': 'warning', 'high-load': 'warning', normal: 'normal', idle: 'normal', 'no-data': '' };
 const formatNumber = (v, d = 1) => (isNum(v) ? Number(v).toFixed(d) : 'N/A');
@@ -132,13 +152,6 @@ function bounds(feature) {
   return [[x0, y0], [x1, y1]];
 }
 
-// share below 65 is a magnitude: the fill gets stronger as well as brighter, so calm zones let the terrain through
-const BUCKET_ALPHA = { lt10: 0.16, '10to20': 0.34, '20to35': 0.5, ge35: 0.66 };
-function alphaOf(row, metric) {
-  if (!row || !row.measured) return 0.22;
-  return metric === 'share' ? (BUCKET_ALPHA[row.bucket] ?? 0.4) : 0.45;
-}
-
 function decorate(fc, rows, key, metric) {
   if (!fc) return EMPTY;
   const byId = new Map((rows || []).map((r) => [String(r.id), r]));
@@ -148,13 +161,14 @@ function decorate(fc, rows, key, metric) {
     ...fc,
     features: fc.features.map((f) => {
       const row = byId.get(f.properties[key]);
-      return { ...f, properties: { ...f.properties, color: colourOf(row, metric, scale), alpha: alphaOf(row, metric), share: row?.share_below_65 ?? null, churn: row?.churn_rate ?? null, contacts: row?.complaints_per_1000 ?? null, below: row?.below_65 ?? 0, measured: row?.measured ?? 0, score: row?.mean_score ?? null } };
+      return { ...f, properties: { ...f.properties, color: colourOf(row, metric, scale), share: row?.share_below_65 ?? null, churn: row?.churn_rate ?? null, contacts: row?.complaints_per_1000 ?? null,
+        tech_share: row?.technical_share ?? null, top_typology: row?.top_typology ?? null, incidents: row?.incidents ?? null, incidents_major: row?.incidents_major ?? null, below: row?.below_65 ?? 0, measured: row?.measured ?? 0, score: row?.mean_score ?? null } };
     }),
   };
 }
 
 function buildSites(rows) {
-  return (rows || []).filter((r) => isNum(r.latitude) && isNum(r.longitude)).map((r) => {
+  const sites = (rows || []).filter((r) => isNum(r.latitude) && isNum(r.longitude)).map((r) => {
     const status = getCellStatus(r);
     return {
       ...r,
@@ -165,6 +179,7 @@ function buildSites(rows) {
       hotspot: (r.share_below_65 || 0) >= 35 && (r.measured || 0) > 0,
     };
   });
+  return sites;
 }
 
 function pointsFc(sites) {
@@ -182,15 +197,18 @@ function pointsFc(sites) {
   };
 }
 
-function sectorsFc(sites, scale = 1) {
+// The inventory's 4G sectors of a site (azimuth, band, tilt); the default three when the site has none.
+const sectorsOf = (s, real) => real?.get(String(s.id)) || CONFIG.SECTOR_AZIMUTHS.map((az) => ({ azimuth: az, band: s.band, assumed: true }));
+
+function sectorsFc(sites, scale = 1, real = null) {
   const features = [];
   sites.forEach((s) => {
-    const radius = calculateCellRadius(s.band) * Math.max(scale, 0.02);
-    CONFIG.SECTOR_AZIMUTHS.forEach((az, k) => {
+    sectorsOf(s, real).forEach((sec, k) => {
+      const radius = calculateCellRadius(sec.band ?? s.band) * scale;
       features.push({
         type: 'Feature', id: features.length,
-        geometry: { type: 'Polygon', coordinates: createSectorPolygon(s.center, radius, az, CONFIG.DEFAULT_BEAMWIDTH) },
-        properties: { site_name: String(s.id), sector: k + 1, azimuth: az, band: s.band, status: s.status, color: s.color, opacity: s.status === 'no-data' ? 0.25 : 0.45 },
+        geometry: { type: 'Polygon', coordinates: createSectorPolygon(s.center, radius, sec.azimuth, CONFIG.DEFAULT_BEAMWIDTH) },
+        properties: { site_name: String(s.id), sector: k + 1, azimuth: sec.azimuth, band: sec.band ?? s.band, status: s.status, color: s.color, opacity: s.status === 'no-data' ? 0.25 : 0.45 },
       });
     });
   });
@@ -207,18 +225,18 @@ function popupNode(title, colour, lines) {
   Object.assign(tick.style, { width: '9px', height: '9px', borderRadius: '2px', background: colour, flex: 'none' });
   t.appendChild(tick); t.appendChild(document.createTextNode(title));
   const body = document.createElement('div');
-  Object.assign(body.style, { fontSize: '12px', color: '#a3a8b3', display: 'grid', gap: '3px' });
+  Object.assign(body.style, { fontSize: '12px', color: 'var(--text-2)', display: 'grid', gap: '3px' });
   lines.forEach((line) => {
     const row = document.createElement('div');
     const i = line.indexOf(': ');
     if (i > 0) {
       Object.assign(row.style, { display: 'flex', justifyContent: 'space-between', gap: '14px' });
-      const k = document.createElement('span'); k.textContent = line.slice(0, i); k.style.color = '#858b97';
-      const v = document.createElement('span'); v.textContent = line.slice(i + 2); Object.assign(v.style, { color: '#eceef2', fontWeight: '500', fontVariantNumeric: 'tabular-nums' });
+      const k = document.createElement('span'); k.textContent = line.slice(0, i); k.style.color = 'var(--muted)';
+      const v = document.createElement('span'); v.textContent = line.slice(i + 2); Object.assign(v.style, { color: 'var(--text)', fontWeight: '500', fontVariantNumeric: 'tabular-nums' });
       row.appendChild(k); row.appendChild(v);
     } else {
       row.textContent = line;
-      if (/^Click/.test(line)) Object.assign(row.style, { color: '#ff9a3d', marginTop: '4px' });
+      if (/^Click/.test(line)) Object.assign(row.style, { color: 'var(--orange-2)', marginTop: '4px' });
     }
     body.appendChild(row);
   });
@@ -226,7 +244,6 @@ function popupNode(title, colour, lines) {
   return root;
 }
 
-const easeOutCubic = (t) => 1 - (1 - t) ** 3;
 // raster grading per basemap: imagery is toned down so the data colours stay the loudest thing on screen
 const SAT_PAINT = { 'raster-saturation': -0.4, 'raster-brightness-max': 0.7, 'raster-contrast': 0.06 };
 const RASTER_PAINT = {
@@ -236,13 +253,21 @@ const RASTER_PAINT = {
   light: { 'raster-saturation': 0, 'raster-brightness-max': 1, 'raster-contrast': 0 },
 };
 
-export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows, scope, metric, onMetric, onGov, onDeleg, onSite, onClearSite }) {
+export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows, scope, metric, onMetric, onGov, onDeleg, onSite, onClearSite,
+  by = 'governorate', partGeo, partRows, imadaGeo, imadaRows, onPart, onImada }) {
   const node = useRef(null);
   const mapRef = useRef(null);
   const popupRef = useRef(null);
   const handlers = useRef({});
   const hoverRef = useRef({ src: null, id: null });
   const introDone = useRef(false);
+  const scopeKey = useRef('');
+  const restored = useRef(lastCam); // the camera saved by the previous visit, read before this map saves its own
+  scopeKey.current = `${by}|${scope.part || ''}|${scope.gov || ''}|${scope.deleg || ''}|${scope.imada || ''}|${scope.site || ''}`;
+  const scopeRef = useRef(scope); scopeRef.current = scope;
+  // regions or districts drawn instead of the governorates, at country level only
+  const partOn = by !== 'governorate' && !scope.gov;
+  const partKey = by === 'district' ? 'district_id' : 'region_id';
   const [ready, setReady] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState(null);
@@ -252,12 +277,36 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
   const [legendOpen, setLegendOpen] = useState(true);
   const [full, setFull] = useState(false);
   const [orbit, setOrbit] = useState(false);
-  handlers.current = { onGov, onDeleg, onSite };
+  handlers.current = { onGov, onDeleg, onSite, onPart, onImada };
 
   const sites = useMemo(() => buildSites(siteRows), [siteRows]);
+  // real 4G sectors from the inventory (azimuth, band, tilt), loaded once
+  const [realSectors, setRealSectors] = useState(sectorsMemo.map);
+  useEffect(() => {
+    if (sectorsMemo.map) return;
+    sectorsMemo.p = sectorsMemo.p || api.get('/sites/sectors').then((d) => {
+      const m = new Map();
+      (d.rows || []).forEach((x) => { if (!m.has(x.site_code)) m.set(x.site_code, []); m.get(x.site_code).push(x); });
+      sectorsMemo.map = m.size ? m : null;
+      return sectorsMemo.map;
+    }).catch(() => { sectorsMemo.p = null; return null; });
+    let live = true;
+    sectorsMemo.p.then((m) => live && setRealSectors(m));
+    return () => { live = false; };
+  }, []);
   const siteByName = useMemo(() => new Map(sites.map((s) => [String(s.id), s])), [sites]);
   const govSrc = useMemo(() => decorate(govGeo, govRows, 'gov_id', metric), [govGeo, govRows, metric]);
   const delSrc = useMemo(() => decorate(delGeo, delRows, 'deleg_id', metric), [delGeo, delRows, metric]);
+  const partSrc = useMemo(() => {
+    const fc = decorate(partGeo, partRows, partKey, metric);
+    return { ...fc, features: fc.features.map((f) => ({ ...f, properties: { ...f.properties, pid: f.properties[partKey] } })) };
+  }, [partGeo, partRows, partKey, metric]);
+  const imadaSrc = useMemo(() => decorate(imadaGeo, imadaRows, 'imada_id', metric), [imadaGeo, imadaRows, metric]);
+  // imada names, written at each imada's centre inside the open delegation
+  const imadaLabels = useMemo(() => ({ type: 'FeatureCollection', features: (imadaGeo?.features || [])
+    .filter((f) => f.properties.deleg_id === scope.deleg)
+    .map((f) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [f.properties.center_lon, f.properties.center_lat] }, properties: { name: f.properties.imada_name } })) }),
+  [imadaGeo, scope.deleg]);
   const dataLoading = !govGeo || !govRows || !siteRows;
   const selected = scope.site ? siteByName.get(scope.site) : null;
 
@@ -274,13 +323,13 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
           sources: { basemap: { type: 'raster', tiles: CONFIG.BASEMAPS.satellite.tiles, tileSize: 256, attribution: CONFIG.BASEMAPS.satellite.attribution } },
           layers: [{ id: 'basemap-layer', type: 'raster', source: 'basemap', minzoom: 0, maxzoom: 22, paint: SAT_PAINT }],
         },
-        bounds: TUNISIA,
-        fitBoundsOptions: { padding: 40 },
+        // back on the page: open where the user left the camera, with no opening flight
+        ...(restored.current
+          ? { center: restored.current.center, zoom: restored.current.zoom, pitch: restored.current.pitch, bearing: restored.current.bearing }
+          : { bounds: TUNISIA, fitBoundsOptions: { padding: 40 }, pitch: 0, bearing: 0 }),
         minZoom: MIN_ZOOM,
         // The visible area never leaves this box around Tunisia: no Europe, no deep Sahara.
         maxBounds: VIEW_BOX,
-        pitch: 0,
-        bearing: 0,
         antialias: false,
       });
     } catch (e) {
@@ -291,26 +340,47 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
     mapRef.current = map;
     window.__netvisionMap = map;
+    map.on('moveend', () => {
+      const c = map.getCenter();
+      lastCam = { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), scope: scopeKey.current };
+    });
     popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 15 });
     setProgress(20);
 
     map.on('load', () => {
       setProgress(55);
       // administrative separation: governorates, delegations
-      map.addSource('gov', { type: 'geojson', data: EMPTY, promoteId: 'gov_id' });
+      // boundaries: Map Tunisia (OSM, ODbL), credited as its licence asks
+      map.addSource('gov', { type: 'geojson', data: EMPTY, promoteId: 'gov_id', attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · <a href="https://github.com/Alaa-Taieb/map-tunisia" target="_blank" rel="noopener">Map Tunisia</a>' });
       map.addSource('del', { type: 'geojson', data: EMPTY, promoteId: 'deleg_id' });
       const hoverOpacity = (base) => ['case', ['boolean', ['feature-state', 'hover'], false], base + 0.2, base];
       map.addLayer({ id: 'gov-fill', type: 'fill', source: 'gov', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': hoverOpacity(0.45), 'fill-opacity-transition': { duration: 300 } } });
-      map.addLayer({ id: 'gov-line', type: 'line', source: 'gov', paint: { 'line-color': '#ffffff', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2.2, 0.8], 'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.9, 0.42] } });
+      map.addLayer({ id: 'gov-line', type: 'line', source: 'gov', paint: { 'line-color': '#f3f3f3', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2.5, 1], 'line-opacity': 0.55 } });
+      // economic regions or districts (country level), drawn over the governorates
+      map.addSource('part', { type: 'geojson', data: EMPTY, promoteId: 'pid' });
+      map.addLayer({ id: 'part-fill', type: 'fill', source: 'part', layout: { visibility: 'none' }, paint: { 'fill-color': ['get', 'color'], 'fill-opacity': hoverOpacity(0.5) } });
+      map.addLayer({ id: 'part-line', type: 'line', source: 'part', layout: { visibility: 'none' }, paint: { 'line-color': '#ffffff', 'line-width': 2.2, 'line-opacity': 0.85 } });
       map.addLayer({ id: 'del-fill', type: 'fill', source: 'del', filter: ['==', ['get', 'gov_id'], '__none__'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': hoverOpacity(0.4), 'fill-opacity-transition': { duration: 300 } } });
-      map.addLayer({ id: 'del-line', type: 'line', source: 'del', filter: ['==', ['get', 'gov_id'], '__none__'], paint: { 'line-color': '#ffffff', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2, 0.6], 'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.9, 0.36] } });
-      map.addLayer({ id: 'gov-sel', type: 'line', source: 'gov', filter: ['==', ['get', 'gov_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 2.5 } });
-      map.addLayer({ id: 'del-sel', type: 'line', source: 'del', filter: ['==', ['get', 'deleg_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 2.5 } });
+      map.addLayer({ id: 'del-line', type: 'line', source: 'del', filter: ['==', ['get', 'gov_id'], '__none__'], paint: { 'line-color': '#f3f3f3', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2.2, 0.8], 'line-opacity': 0.5 } });
+      // imadas (sectors) of the open delegation
+      map.addSource('imada', { type: 'geojson', data: EMPTY, promoteId: 'imada_id' });
+      map.addLayer({ id: 'imada-fill', type: 'fill', source: 'imada', filter: ['==', ['get', 'deleg_id'], '__none__'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': hoverOpacity(0.4) } });
+      map.addLayer({ id: 'imada-line', type: 'line', source: 'imada', filter: ['==', ['get', 'deleg_id'], '__none__'], paint: { 'line-color': '#f3f3f3', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2, 0.8], 'line-opacity': 0.7, 'line-dasharray': [2, 1.5] } });
+      map.addLayer({ id: 'imada-inner', type: 'line', source: 'imada', filter: ['==', ['get', 'deleg_id'], '__none__'], paint: { 'line-color': '#ffffff', 'line-width': 1.4, 'line-opacity': 0.85 } });
+      map.addSource('imada-lbl', { type: 'geojson', data: EMPTY });
+      map.addSource('site-area', { type: 'geojson', data: EMPTY });
+      map.addLayer({ id: 'site-area', type: 'fill', source: 'site-area', paint: { 'fill-color': ['get', 'pale'],
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], PALE_ZOOM[0], 0, PALE_ZOOM[1], PALE_OPACITY] } });
+      map.addLayer({ id: 'gov-sel', type: 'line', source: 'gov', filter: ['==', ['get', 'gov_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3, 'line-blur': 0.5 } });
+      map.addLayer({ id: 'del-sel', type: 'line', source: 'del', filter: ['==', ['get', 'deleg_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3, 'line-blur': 0.5 } });
+      map.addLayer({ id: 'part-sel', type: 'line', source: 'part', filter: ['==', ['get', 'pid'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3.5, 'line-blur': 0.5 } });
+      map.addLayer({ id: 'imada-sel', type: 'line', source: 'imada', filter: ['==', ['get', 'imada_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 2.5, 'line-blur': 0.4 } });
 
       // addMapLayers (prototype)
       map.addSource('sectors', { type: 'geojson', data: EMPTY });
-      map.addLayer({ id: 'sectors-fill', type: 'fill', source: 'sectors', minzoom: CONFIG.SECTOR_MIN_ZOOM, paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['coalesce', ['get', 'opacity'], 0.45] } });
-      map.addLayer({ id: 'sectors-outline', type: 'line', source: 'sectors', minzoom: 11, paint: {
+      // the sectors of the clicked site only
+      map.addLayer({ id: 'sectors-fill', type: 'fill', source: 'sectors', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['coalesce', ['get', 'opacity'], 0.45] } });
+      map.addLayer({ id: 'sectors-outline', type: 'line', source: 'sectors', paint: {
         'line-color': '#f3f3f3', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 15, 1.1],
         'line-opacity': ['interpolate', ['linear'], ['zoom'], 12, ['case', ['==', ['get', 'status'], 'no-data'], 0.03, 0.09], 15, ['case', ['==', ['get', 'status'], 'no-data'], 0.03, 0.2]] } });
 
@@ -324,13 +394,19 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
       } });
       // customer hotspot: pulsing halo where >= 35 % of measured customers are below 65
       map.addLayer({ id: 'cells-hotspot-pulse', type: 'circle', source: 'cells', minzoom: 7, filter: ['==', ['get', 'hotspot'], true], paint: {
-        'circle-radius': 10, 'circle-color': 'rgba(205,60,20,0.18)', 'circle-stroke-color': '#cd3c14', 'circle-stroke-width': 2, 'circle-stroke-opacity': 0.8, 'circle-pitch-alignment': 'map' } });
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 7, 12, 11, 16, 16], 'circle-color': 'rgba(229,57,53,0.12)',
+        'circle-stroke-color': '#E53935', 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.85, 'circle-pitch-alignment': 'map' } });
       map.addLayer({ id: 'cells-points', type: 'circle', source: 'cells', paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 2.5, 8, 4, 12, 6, 16, 10],
         'circle-color': ['coalesce', ['get', 'color'], CONFIG.COLORS.NO_DATA],
-        'circle-opacity': ['coalesce', ['get', 'opacity'], 0.8],
-        'circle-stroke-color': 'rgba(10,11,14,0.85)', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 1.2] } });
-      map.addLayer({ id: 'cells-labels', type: 'symbol', source: 'cells', minzoom: 11, layout: {
+        // country view: only the sites that need attention; every site appears from regional zoom
+        'circle-opacity': ['interpolate', ['linear'], ['zoom'], 7, ['case', FLAGGED, 0.95, 0], 8.5, ['coalesce', ['get', 'opacity'], 0.8]],
+        'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 7, ['case', FLAGGED, 1, 0], 8.5, 1],
+        'circle-stroke-color': '#ffffff', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, 0.6, 9, 1.5] } });
+      map.addLayer({ id: 'imada-names', type: 'symbol', source: 'imada-lbl', layout: {
+        'text-field': ['get', 'name'], 'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'], 'text-size': 12, 'text-max-width': 8 },
+        paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.75)', 'text-halo-width': 1.4 } });
+      map.addLayer({ id: 'cells-labels', type: 'symbol', source: 'cells', minzoom: 13, layout: {
         'text-field': ['get', 'site_name'], 'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'], 'text-size': 11, 'text-offset': [0, 1.2] },
         paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.6)', 'text-halo-width': 1 } });
       map.addLayer({ id: 'cells-congested-ring', type: 'circle', source: 'cells', paint: {
@@ -344,11 +420,17 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
       map.on('click', (e) => {
         const hit = (layer) => map.getLayer(layer) && map.getLayoutProperty(layer, 'visibility') !== 'none' && map.queryRenderedFeatures(e.point, { layers: [layer] })[0];
         const c = hit('cells-points') || hit('sectors-fill');
-        if (c) { handlers.current.onSite?.(c.properties.site_name); return; }
+        if (c && visibleSite(c)) { handlers.current.onSite?.(c.properties.site_name); return; }
+        const im = hit('imada-fill'); if (im) { handlers.current.onImada?.(im.properties.imada_id); return; }
         const d = hit('del-fill'); if (d) { handlers.current.onDeleg?.(d.properties.deleg_id, d.properties.gov_id); return; }
+        // regions / districts: a first click opens the part, a click inside the open part opens the governorate
+        const pt = hit('part-fill');
+        if (pt && pt.properties.pid !== scopeRef.current.part) { handlers.current.onPart?.(pt.properties.pid); return; }
         const g = hit('gov-fill'); if (g) handlers.current.onGov?.(g.properties.gov_id);
       });
 
+      // below regional zoom only flagged sites are drawn: the others must not catch the mouse
+      const visibleSite = (f) => map.getZoom() >= 7.5 || f.properties.congested === true || f.properties.hotspot === true;
       const setHover = (src, id) => {
         const h = hoverRef.current;
         if (h.src === src && h.id === id) return;
@@ -357,8 +439,9 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
         hoverRef.current = { src, id };
       };
       map.on('mousemove', (e) => {
-        const layers = ['cells-points', 'del-fill', 'gov-fill'].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
-        const f = map.queryRenderedFeatures(e.point, { layers })[0];
+        const layers = ['cells-points', 'imada-fill', 'del-fill', 'part-fill', 'gov-fill'].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
+        const f = map.queryRenderedFeatures(e.point, { layers })
+          .find((x) => (x.layer.id === 'cells-points' ? visibleSite(x) : !(x.layer.id === 'part-fill' && x.properties.pid === scopeRef.current.part)));
         map.getCanvas().style.cursor = f ? 'pointer' : '';
         if (!f) { setHover(null, null); popupRef.current.remove(); return; }
         const p = f.properties;
@@ -373,12 +456,15 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
           ])).addTo(map);
           return;
         }
-        const isDel = f.layer.id === 'del-fill';
-        setHover(isDel ? 'del' : 'gov', isDel ? p.deleg_id : p.gov_id);
+        const kind = { 'imada-fill': ['imada', p.imada_id, `Imada · ${p.deleg_name}`], 'del-fill': ['del', p.deleg_id, `Delegation · ${p.gov_name}`],
+          'part-fill': ['part', p.pid, p.display_label?.split(' — ')[1] || ''], 'gov-fill': ['gov', p.gov_id, 'Governorate'] }[f.layer.id];
+        setHover(kind[0], kind[1]);
         popupRef.current.setLngLat(e.lngLat).setDOMContent(popupNode(p.display_name || p.deleg_name || p.gov_name, p.color,
           Number(p.measured) > 0
-            ? [isDel ? `Governorate: ${p.gov_name}` : 'Governorate', `Below 65: ${formatNumber(p.share)} % (${p.below} of ${p.measured})`, `Mean score: ${formatNumber(p.score, 0)}/100`,
-              ...(isNum(p.churn) ? [`Expected churn: ${formatNumber(p.churn, 2)} %`] : []), ...(isNum(p.contacts) ? [`Contacts: ${formatNumber(p.contacts, 0)} per 1,000`] : []), 'Click to zoom in']
+            ? [kind[2], `Below 65: ${formatNumber(p.share)} % (${p.below} of ${p.measured})`, `Mean score: ${formatNumber(p.score, 0)}/100`,
+              ...(isNum(p.churn) ? [`Expected churn: ${formatNumber(p.churn, 2)} %`] : []), ...(isNum(p.contacts) ? [`Contacts: ${formatNumber(p.contacts, 0)} per 1,000`] : []),
+              ...(isNum(p.tech_share) ? [`Technical contacts: ${formatNumber(p.tech_share, 0)} % of typed`] : []), ...(p.top_typology && p.top_typology !== 'null' ? [`Top typology: ${p.top_typology}`] : []),
+              ...(isNum(p.incidents) ? [`Incidents 2026: ${p.incidents} (${p.incidents_major} major or critical)`] : []), 'Click to zoom in']
             : ['Not evaluated: no measured customer'])).addTo(map);
       });
       map.on('mouseout', () => { setHover(null, null); popupRef.current.remove(); });
@@ -394,44 +480,22 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     if (!ready) return;
     mapRef.current.getSource('gov').setData(govSrc);
     mapRef.current.getSource('del').setData(delSrc);
-  }, [ready, govSrc, delSrc]);
+    mapRef.current.getSource('part').setData(partSrc);
+    mapRef.current.getSource('imada').setData(imadaSrc);
+    mapRef.current.getSource('imada-lbl').setData(imadaLabels);
+  }, [ready, govSrc, delSrc, partSrc, imadaSrc, imadaLabels]);
 
-  // updateMapData: sites, with the sectors growing out of each site
+  // updateMapData: sites
   useEffect(() => {
-    if (!ready) return undefined;
-    const map = mapRef.current;
-    map.getSource('cells').setData(pointsFc(sites));
-    if (!sites.length) { map.getSource('sectors').setData(EMPTY); return undefined; }
-    let raf; const t0 = performance.now(); const dur = 900;
-    const step = (now) => {
-      const t = Math.min(1, (now - t0) / dur);
-      map.getSource('sectors').setData(sectorsFc(sites, easeOutCubic(t)));
-      if (t < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    if (ready) mapRef.current.getSource('cells').setData(pointsFc(sites));
   }, [ready, sites]);
-
-  // pulse of the customer hotspots (and nothing else moves on its own)
+  // the sectors (azimuth, band) of the clicked site, and of no other
   useEffect(() => {
-    if (!ready) return undefined;
-    const map = mapRef.current;
-    let raf; let last = 0;
-    const tick = (now) => {
-      if (now - last > 33) {
-        last = now;
-        const ph = (now % 1800) / 1800;
-        const z = map.getZoom();
-        const base = z < 8 ? 5 : z < 12 ? 9 : 14;
-        map.setPaintProperty('cells-hotspot-pulse', 'circle-radius', base + ph * base * 1.6);
-        map.setPaintProperty('cells-hotspot-pulse', 'circle-stroke-opacity', 0.9 * (1 - ph));
-        map.setPaintProperty('cells-hotspot-pulse', 'circle-color', `rgba(205,60,20,${(0.22 * (1 - ph)).toFixed(3)})`);
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [ready]);
+    if (!ready) return;
+    const sel = scope.site ? sites.filter((x) => String(x.id) === scope.site) : [];
+    mapRef.current.getSource('sectors').setData(sel.length ? sectorsFc(sel, 1, realSectors) : EMPTY);
+  }, [ready, sites, realSectors, scope.site]);
+
 
   // loading overlay progress
   useEffect(() => { if (ready && !dataLoading) setProgress(100); else if (ready) setProgress((p) => Math.max(p, 85)); }, [ready, dataLoading]);
@@ -480,19 +544,38 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     map.setFilter('gov-sel', ['==', ['get', 'gov_id'], g]);
     map.setFilter('del-sel', ['==', ['get', 'deleg_id'], scope.deleg || '']);
     map.setFilter('sites-selected', ['==', ['get', 'site_name'], scope.site || '']);
-    const A = ['coalesce', ['get', 'alpha'], 0.45];
-    const lift = ['min', 0.85, ['+', A, 0.22]];
+    const hov = (on, off) => ['case', ['boolean', ['feature-state', 'hover'], false], on, off];
+    // regions / districts replace the governorate colours at country level; the governorates stay clickable under them
+    ['part-fill', 'part-line'].forEach((id) => map.setLayoutProperty(id, 'visibility', partOn ? 'visible' : 'none'));
+    map.setFilter('part-sel', ['==', ['get', 'pid'], partOn ? scope.part || '' : '']);
+    map.setPaintProperty('part-fill', 'fill-opacity', scope.part
+      ? ['case', ['==', ['get', 'pid'], scope.part], 0, hov(0.45, 0.3)] : hov(0.65, 0.45));
     map.setPaintProperty('gov-fill', 'fill-opacity', g
-      ? ['case', ['==', ['get', 'gov_id'], g], 0, ['boolean', ['feature-state', 'hover'], false], ['*', lift, 0.6], ['*', A, 0.35]]
-      : ['case', ['boolean', ['feature-state', 'hover'], false], lift, A]);
-    map.setPaintProperty('del-fill', 'fill-opacity', scope.deleg
-      ? ['case', ['==', ['get', 'deleg_id'], scope.deleg], 0.1, ['boolean', ['feature-state', 'hover'], false], lift, ['*', A, 0.7]]
-      : ['case', ['boolean', ['feature-state', 'hover'], false], lift, A]);
+      ? ['case', ['==', ['get', 'gov_id'], g], 0, hov(0.35, 0.15)]
+      : partOn ? (scope.part ? ['case', ['==', ['get', partKey], scope.part], hov(0.6, 0.45), 0] : 0) : hov(0.65, 0.45));
+    // the zone of the clicked site keeps its colour, much more transparent, so its sectors read against it:
+    // its imada when the imadas of its delegation are shown, else its delegation
+    const inImada = selected?.imada_id && scope.deleg && selected.deleg_id === scope.deleg;
+    const zone = inImada ? imadaSrc.features.find((f) => f.properties.imada_id === selected.imada_id)
+      : selected?.deleg_id && g ? delSrc.features.find((f) => f.properties.deleg_id === selected.deleg_id) : null;
+    map.getSource('site-area').setData(zone ? { type: 'FeatureCollection', features: [{ ...zone, properties: { pale: pale(zone.properties.color) } }] } : EMPTY);
+    const fade = (key, id, base) => base; // the pale layer covers the zone when zoomed in
+    map.setPaintProperty('del-fill', 'fill-opacity', fade('deleg_id', !inImada && selected?.deleg_id, scope.deleg
+      ? ['case', ['==', ['get', 'deleg_id'], scope.deleg], 0, hov(0.5, 0.3)]
+      : hov(0.6, 0.4)));
+    // imadas of the open delegation
+    map.setFilter('imada-fill', ['==', ['get', 'deleg_id'], scope.deleg || '__none__']);
+    // imada borders across the open governorate; colours and clicks inside the open delegation
+    map.setFilter('imada-line', ['==', ['get', 'gov_id'], g || '__none__']);
+    map.setFilter('imada-sel', ['==', ['get', 'imada_id'], scope.imada || '']);
+    map.setFilter('imada-inner', ['==', ['get', 'deleg_id'], scope.deleg || '__none__']);
+    map.setPaintProperty('imada-fill', 'fill-opacity', fade('imada_id', inImada && selected.imada_id, scope.imada
+      ? ['case', ['==', ['get', 'imada_id'], scope.imada], 0.08, hov(0.5, 0.3)] : hov(0.6, 0.42)));
     if (heat) map.moveLayer('cells-heatmap');
     map.setLayoutProperty('cells-heatmap', 'visibility', heat ? 'visible' : 'none');
     ['cells-points', 'cells-labels', 'cells-congested-ring', 'cells-hotspot-pulse', 'sectors-fill', 'sectors-outline', 'sites-selected']
       .forEach((id) => map.setLayoutProperty(id, 'visibility', heat ? 'none' : 'visible'));
-  }, [ready, scope.gov, scope.deleg, scope.site, viz]);
+  }, [ready, scope.gov, scope.deleg, scope.imada, scope.site, scope.part, partOn, partKey, viz, selected, imadaSrc, delSrc]);
 
   // camera: an opening flight onto Tunisia, then follow the drill-down
   const frameRef = useRef(() => {});
@@ -500,7 +583,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     const map = mapRef.current;
     if (!map) return;
     // full tilt only on a single site (sectors); zones stay almost flat so they read true
-    const pitch = !view3d ? 0 : scope.site ? 45 : scope.deleg ? 38 : 35;
+    const pitch = !view3d ? 0 : scope.site ? 45 : scope.imada ? 40 : scope.deleg ? 38 : 35;
     const bearing = map.getBearing(); // keep the user's rotation
     // Zoom is computed as if the map were flat, then the tilt is applied: fitting with the tilt on
     // zooms far out and shows half of Africa.
@@ -515,6 +598,10 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
       const s = siteByName.get(scope.site);
       if (s) { map.flyTo({ center: s.center, zoom: Math.max(map.getZoom(), 13.5), pitch, bearing, duration, essential: true }); return; }
     }
+    if (scope.imada) {
+      const f = imadaGeo?.features.find((x) => x.properties.imada_id === scope.imada);
+      if (f && fit(bounds(f), 14) != null) return;
+    }
     if (scope.deleg) {
       const f = delGeo?.features.find((x) => x.properties.deleg_id === scope.deleg);
       if (f && fit(bounds(f), 11.5) != null) return;
@@ -523,14 +610,20 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
       const f = govGeo?.features.find((x) => x.properties.gov_id === scope.gov);
       if (f && fit(bounds(f), 9.5) != null) return;
     }
+    if (partOn && scope.part) {
+      const f = partGeo?.features.find((x) => x.properties[partKey] === scope.part);
+      if (f && fit(bounds(f), 8.5, view3d ? 25 : 0) != null) return;
+    }
     fit(TUNISIA, 9, view3d ? 25 : 0, 24);
   };
   useEffect(() => {
     if (!ready || dataLoading) return;
     const first = !introDone.current;
     introDone.current = true;
+    // the camera was restored for this same selection: stay put
+    if (first && restored.current && restored.current.scope === scopeKey.current) return;
     frameRef.current(first ? 1200 : 1400);
-  }, [ready, dataLoading, scope.gov, scope.deleg, scope.site, govGeo, delGeo, siteByName]);
+  }, [ready, dataLoading, scope.gov, scope.deleg, scope.imada, scope.site, scope.part, partOn, govGeo, delGeo, imadaGeo, partGeo, siteByName]);
 
   // the side panel opening or closing changes the map width: resize, then re-centre
   useEffect(() => {
@@ -558,7 +651,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
   }, [full]);
 
   const mDef = METRICS.find((x) => x.id === metric);
-  const rankScale = mDef.ranked ? quartiles(scope.gov ? delRows : govRows, mDef.field) : null;
+  const rankScale = mDef.ranked ? quartiles(scope.deleg ? imadaRows : scope.gov ? delRows : partOn ? partRows : govRows, mDef.field) : null;
   const fmtR = (v) => `${v < 10 ? v.toFixed(1) : Math.round(v)}${mDef.unit || ''}`;
   const zoneLegend = mDef.ranked
     ? (rankScale ? [[`≤ ${fmtR(rankScale[0])}`, 0], [`${fmtR(rankScale[0])} – ${fmtR(rankScale[1])}`, 1], [`${fmtR(rankScale[1])} – ${fmtR(rankScale[2])}`, 2], [`> ${fmtR(rankScale[2])}`, 3]]
@@ -616,8 +709,10 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
             <div className="caption mt-2 mb-1">Sites: network load</div>
             <div className="nv-load-bar" />
             <div className="nv-load-labels"><span>0 %</span><span>50 %</span><span>100 %</span></div>
-            <span><i className="nv-congested" />Congested (load ≥ 85 %)</span>
-            <span><i style={{ background: CONFIG.COLORS.CQI_POOR }} />Poor CQI (&lt; 8)</span>
+            <span><i className="nv-congested" />Congested (PRB load &gt; 80 %)</span>
+            <span><i style={{ background: CONFIG.COLORS.HIGH_LOAD }} />Degraded load (78–80 %)</span>
+            <span><i style={{ background: CONFIG.COLORS.CQI_POOR }} />Poor CQI (&lt; 7)</span>
+            <span className="caption">Thresholds: Orange KPI dictionary (4G)</span>
             <span><i className="nv-hotspot" />Site ≥ 35 % below 65</span>
           </>
         )}
@@ -632,7 +727,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
             </div>
             <div className="cell-info-status-bar">
               <span className={`cell-status ${STATUS_CLASS[st]}`}>{STATUS_TEXT[st]}</span>
-              <span className="cell-health">Sectors: {CONFIG.SECTOR_AZIMUTHS.length}</span>
+              <span className="cell-health">4G sectors: {sectorsOf(selected, realSectors).length}{sectorsOf(selected, realSectors)[0]?.assumed ? ' (assumed)' : ''}</span>
             </div>
             <div className="cell-info-body">
               <div className="site-info-section">
@@ -647,14 +742,15 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
               <div className="site-info-section">
                 <div className="site-info-row"><span>Customers below 65</span><span className={selected.hotspot ? 'text-danger' : ''}>{selected.measured ? `${selected.below_65} of ${selected.measured}` : 'n.e.'}</span></div>
                 <div className="site-info-row"><span>Mean score</span><span>{formatNumber(selected.mean_score, 0)}/100</span></div>
+                {isNum(selected.incidents) && <div className="site-info-row"><span>Incidents 2026</span><span className={selected.incidents_major ? 'text-danger' : ''}>{selected.incidents} · {selected.incidents_major} major</span></div>}
               </div>
               <div className="site-antennas">
-                {CONFIG.SECTOR_AZIMUTHS.map((az, k) => (
-                  <div key={az} className="antenna-header">
+                {sectorsOf(selected, realSectors).map((sec, k) => (
+                  <div key={`${sec.azimuth}-${sec.band}-${k}`} className="antenna-header">
                     <span className="material-symbols-outlined">cell_tower</span>
                     <div className="antenna-title">
-                      <div>S{k + 1} • Band {selected.band ?? '–'}</div>
-                      <div className="antenna-sub">Azimuth {az} deg · {calculateCellRadius(selected.band)} m</div>
+                      <div>S{k + 1} • Band {sec.band ?? '–'}{sec.cells > 1 ? ` · ${sec.cells} cells` : ''}</div>
+                      <div className="antenna-sub">Azimuth {sec.azimuth}°{sec.tilt != null ? ` · tilt ${sec.tilt}°` : ''} · {calculateCellRadius(sec.band)} m{sec.assumed ? ' · assumed' : ''}</div>
                     </div>
                   </div>
                 ))}

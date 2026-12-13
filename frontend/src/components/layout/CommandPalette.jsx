@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { useFilters } from '@/state/filters';
 import { score as fmtScore } from '@/lib/format';
 import { TABS } from './TopBar';
+import Glyph from '@/components/ui/Glyph';
 
 // "g" then a letter jumps to a view, from anywhere outside a text field
 const GO = { e: '/', z: '/zones', c: '/customers', p: '/priorities', i: '/irritants', t: '/trust' };
@@ -71,7 +72,7 @@ export default function CommandPalette() {
     const s = term.toLowerCase();
     const pick = (items) => items.map((it) => ({ ...it, r: rank(it.label, s) })).filter((it) => it.r > 0).sort((a, b) => b.r - a.r);
     const go = (href) => () => router.push(href);
-    const views = pick(TABS.map(([href, label, icon]) => ({ id: `v${href}`, label, icon, hint: `g ${Object.keys(GO).find((k) => GO[k] === href)}`, run: go(href) })));
+    const views = pick(TABS.map(([href, label, icon]) => ({ id: `v${href}`, label, glyph: icon, hint: `g ${Object.keys(GO).find((k) => GO[k] === href)}`, run: go(href) })));
     const govs = pick((meta?.governorates || []).map((g) => ({ id: `g${g.id}`, label: g.name, icon: 'location_on', hint: 'Open on the map', run: go(`/zones?g=${encodeURIComponent(g.id)}`) })));
     const lists = pick((meta?.presets || []).map((p) => ({ id: `l${p.id}`, label: p.name, icon: 'checklist', hint: p.action, run: go(`/customers?preset=${p.id}`) })));
     const filters = pick([
@@ -88,8 +89,15 @@ export default function CommandPalette() {
       id: `s${r.home_site}`, label: r.home_site, icon: 'cell_tower', hint: `${r.ville}, ${r.gouvernorat}`,
       run: go(`/priorities?site=${encodeURIComponent(r.home_site)}&tab=site`),
     }));
+    // an exact reference jumps straight there: customer ref or MSI token, or a site code
+    const up = term.toUpperCase();
+    // only a complete reference that the search has not already listed (a half-typed C-0001 is a search, not a jump)
+    const listed = rows.some((r) => r.customer_ref.toUpperCase() === up);
+    const jump = listed ? [] : /^C-\d{6}$/.test(up) || /^MSI_?[A-Z0-9]{20,}$/.test(up)
+      ? [{ id: 'jc', label: `Open customer ${term}`, icon: 'person', hint: 'Customer card', run: go(`/customers?ref=${encodeURIComponent(/^C-/.test(up) ? up : term)}`) }]
+      : /^Z\d{2}_\d{4}$/.test(up) ? [{ id: 'js', label: `Open site ${up}`, icon: 'cell_tower', hint: 'On the map', run: go(`/zones?s=${up}`) }] : [];
     const out = [
-      ['Customers', customers], ['Sites', sites], ['Views', views],
+      ['Go to', jump], ['Customers', customers], ['Sites', sites], ['Views', views],
       ['Governorates', s ? govs.slice(0, 6) : []], ['Target lists', lists.slice(0, s ? 5 : 3)], ['Filters', s ? filters : []],
     ].filter(([, items]) => items.length);
     // a question goes to the assistant: first when it reads like one, otherwise offered last
@@ -139,7 +147,7 @@ export default function CommandPalette() {
                 return (
                   <div key={it.id} id={`cmdk-${it.id}`} data-i={idx} role="option" aria-selected={idx === active}
                     className={`nv-cmdk-item${idx === active ? ' on' : ''}`} onMouseMove={() => idx !== active && setActive(idx)} onMouseDown={(e) => { e.preventDefault(); run(it); }}>
-                    <span className="icon">{it.icon}</span>
+                    {it.glyph ? <Glyph name={it.glyph} size={18} /> : <span className="icon">{it.icon}</span>}
                     <span className="lbl">{it.label}</span>
                     {it.score != null && <span className="sc">{fmtScore(it.score)}</span>}
                     {it.hint && <span className="hint">{it.hint}</span>}

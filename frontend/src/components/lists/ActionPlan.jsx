@@ -21,7 +21,14 @@ export default function ActionPlan({ refreshKey, compact = false }) {
   return (
     <Async q={q} lines={4}>
       {(rows) => {
-        if (rows.length === 0) return <Empty icon="inbox">No action yet. Create one from a site in the digital twin, a zone or a customer.</Empty>;
+        if (rows.length === 0) {
+          return (
+            <Empty title="No action yet" icons={['cell_tower', 'add_task', 'person']}
+              action={<Link href="/priorities" className="nv-act primary"><span className="icon">bolt</span>Open the sites to fix first</Link>}>
+              Create one from a site in the digital twin, a zone or a customer. A person then moves it: to validate, in progress, done.
+            </Empty>
+          );
+        }
         const counts = ORDER.map((s) => [s, rows.filter((r) => r.status === s).length]);
         const shown = compact ? rows.slice(0, 5) : rows;
         return (

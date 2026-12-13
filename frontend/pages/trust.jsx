@@ -168,7 +168,7 @@ export default function Trust() {
           <div className="nv-box">
             <h2><span className="icon">model_training</span>Models</h2>
             <Async q={models} lines={3}>
-              {(d) => (d.models.length === 0 ? <Empty>No model card yet.</Empty> : (
+              {(d) => (d.models.length === 0 ? <Empty title="No model card yet" icons={['model_training', 'fact_check', 'insights']}>Each model publishes its card here when it is trained: data, metrics, limits.</Empty> : (
                 <>
                   {d.models.map((m) => <ModelCard key={m.id} m={m} />)}
                   <div className="caption">{d.note}</div>
@@ -179,7 +179,7 @@ export default function Trust() {
           <div className="nv-box">
             <h2><span className="icon">history</span>Audit log</h2>
             <Async q={audit} lines={6}>
-              {(rows) => (rows.length === 0 ? <Empty>Nothing logged yet.</Empty> : (
+              {(rows) => (rows.length === 0 ? <Empty title="Nothing logged yet" icons={['download', 'history', 'add_task']}>Every export, action and status change is written here, with who did it and when.</Empty> : (
                 <div className="nv-scroll" style={{ maxHeight: 360 }}>
                   <table className="nv-table">
                     <thead><tr><th>Time (UTC)</th><th>Event</th><th>Detail</th></tr></thead>

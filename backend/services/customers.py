@@ -40,11 +40,16 @@ def _peer_mean(sql, params):
 
 
 def card(ref):
-    # customer_ref only: answering for an msisdn hash would let anyone holding a phone number find its card
-    c = query_one("SELECT * FROM customer_scores WHERE customer_ref = ?", [ref])
+    # A short reference (C-000183) or the lot's customer token (MSI_…). The tokens are pseudonyms given by the
+    # organisers, who ask the app to show them and to open a customer view from one; they are not phone numbers.
+    if ref.upper().startswith("MSI"):
+        c = query_one("SELECT * FROM customer_scores WHERE msisdn = ?", [ref.strip()])
+    else:
+        c = query_one("SELECT * FROM customer_scores WHERE customer_ref = ?", [ref.upper()])
     if not c:
         return None
     msisdn = c.pop("msisdn")
+    c["token"] = msisdn
     # Churn model explanation (M2): top features pushing this customer's risk up. Not a cause.
     try:
         c["churn_reasons"] = json.loads(c.get("churn_reasons") or "[]")

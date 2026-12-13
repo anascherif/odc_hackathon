@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '@/lib/api';
 import { useFilters } from '@/state/filters';
@@ -11,20 +11,33 @@ export default function Proof({ metric, scope = {}, children, block = false }) {
   const { filters, meta } = useFilters();
   const nameOf = (k, v) => (k === 'gov' ? meta?.governorates?.find((g) => g.id === v)?.name || v : v);
   const btn = useRef(null);
-  const [pos, setPos] = useState(null);
+  const [pos, setPos] = useState(null); // the anchor's rect while open
+  const [style, setStyle] = useState(null);
+  const card = useRef(null);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
   const open = (e) => {
     e.stopPropagation();
     if (pos) { setPos(null); return; }
-    const r = btn.current.getBoundingClientRect();
-    const left = Math.min(window.innerWidth - 356, Math.max(12, r.left));
-    const below = r.bottom + 8 + 300 < window.innerHeight;
-    setPos({ left, top: below ? r.bottom + 8 : undefined, bottom: below ? undefined : window.innerHeight - r.top + 8 });
-    setData(null); setError(null);
+    setPos(btn.current.getBoundingClientRect());
+    setStyle(null); setData(null); setError(null);
     api.get(`/proof/${metric}`, { ...filters, ...scope }).then(setData).catch(setError);
   };
+
+  // place the card from its real size once it is drawn, and again when its content arrives:
+  // the side with more room, clamped inside the window, scrolling inside if it is still too tall
+  useLayoutEffect(() => {
+    if (!pos || !card.current) return;
+    const M = 12; const G = 8; const vh = window.innerHeight; const vw = window.innerWidth;
+    const w = card.current.offsetWidth; const h = card.current.scrollHeight;
+    const roomBelow = vh - pos.bottom - G - M; const roomAbove = pos.top - G - M;
+    const below = h <= roomBelow || roomBelow >= roomAbove;
+    const room = below ? roomBelow : roomAbove;
+    const height = Math.min(h, Math.max(room, 160));
+    const top = below ? Math.min(pos.bottom + G, vh - M - height) : Math.max(M, pos.top - G - height);
+    setStyle({ left: Math.min(vw - w - M, Math.max(M, pos.left)), top, maxHeight: height, overflowY: h > height ? 'auto' : undefined, transformOrigin: below ? 'top left' : 'bottom left' });
+  }, [pos, data, error]);
 
   useEffect(() => {
     if (!pos) return undefined;
@@ -44,7 +57,7 @@ export default function Proof({ metric, scope = {}, children, block = false }) {
         {children}
       </Tag>
       {pos && createPortal(
-        <div className="nv-proof" style={pos} role="dialog" aria-label="Proof card">
+        <div ref={card} className="nv-proof" style={style || { left: -9999, top: 0 }} role="dialog" aria-label="Proof card">
           <div className="nv-proof-head"><span className="icon">verified</span>Proof card</div>
           {error && <div className="caption" style={{ color: 'var(--bad)' }}>Could not load the proof.</div>}
           {!data && !error && <div className="caption">Loading…</div>}
