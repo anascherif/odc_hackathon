@@ -83,11 +83,13 @@ def ground_args(question: str, args: dict) -> tuple[dict, dict]:
     import unicodedata
     q = unicodedata.normalize("NFKD", question).encode("ascii", "ignore").decode().lower()
     kept, dropped = {}, {}
-    fixes = ("load rebalancing", "neighbour optimisation", "neighbor optimization", "tilt", "add band", "add sector")
+    fix_words = {"load_rebalancing": ("rebalanc", "reequilibr"), "neighbour_optimisation": ("neighbo", "voisin"), "tilt": ("tilt",),
+                 "add_band": ("band", "carrier", "capacity", "capacite", "porteuse"), "add_sector": ("sector", "secteur")}
     for k, v in (args or {}).items():
-        if k == "fix":          # only a fix from the catalog, and only if the user named it
-            if isinstance(v, str) and v.lower() in fixes and v.lower() in q:
-                kept[k] = v
+        if k == "fix":          # only a fix from the catalog, and only if the user asked for that kind of fix
+            key = str(v).lower().replace(" ", "_")
+            if key in fix_words and any(w in q for w in fix_words[key]):
+                kept[k] = key
             else:
                 dropped[k] = v
             continue
@@ -112,9 +114,15 @@ def ground_args(question: str, args: dict) -> tuple[dict, dict]:
 def complete_args(question: str, tool: str, args: dict) -> tuple[dict, dict]:
     """Add the filters the question clearly asks for when the model forgot them. Returns (args, added)."""
     import unicodedata
+    q = unicodedata.normalize("NFKD", question).encode("ascii", "ignore").decode().lower()
+    if tool == "simulate_fix" and "fix" not in args:
+        for fix, words in (("add_sector", ("sector", "secteur")), ("add_band", ("band", "carrier", "capacity", "capacite", "porteuse")),
+                           ("tilt", ("tilt",)), ("neighbour_optimisation", ("neighbo", "voisin")), ("load_rebalancing", ("rebalanc", "reequilibr"))):
+            if any(w in q for w in words):
+                return {**args, "fix": fix}, {"fix": fix}
+        return args, {}
     if tool not in ("export_population", "rank_customers"):
         return args, {}
-    q = unicodedata.normalize("NFKD", question).encode("ascii", "ignore").decode().lower()
     added = {}
     for key, rule in GROUNDING.items():
         if key in args:
