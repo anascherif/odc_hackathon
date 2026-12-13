@@ -58,7 +58,18 @@ def explain_score(customer: str) -> dict:
         return {"error": f"customer '{customer}' not found"}
     keep = {k: c[k] for k in ("customer", "product", "offer", "site", "governorate", "state", "global_score", "grid_label", "parts",
                               "qoe_by_usage", "qoe_data_dimensions", "behaviour_components", "contacts_last_3_months")}
-    return {"result": keep,
+    p = c["parts"]
+    if c["state"] == "measured":
+        low = min(("behaviour", "qos", "qoe"), key=lambda k: p[k]["score"])
+        say = (f"Customer {c['customer']} ({c['product']}, {c['governorate']}) has a global score of {c['global_score']}/100 ({c['grid_label']}). "
+               f"It is 0.4 x behaviour ({p['behaviour']['score']}) + 0.2 x QoS ({p['qos']['score']}) + 0.4 x QoE ({p['qoe']['score']}). "
+               f"The lowest part is {low} at {p[low]['score']}.")
+    elif c["state"] == "partial":
+        say = (f"Customer {c['customer']} has a partial score of {c['global_score']}/100: QoE is not measured (no SmartCare sessions), "
+               f"so only behaviour ({p['behaviour']['score']}) and QoS ({p['qos']['score']}) are used, and the customer is left out of averages.")
+    else:
+        say = f"Customer {c['customer']} is not evaluated: the data needed for the three scores is missing (behaviour {p['behaviour']['score']}, QoS {p['qos']['score']}, QoE {p['qoe']['score']})."
+    return {"say": say, "result": keep,
             "proof": _proof("customer_scores", {"customer": c["customer"]}, "global = 0.4 x behaviour + 0.2 x QoS + 0.4 x QoE; note = 100 x (good + 0.5 x degraded) / eligible"),
             "ui_actions": [{"type": "open_panel", "panel": "customer", "id": c["customer"]}]}
 
@@ -70,7 +81,18 @@ def explain_churn(customer: str) -> dict:
     card = data.model_card("churn") or {}
     line = "mobile" if c["product"] == "mobile" else "maxbox"
     test = (card.get("lines", {}).get(line, {}).get("backtest_B_label_oct", {}))
-    return {"result": {"customer": c["customer"], "product": c["product"], "churn": c["churn"], "global_score": c["global_score"],
+    ch = c["churn"]
+    if ch["probability_pct"] is None:
+        say = f"No churn risk is available for customer {c['customer']}: they have no row in the last BSS month."
+    elif not ch["can_churn_next_month"]:
+        say = (f"Customer {c['customer']} cannot churn next month by the organisers' definition: the line is already inactive (mobile) or not billed (Maxbox). "
+               "This is a win-back case, not a retention case.")
+    else:
+        why = "; ".join(f"{r['feature']} = {r['value']}" for r in ch["top_reasons"][:3]) or "no single dominant factor"
+        say = (f"Customer {c['customer']} has a {ch['probability_pct']} % probability of churning in December 2026, higher than "
+               f"{ch['rank_percentile_in_product']:.0f} % of {c['product']} customers. Factors most associated with this risk: {why}. "
+               f"On its test month (October) the model's average precision was {data.r1(test.get('average_precision'), 3)}.")
+    return {"say": say, "result": {"customer": c["customer"], "product": c["product"], "churn": c["churn"], "global_score": c["global_score"],
                        "qoe": c["parts"]["qoe"]["score"], "value_month_tnd": c["value_month_tnd"], "value_is_assumed": c["value_is_assumed"],
                        "definition": "mobile: line inactive that month; Maxbox: box suspended that month",
                        "model_test_period": {"month": "October 2026", "average_precision": data.r1(test.get("average_precision"), 3),
@@ -86,10 +108,17 @@ def diagnose_customer(customer: str) -> dict:
         return {"error": f"customer '{customer}' not found"}
     if c["triage"] is None:
         why = "QoE is not measured" if c["parts"]["qoe"]["score"] is None else "QoE is 65 or above, so no triage is needed"
-        return {"result": {"customer": c["customer"], "qoe": c["parts"]["qoe"]["score"], "triage": None, "why": why},
+        return {"say": f"No triage for customer {c['customer']}: {why} (QoE {c['parts']['qoe']['score']}).",
+                "result": {"customer": c["customer"], "qoe": c["parts"]["qoe"]["score"], "triage": None, "why": why},
                 "proof": _proof("triage", {"customer": c["customer"]}, "triage applies to customers with QoE below 65")}
     owner, action = VERDICT_ACTION[c["triage"]["probable_verdict"]]
-    return {"result": {"customer": c["customer"], "site": c["site"], **c["triage"], "network_score_where_used": c["parts"]["qos"]["score"],
+    tg = c["triage"]
+    say = (f"Customer {c['customer']}: the probable origin of the bad experience is {tg['probable_verdict'].replace('_', ' ')}. "
+           f"Own QoE {tg['own_qoe']}, other customers on the same cells {tg['same_cell_peers_qoe']} (about {tg['peers']:.0f} peers), "
+           f"network score where the customer connects {c['parts']['qos']['score']}. Device: {tg['device']}"
+           + (", a model flagged as doing worse than same-cell peers" if tg["device_model_flagged"] else "") + ". "
+           + (f"Owner: {owner}. Recommended action: {action}." if owner else "No action proposed: too few peers to compare with."))
+    return {"say": say, "result": {"customer": c["customer"], "site": c["site"], **c["triage"], "network_score_where_used": c["parts"]["qos"]["score"],
                        "owner": owner, "recommended_action": action, "wording": "the verdict is probable, not certain"},
             "proof": _proof("triage, device_effects", {"customer": c["customer"]},
                             "gap = own QoE - QoE of other customers on the same cells; network if peers are bad or the network score is low; device if the model is flagged across many sites"),

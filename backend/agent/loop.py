@@ -55,7 +55,10 @@ def ask(question: str, record: bool = False, use_cache_on_failure: bool = True) 
             break
         # safety net: if the model still gives nothing usable, answer with the sentences the tools wrote themselves
         fallback = False
-        if says and ((not answer) or "blocked by our content filters" in answer or guard.unsupported_numbers(answer, results + says)):
+        # an approval request is always worded by the tool itself, so the preview on screen and the sentence cannot differ
+        if pending and says:
+            answer, fallback = says[-1], True
+        elif says and ((not answer) or "blocked by our content filters" in answer or guard.unsupported_numbers(answer, results + says)):
             answer, fallback = " ".join(says), True
         response = {"answer": answer, "trace": trace, "ui_actions": ui_actions, "pending_action": pending, "proof": proofs,
                     "provider": llm.name, "recorded": False, "written_by": "tool templates" if fallback else "language model",

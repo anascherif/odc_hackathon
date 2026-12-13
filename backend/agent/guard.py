@@ -83,7 +83,17 @@ def ground_args(question: str, args: dict) -> tuple[dict, dict]:
     import unicodedata
     q = unicodedata.normalize("NFKD", question).encode("ascii", "ignore").decode().lower()
     kept, dropped = {}, {}
+    fixes = ("load rebalancing", "neighbour optimisation", "neighbor optimization", "tilt", "add band", "add sector")
     for k, v in (args or {}).items():
+        if k == "fix":          # only a fix from the catalog, and only if the user named it
+            if isinstance(v, str) and v.lower() in fixes and v.lower() in q:
+                kept[k] = v
+            else:
+                dropped[k] = v
+            continue
+        if k == "note":         # the model does not write notes for the user
+            dropped[k] = v
+            continue
         rule = GROUNDING.get(k)
         if rule is None:
             kept[k] = v
