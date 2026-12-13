@@ -242,7 +242,13 @@ em { font-style: normal; color: var(--text); }
 .nv-table td:last-child, .nv-table th:last-child { padding-right: 4px; }
 .nv-tablebox .nv-table td:first-child, .nv-tablebox .nv-table th:first-child { padding-left: 16px; }
 .nv-tablebox .nv-table td:last-child, .nv-tablebox .nv-table th:last-child { padding-right: 16px; }
-.nv-scroll { max-height: calc(100vh - 300px); overflow-y: auto; }
+.nv-scroll { max-height: max(440px, calc(100vh - 300px)); overflow-y: auto; overscroll-behavior: contain; }
+/* Fade the last rows while more are below; scroll-driven, so it lifts at the end and is absent when nothing overflows. */
+@property --nv-fade { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@supports (animation-timeline: scroll()) {
+  .nv-scroll { mask-image: linear-gradient(to bottom, #000 calc(100% - var(--nv-fade)), transparent); animation: nv-fade-end linear both; animation-timeline: scroll(self); }
+  @keyframes nv-fade-end { 0%, 92% { --nv-fade: 36px; } 100% { --nv-fade: 0px; } }
+}
 .nv-tablebox { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
 .nv-rule { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; color: var(--text-2); background: var(--card-2); padding: 10px 12px; border-radius: var(--r-md); margin-bottom: 14px; line-height: 1.6; }
 .nv-rule .icon { font-size: 17px; color: var(--muted); margin-top: 2px; }
@@ -898,3 +904,35 @@ h2 .nv-fchip { font-size: 12px; }
 .nv-pred-tile .big { font-size: 26px; font-variant-numeric: tabular-nums; }
 .nv-pred-check { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-2); }
 .nv-pred-check .icon { font-size: 15px; color: #81d4fa; }
+
+/* ── Assistant: a sidebar citizen with a border beam, not a floating orange slab ── */
+@property --nv-beam { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.nv-agent-fab { left: 8px; width: calc(var(--side) - 17px); bottom: 64px; padding: 9px 0 8px; gap: 4px; border-radius: var(--r-md); background: var(--card); color: var(--text); font-weight: 500; font-size: 11px; box-shadow: none; isolation: isolate; overflow: hidden; z-index: 41; }
+.nv-agent-fab::after { content: ''; position: absolute; inset: 1px; border-radius: inherit; background: var(--card); z-index: -1; transition: background .15s; }
+.nv-agent-fab .beam { position: absolute; inset: 0; z-index: -2; border-radius: inherit; background: conic-gradient(from var(--nv-beam), transparent 0 70%, rgba(255,121,0,.0) 72%, var(--orange) 88%, #ffd2a8 92%, transparent 96%), var(--line-2); animation: nv-beam 4.5s linear infinite; }
+.nv-agent-fab .icon { font-size: 22px; color: var(--orange); font-variation-settings: 'wght' 400, 'FILL' 1; }
+.nv-agent-fab:hover { transform: none; box-shadow: 0 0 0 1px var(--orange-line), 0 8px 28px rgba(255,121,0,.18); }
+.nv-agent-fab:hover::after { background: var(--card-2); }
+.nv-agent-fab:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+@keyframes nv-beam { to { --nv-beam: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .nv-agent-fab .beam { animation: none; } }
+.nv-agent { background: var(--bg-2); }
+.nv-agent > header { min-height: var(--head); padding: 12px 18px; }
+
+/* ── Blur-fade reveal as sections scroll in (scroll-driven: no JS, nothing hidden when unsupported) ── */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .nv-main .nv-box, .nv-main .nv-hero, .nv-main .nv-brief { animation: nv-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
+    @keyframes nv-reveal { from { opacity: 0; transform: translateY(14px); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
+  }
+}
+
+/* ── Hero: a dot grid under the score, masked to a glow that follows the score colour ── */
+.nv-hero-score::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background-image: radial-gradient(rgba(255,255,255,.09) 1px, transparent 1.4px); background-size: 14px 14px;
+  mask-image: radial-gradient(120% 90% at 0% 0%, #000 0%, transparent 62%); }
+.nv-hero-score > * { position: relative; z-index: 1; }
+
+/* Priorities: the ranked table needs ~720px before the quadrant may share the row */
+@media (max-width: 1599.98px) { .nv-prio-main { width: 66.6667%; } .nv-prio-side { width: 33.3333%; } }
+@media print { .nv-main .nv-box, .nv-main .nv-hero, .nv-main .nv-brief { animation: none !important; } .nv-scroll { mask-image: none; max-height: none; } }

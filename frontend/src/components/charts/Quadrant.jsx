@@ -44,7 +44,11 @@ export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion
       ctx.beginPath(); ctx.moveTo(a.left, y.getPixelForValue(yT)); ctx.lineTo(a.right, y.getPixelForValue(yT)); ctx.stroke();
       ctx.setLineDash([]); ctx.font = '500 12px "Inter", sans-serif';
       const n = data.counts; const reg = state.current.region;
-      const label = (q, align, px, py) => { ctx.fillStyle = !reg || reg === q ? '#d5d9e1' : '#6b7385'; ctx.textAlign = align; ctx.fillText(`${QUADRANTS[q]} (${n[q]})`, px, py); };
+      const full = (q) => `${QUADRANTS[q]} (${n[q]})`;
+      // a narrow plot drops the leading "Net" so the two top corners never collide
+      const tight = ctx.measureText(full('red_angry')).width + ctx.measureText(full('green_angry')).width + 24 > a.right - a.left;
+      const text = (q) => (tight ? `${QUADRANTS[q].replace('Net ', '').replace(/^./, (c) => c.toUpperCase())} (${n[q]})` : full(q));
+      const label = (q, align, px, py) => { ctx.fillStyle = !reg || reg === q ? '#d5d9e1' : '#6b7385'; ctx.textAlign = align; ctx.fillText(text(q), px, py); };
       label('red_angry', 'left', a.left + 6, a.top + 14);
       label('red_calm', 'left', a.left + 6, a.bottom - 6);
       label('green_angry', 'right', a.right - 6, a.top + 14);
@@ -84,11 +88,12 @@ export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion
     <div style={{ height: 380 }} onMouseLeave={() => onHover?.(null)}>
       <Scatter
         ref={chart}
-        data={{ datasets: [{ data: points, pointRadius: points.map((p) => p.r), pointHoverRadius: points.map((p) => p.r + 2), backgroundColor: colour, hoverBackgroundColor: colour, borderWidth: 1.5, borderColor: '#14161b', hoverBorderColor: '#14161b' }] }}
+        data={{ datasets: [{ data: points, pointRadius: points.map((p) => p.r), pointHoverRadius: points.map((p) => p.r + 2), backgroundColor: colour, hoverBackgroundColor: colour, borderWidth: 1.5, borderColor: '#14161b', hoverBorderColor: '#14161b', clip: false }] }}
         plugins={[guides]}
         options={{
           maintainAspectRatio: false,
           animation: false,
+          layout: { padding: { top: 10, right: 10 } },
           scales: {
             x: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,.05)' }, border: { display: false }, title: { display: true, color: '#b0b5bf', text: 'Network score of the site (QoS)' } },
             y: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,.05)' }, border: { display: false }, title: { display: true, color: '#b0b5bf', text: 'Customer pain: % below 65' } },

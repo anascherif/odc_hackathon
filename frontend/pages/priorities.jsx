@@ -68,7 +68,7 @@ export default function Priorities() {
     )}>
 
       <div className="row g-3">
-        <div className={site ? 'col-12' : 'col-7'}>
+        <div className={site ? 'col-12' : 'col-7 nv-prio-main'}>
           <div className="nv-box">
             <h2>
               <span className="icon">build</span>Fix first
@@ -112,7 +112,7 @@ export default function Priorities() {
             )}
           </div>
         </div>
-        <div className={site ? 'col-12' : 'col-5'}>
+        <div className={site ? 'col-12' : 'col-5 nv-prio-side'}>
           <div className="nv-box">
             <h2><span className="icon">scatter_plot</span>Network or experience?</h2>
             <Async q={quad} lines={10}>

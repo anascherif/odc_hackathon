@@ -100,3 +100,8 @@ def test_responses_are_not_cached_or_sniffed(client):
     r = client.get("/api/meta")
     assert r.headers["x-content-type-options"] == "nosniff"
     assert r.headers["cache-control"] == "no-store"
+
+
+def test_agent_question_is_bounded(client):
+    for q in ("", "x" * 501):
+        assert client.post("/api/agent/chat", json={"question": q}).status_code == 422

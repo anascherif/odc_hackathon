@@ -140,10 +140,14 @@ export default function AgentDrawer() {
 
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, busy]);
   useEffect(() => { if (open) setTimeout(() => input.current?.focus(), 200); }, [open]);
+  const askRef = useRef(null);
   useEffect(() => {
-    const key = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen((o) => !o); } if (e.key === 'Escape') setOpen(false); };
+    // Ctrl/⌘K belongs to the command palette; the assistant is Ctrl/⌘J, or "Ask" from the palette.
+    const key = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); setOpen((o) => !o); } if (e.key === 'Escape') setOpen(false); };
+    const onAsk = (e) => { setOpen(true); if (e.detail) askRef.current?.(e.detail); };
     window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    window.addEventListener('nv:ask', onAsk);
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener('nv:ask', onAsk); };
   }, []);
 
   const ask = async (q) => {
@@ -161,6 +165,8 @@ export default function AgentDrawer() {
     setBusy(false);
   };
 
+  askRef.current = ask;
+
   const exportFilters = (f) => {
     const { store, query } = translate(f || {}, meta);
     return { ...store, ...query, silent: query.silent ? true : undefined };
@@ -169,8 +175,8 @@ export default function AgentDrawer() {
   return (
     <>
       {!open && (
-        <button type="button" className="nv-agent-fab" onClick={() => setOpen(true)} title="Ask NetVision (Ctrl+K)">
-          <span className="icon">auto_awesome</span><span>Ask</span>
+        <button type="button" className="nv-agent-fab" onClick={() => setOpen(true)} title="Ask NetVision (Ctrl+J)" aria-keyshortcuts="Control+J Meta+J">
+          <span className="beam" aria-hidden="true" /><span className="icon">auto_awesome</span><span>Ask</span>
         </button>
       )}
       <div className={`nv-agent${open ? ' open' : ''}`} role="dialog" aria-label="Ask NetVision">

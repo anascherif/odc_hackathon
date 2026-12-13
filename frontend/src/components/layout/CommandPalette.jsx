@@ -92,6 +92,11 @@ export default function CommandPalette() {
       ['Customers', customers], ['Sites', sites], ['Views', views],
       ['Governorates', s ? govs.slice(0, 6) : []], ['Target lists', lists.slice(0, s ? 5 : 3)], ['Filters', s ? filters : []],
     ].filter(([, items]) => items.length);
+    // a question goes to the assistant: first when it reads like one, otherwise offered last
+    const ask = { id: 'ask', label: term ? `Ask NetVision: “${term}”` : 'Ask NetVision', icon: 'auto_awesome', hint: 'Ctrl J',
+      run: () => window.dispatchEvent(new CustomEvent('nv:ask', { detail: term || null })) };
+    const question = /\?$/.test(term) || term.split(/\s+/).length >= 3;
+    if (question) out.unshift(['Assistant', [ask]]); else if (!s || term.length >= 3) out.push(['Assistant', [ask]]);
     // a search that matches nothing still offers the full list search
     if (term && !out.length) out.push(['Search', [{ id: 'q', label: `Customers and sites matching “${term}”`, icon: 'search', run: go(`/customers?q=${encodeURIComponent(term)}&below=0`) }]]);
     return out;
