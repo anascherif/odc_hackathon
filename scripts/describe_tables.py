@@ -38,6 +38,9 @@ NOTES = {
     "silent_sufferers": "Bad QoE, no contact in 3 months, churn risk in the top third.",
     "complaint_check": "Each technical contact against the measurements of the 7 days before.",
     "site_quadrant": "Sites by network score and customer pain, with quadrant name.",
+    "customer_promise": "Promise gap per customer: median of (session throughput / reference). 1.0 = receives what customers on the same offer or technology typically receive.",
+    "model_cards": "One row per model: what it predicts, how it was split, headline result next to its reference, and the full card as JSON.",
+    "threshold_calibration": "Each threshold in force and the share of real events it classes good, degraded and bad.",
     "customer_card": "**Read this for the scorecard.** `customer_scores` plus verdict, owner and action, December churn risk and reasons, priority in dinars, segment with its description and action, trajectory profile, bad-start flag, silent-sufferer flag.",
     "agg_zone_day": "Governorate and delegation x day x product x usage: QoE counts that can be re-summed to any day, week or month.",
     "qos_zone_day": "Governorate and delegation x day: network score, share of sites under 65, incident minutes. Covers 14 February to 10 December.",
@@ -59,6 +62,11 @@ NOTES = {
 
 con = duckdb.connect()
 con.execute("SET threads=2")
+if "--schemas" in sys.argv:      # column names and types only, for scripts/make_mock.py
+    import json
+    print(json.dumps({os.path.basename(f)[:-8]: [[c[0], c[1]] for c in con.execute(f"DESCRIBE SELECT * FROM '{f}'").fetchall()]
+                      for f in sorted(glob.glob(str(paths.MARTS / "*.parquet")))}, indent=1))
+    sys.exit(0)
 print("# Data tables\n")
 print("Real tables built by the `ai` branch. They live on the workspace `odc-data` under `/home/ubuntu/nv_data/marts/` "
       "(Parquet). Read them with DuckDB, read-only. This page is generated from the files by `scripts/describe_tables.py`.\n")
