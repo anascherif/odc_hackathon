@@ -8,7 +8,7 @@ What the project uses, why, and where each choice comes from. "Reference" means 
 |---|---|
 | Data pipeline | Python 3.12, DuckDB, Parquet (zstd) |
 | Models | LightGBM, scikit-learn; PyTorch on the GPU workspace for the text encoder |
-| Backend | FastAPI, DuckDB (read-only), SQLite for user-created records |
+| Backend | FastAPI, DuckDB (read-only), PostgreSQL for user-created records |
 | Agent | Gemini API with function calling; Amazon Bedrock (Nova Lite) as the second provider |
 | Frontend | Next.js (pages router), React, Boosted (Orange's Bootstrap), MapLibre GL, Chart.js |
 | Infrastructure | One EC2 workspace, one optional GPU workspace, GitHub, SSH tunnel |
@@ -47,7 +47,8 @@ What the project uses, why, and where each choice comes from. "Reference" means 
 | Uvicorn | Reference | Server |
 | Pydantic 2 | Reference | Validation, tool schemas |
 | DuckDB | Reference | Read-only queries over the Parquet tables at request time |
-| SQLite (standard library) | New role | Actions, saved views, export records. Small, transactional, no server |
+| PostgreSQL 16 | New (team decision, replaces SQLite) | Actions, saved views, export records, preview tokens. Runs on the EC2 workspace, listens on `localhost` only, tuned small (`shared_buffers` 32 MB, 20 connections, about 60 MB resident). Connection string in `DATABASE_URL` (`.env`, not in Git) |
+| psycopg 3 | New | Python driver for PostgreSQL |
 | JSON-lines file | Reference | Audit log, same format as the reference `audit.js` |
 
 ## Agent
@@ -95,7 +96,6 @@ No agent framework. The loop is about a hundred lines and the tools are plain Py
 | Redis, BullMQ, job workers | The reference code's simulation queue. The twin now answers in one request |
 | ns-3 | Needs WSL and blocks the demo when anything is down |
 | Docker | One machine, two processes |
-| A database server (Postgres) | Parquet plus DuckDB covers reads; SQLite covers the few writes |
 | Token auth and rate limits | No value for this jury; the app is reached through a private tunnel |
 | An agent framework | See the agent section |
 | Spark or Dask | DuckDB handles the volume on one machine |

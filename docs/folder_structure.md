@@ -83,7 +83,7 @@ odc_hackathon/
 │
 ├── backend/                      FastAPI app. Runs on EC2
 │   ├── main.py                   App, routers, startup checks
-│   ├── deps.py                   DuckDB reader, SQLite store, config
+│   ├── deps.py                   DuckDB reader, settings, data mode
 │   ├── schemas.py                Request and response models
 │   ├── routers/
 │   │   ├── meta.py  zones.py  sites.py  customers.py  compare.py
@@ -96,7 +96,7 @@ odc_hackathon/
 │   ├── agent/
 │   │   ├── tools.py  llm.py  loop.py  cache.py  guard.py  prompts.py
 │   │   └── recorded/             Recorded answers for the demo prompts
-│   ├── store.py                  SQLite: actions, views, exports
+│   ├── store.py                  PostgreSQL: actions, views, exports, preview tokens
 │   └── audit.py                  JSON-lines audit log
 │
 ├── frontend/                     Next.js app
@@ -148,7 +148,6 @@ odc_hackathon/
 │   ├── marts/                    Tables the backend reads
 │   ├── mock/                     Same schema, generated
 │   ├── models/                   Model files and cards
-│   ├── app.sqlite                Actions, views, exports
 │   └── audit/audit.jsonl
 │
 └── submissions/                  NOT IN GIT. Task files for the hub

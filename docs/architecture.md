@@ -137,7 +137,7 @@ All supervised models share one feature table, `features_customer_month`, built 
 
 ## 5. Layer 3 — backend
 
-One FastAPI process. It opens the Parquet tables through a read-only DuckDB connection and keeps a small SQLite file (`data/app.sqlite`) for what users create: actions, saved views, export records. The audit log is a JSON-lines file, in the format of the reference audit helper.
+One FastAPI process. It opens the Parquet tables through a read-only DuckDB connection and keeps what users create in a PostgreSQL database on the same instance (`DATABASE_URL`, localhost only): actions, saved views, export records. The audit log is a JSON-lines file, in the format of the reference audit helper.
 
 **API** (all under `/api`)
 
@@ -239,7 +239,7 @@ The repository starts clean and ports the pieces below from the read-only code i
 | `config/fix_catalog.yaml` | The five fixes, their recovery rates and default costs |
 | `config/events_calendar.csv` | Hand-built event calendar |
 | `config/offers.yaml` | Offer → speed and price, when the organisers provide them |
-| `.env` (not in Git) | LLM provider and key, ports, data mode |
+| `.env` (not in Git) | LLM provider and key, ports, data mode, `DATABASE_URL` |
 
 ## 10. Security and data rules
 
