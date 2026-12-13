@@ -860,9 +860,6 @@ h2 .nv-fchip { font-size: 12px; }
 .nv-m7 { font-size: 10px; font-weight: 700; letter-spacing: .06em; color: #b39ddb; background: rgba(179,157,219,.14); border-radius: 99px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; text-transform: uppercase; }
 .nv-seg-tag { font-size: 12px; font-weight: 600; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); border-radius: 99px; padding: 2px 10px; }
 .nv-qsec td { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--orange) !important; padding-top: 14px !important; border-bottom: 1px solid var(--line-2) !important; }
-.nv-more { appearance: none; background: none; border: 0; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 500; padding: 5px 12px; border-radius: 99px; cursor: pointer; outline: 0; field-sizing: content; }
-.nv-more option { background: var(--card); color: var(--text); }
-.nv-more.on { background: var(--orange); color: #000; font-weight: 600; }
 .nv-mini { display: flex; align-items: center; gap: 8px; min-width: 160px; }
 .nv-mini i { height: 8px; border-radius: 99px; background: var(--orange); opacity: .85; }
 .nv-mini span { font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -1209,3 +1206,26 @@ html[data-theme="light"] .nv-ts-code .t-l { color: #6e56cf; }
 .nv-insight .go:hover svg { transform: translateX(3px); }
 .nv-insight .go:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; border-radius: 2px; }
 @media (prefers-reduced-motion: reduce) { .nv-meter > span, .nv-insight { animation: none; } .nv-insight .go svg { transition: none; } }
+
+/* ===== Map layer menu (replaces the native "More…" select): one line per layer, unit, number key ===== */
+.nv-lmenu { position: relative; display: inline-flex; }
+.nv-lmenu-btn { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px 0 12px; border-radius: var(--r-sm); font-size: 12.5px; font-weight: 500; color: var(--text-2); transition: background .15s, color .15s; white-space: nowrap; }
+.nv-lmenu-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s var(--ease); }
+.nv-lmenu-btn:hover, .nv-lmenu-btn.open { color: var(--text); background: var(--card-2); }
+.nv-lmenu-btn.open svg { transform: rotate(180deg); }
+.nv-lmenu-btn.on { background: var(--orange); color: #000; font-weight: 600; }
+.nv-lmenu-btn:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.nv-lmenu-pop { position: absolute; top: calc(100% + 6px); left: -3px; z-index: 30; width: 248px; padding: 4px; border-radius: 10px;
+  background: var(--card); border: 1px solid var(--line-2); box-shadow: 0 12px 32px rgba(0,0,0,.4); transform-origin: top left; animation: nv-lmenu-in .14s var(--ease); }
+@keyframes nv-lmenu-in { from { opacity: 0; transform: translateY(-3px); } }
+.nv-lmenu-grp + .nv-lmenu-grp { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.nv-lmenu-h { font-size: 11px; font-weight: 500; color: var(--muted); padding: 6px 8px 3px; }
+.nv-seg .nv-lmenu .nv-lmenu-it { all: unset; box-sizing: border-box; cursor: pointer; position: relative; width: 100%; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 10px; border-radius: 6px; font-size: 13px; color: var(--text-2); }
+.nv-seg .nv-lmenu .nv-lmenu-it:focus, .nv-seg .nv-lmenu .nv-lmenu-it:hover { background: rgba(var(--ink-rgb), .07); color: var(--text); }
+.nv-seg .nv-lmenu .nv-lmenu-it .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-seg .nv-lmenu .nv-lmenu-it .h { font-size: 11.5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nv-seg .nv-lmenu .nv-lmenu-it kbd { min-width: 18px; height: 18px; display: inline-grid; place-items: center; padding: 0 4px; border-radius: 4px; font: 500 10.5px var(--mono, ui-monospace, monospace); color: var(--muted); background: none; border: 1px solid var(--line-2); box-shadow: none; }
+.nv-seg .nv-lmenu .nv-lmenu-it[aria-checked="true"] { color: var(--text); font-weight: 600; }
+.nv-seg .nv-lmenu .nv-lmenu-it[aria-checked="true"]::before { content: ''; position: absolute; left: 3px; top: 8px; bottom: 8px; width: 2px; border-radius: 1px; background: var(--orange); }
+html[data-theme="light"] .nv-lmenu-pop { box-shadow: 0 12px 32px rgba(16,24,40,.14), 0 1px 3px rgba(16,24,40,.06); }
+@media (prefers-reduced-motion: reduce) { .nv-lmenu-pop { animation: none; } .nv-lmenu-btn svg { transition: none; } }

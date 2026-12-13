@@ -9,6 +9,7 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { BUCKETS, GRID, grid, isNum } from '@/lib/format';
 import { api } from '@/lib/api';
+import LayerMenu from './LayerMenu';
 
 // Kept for the life of the tab, so leaving the map and coming back costs nothing:
 // the last camera (and the selection it framed), and the 4G sectors from the inventory (~1.6 MB).
@@ -20,13 +21,13 @@ export const METRICS = [
   { id: 'score', label: 'Score', field: 'mean_score' },
   { id: 'qoe', label: 'QoE', field: 'mean_qoe' },
   { id: 'qos', label: 'QoS', field: 'mean_qos' },
-  { id: 'churn', label: 'Churn', field: 'churn_rate', ranked: true, unit: ' %', title: 'Expected churn rate' },
-  { id: 'complaints', label: 'Contacts', field: 'complaints_per_1000', ranked: true, unit: '', title: 'Contacts per 1,000 customers, 3 months' },
-  { id: 'silent', label: 'Silent sufferers', field: 'silent_per_1000', ranked: true, unit: '', title: 'Silent sufferers per 1,000 customers' },
-  { id: 'forecast', label: 'Forecast', field: 'forecast_p50', ranked: true, higherIsBetter: true, unit: '', title: 'Forecast network score, next 4 weeks (M8, P50)' },
-  { id: 'tech', label: '5G coverage', field: 'share_5g', ranked: true, higherIsBetter: true, unit: ' %', title: 'Sites with 5G' },
-  { id: 'typology', label: 'Contact types (T2)', field: 'technical_share', ranked: true, unit: ' %', title: 'Technical share of typed contacts' },
-  { id: 'incidents', label: 'Incidents', field: 'incidents_per_site', ranked: true, unit: '', title: 'Network incidents per site, 2026' },
+  { id: 'churn', hint: '% expected', group: 'Customers', label: 'Churn', field: 'churn_rate', ranked: true, unit: ' %', title: 'Expected churn rate' },
+  { id: 'complaints', hint: 'per 1,000', group: 'Customers', label: 'Contacts', field: 'complaints_per_1000', ranked: true, unit: '', title: 'Contacts per 1,000 customers, 3 months' },
+  { id: 'silent', hint: 'per 1,000', group: 'Customers', label: 'Silent sufferers', field: 'silent_per_1000', ranked: true, unit: '', title: 'Silent sufferers per 1,000 customers' },
+  { id: 'forecast', hint: 'next 4 wks', group: 'Network', label: 'Forecast', field: 'forecast_p50', ranked: true, higherIsBetter: true, unit: '', title: 'Forecast network score, next 4 weeks (M8, P50)' },
+  { id: 'tech', hint: '% of sites', group: 'Network', label: '5G coverage', field: 'share_5g', ranked: true, higherIsBetter: true, unit: ' %', title: 'Sites with 5G' },
+  { id: 'typology', hint: '% technical', group: 'Customers', label: 'Contact types (T2)', field: 'technical_share', ranked: true, unit: ' %', title: 'Technical share of typed contacts' },
+  { id: 'incidents', hint: 'per site', group: 'Network', label: 'Incidents', field: 'incidents_per_site', ranked: true, unit: '', title: 'Network incidents per site, 2026' },
 ];
 const MAIN_METRICS = ['share', 'score', 'qoe', 'qos'];
 const RANK_COLOURS = ['#4caf50', '#ffd54f', '#ff9100', '#ef5350'];
@@ -670,10 +671,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
       <div className="nv-map-controls">
         <div className="nv-seg" role="group" aria-label="Colour zones by">
           {METRICS.filter((m) => MAIN_METRICS.includes(m.id)).map((m) => <button key={m.id} type="button" className={metric === m.id ? 'on' : ''} onClick={() => onMetric(m.id)}>{m.label}</button>)}
-          <select className={`nv-more${MAIN_METRICS.includes(metric) ? '' : ' on'}`} value={MAIN_METRICS.includes(metric) ? '' : metric} onChange={(e) => e.target.value && onMetric(e.target.value)} aria-label="More layers">
-            <option value="">More…</option>
-            {METRICS.filter((m) => !MAIN_METRICS.includes(m.id)).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-          </select>
+          <LayerMenu items={METRICS.filter((m) => !MAIN_METRICS.includes(m.id))} value={metric} onPick={onMetric} />
         </div>
         <div className="d-flex gap-2">
           <div className="nv-seg" role="group" aria-label="Visualization">
