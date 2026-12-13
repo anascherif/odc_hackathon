@@ -61,6 +61,7 @@ def main() -> None:
         {last3('du')} / nullif({prev3('du')}, 0) AS r_data, {last3('uv')} / nullif({prev3('uv')}, 0) AS r_voice,
         {last3("CASE WHEN type_offre = 'PREPAYE' THEN rc ELSE rev END")} / nullif({prev3("CASE WHEN type_offre = 'PREPAYE' THEN rc ELSE rev END")}, 0) AS r_money,
         {sum3('sos')} AS sos_3, {sum3('rc')} AS rc_3, {sum3('(opt > 0)::INT')} AS option_months_3,
+        sum((opt > 0)::INT) OVER ({w} RANGE BETWEEN 5 PRECEDING AND CURRENT ROW) AS option_months_6,
         {sum3('contacts')} AS contacts_3, max(contacts) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS contacts_max_month,
         {sum3('(contacts > 0)::INT')} AS contact_months_3,
         -- break: usage or top-up falls under half of the trailing 3-month median and stays there the next month
@@ -77,7 +78,8 @@ def main() -> None:
             {cls("CASE WHEN ligne_pdt = 'Mobile' THEN (coalesce(r_data, r_voice) + coalesce(r_voice, r_data)) / 2 ELSE r_data END", tr['good'], tr['degraded'])} AS b_usage,
             CASE WHEN ligne_pdt = 'Mobile' THEN {cls('r_money', tr['good'], tr['degraded'])} END AS b_recharge,
             CASE WHEN ligne_pdt = 'Mobile' AND rc_3 > 0 THEN {cls('sos_3 / rc_3', sos['good'], sos['degraded'], False)} END AS b_sos,
-            CASE WHEN ligne_pdt = 'Mobile' THEN (CASE WHEN option_months_3 >= 2 THEN 100.0 WHEN option_months_3 = 1 THEN 50.0 ELSE 0.0 END) END AS b_options,
+            -- option repurchase is judged only for customers who bought an option in the last 6 months
+            CASE WHEN ligne_pdt = 'Mobile' AND option_months_6 > 0 THEN (CASE WHEN option_months_3 >= 2 THEN 100.0 WHEN option_months_3 = 1 THEN 50.0 ELSE 0.0 END) END AS b_options,
             CASE WHEN contacts_3 = 0 THEN 100.0
                  WHEN contacts_max_month >= {B['multi_complainer_contacts']} OR contact_months_3 >= 2 THEN 0.0 ELSE 50.0 END AS b_complaints,
             (contacts_max_month >= {B['multi_complainer_contacts']})::INT AS multi_complainer,
