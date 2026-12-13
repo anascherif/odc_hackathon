@@ -1,0 +1,271 @@
+"""The agent's typed tools. Each returns {"result", "proof", and optionally "ui_actions", "pending_action"}.
+
+- Explain tools read precomputed tables.
+- Act tools never change anything: they return a `ui_actions` list the screen applies, or a
+  `pending_action` the user must approve.
+- `proof` says where each figure comes from: table, filters, formula, period.
+"""
+from __future__ import annotations
+
+from . import data
+
+PERIOD = "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+RULE_CUSTOMER = "P_customer = value over 12 months x churn probability x (1 + gravity)"
+RULE_SITE = "P_site = N x G x (1 + Rec)"
+VERDICT_ACTION = {
+    "network": ("Radio team", "curative fix on the site, simulated in the digital twin"),
+    "device": ("Commercial", "device or box replacement offer, configuration help"),
+    "customer_side": ("Customer care", "call back, adapted top-up or plan offer, Maxbox diagnostic visit"),
+    "undetermined": (None, "none proposed: not enough peers to compare with"),
+}
+
+
+def _proof(table: str, filters: dict, formula: str) -> dict:
+    return {"table": table, "filters": filters, "formula": formula, "period": PERIOD}
+
+
+def explain_zone(zone: str, product: str = "all") -> dict:
+    z = data.resolve_zone(zone)
+    if not z:
+        return {"error": f"zone '{zone}' not found"}
+    s = data.zone_summary(z, product)
+    if not s:
+        return {"error": f"no data for {z['zone_name']} / {product}"}
+    return {
+        "result": {**s, "worst_sub_zones": data.zone_children(z, product), "worst_sites": data.zone_worst_sites(z, 5),
+                   "note": "map colour = share of measured customers with a global score below 65; buckets <10, 10-20, 20-35, >=35 %"},
+        "proof": _proof("agg_zone, priority_sites", {"zone": s["zone"], "level": s["level"], "product": product},
+                        "global = 0.4 behaviour + 0.2 QoS + 0.4 QoE; share_below_65 = customers below 65 / measured customers"),
+        "ui_actions": [{"type": "map_navigate", "level": z["level"], "id": z["zone_id"]}, {"type": "open_panel", "panel": "zone", "id": z["zone_id"]}],
+    }
+
+
+def explain_score(customer: str) -> dict:
+    c = data.customer(customer)
+    if not c:
+        return {"error": f"customer '{customer}' not found"}
+    keep = {k: c[k] for k in ("customer", "product", "offer", "site", "governorate", "state", "global_score", "grid_label", "parts",
+                              "qoe_by_usage", "qoe_data_dimensions", "behaviour_components", "contacts_last_3_months")}
+    return {"result": keep,
+            "proof": _proof("customer_scores", {"customer": c["customer"]}, "global = 0.4 x behaviour + 0.2 x QoS + 0.4 x QoE; note = 100 x (good + 0.5 x degraded) / eligible"),
+            "ui_actions": [{"type": "open_panel", "panel": "customer", "id": c["customer"]}]}
+
+
+def explain_churn(customer: str) -> dict:
+    c = data.customer(customer)
+    if not c:
+        return {"error": f"customer '{customer}' not found"}
+    card = data.model_card("churn") or {}
+    line = "mobile" if c["product"] == "mobile" else "maxbox"
+    test = (card.get("lines", {}).get(line, {}).get("backtest_B_label_oct", {}))
+    return {"result": {"customer": c["customer"], "product": c["product"], "churn": c["churn"], "global_score": c["global_score"],
+                       "qoe": c["parts"]["qoe"]["score"], "value_month_tnd": c["value_month_tnd"], "value_is_assumed": c["value_is_assumed"],
+                       "definition": "mobile: line inactive that month; Maxbox: box suspended that month",
+                       "model_test_period": {"month": "October 2026", "average_precision": test.get("average_precision"),
+                                             "lift_top_10_pct": test.get("lift_top10")},
+                       "wording": "reasons are associations found by the model, not causes"},
+            "proof": _proof("churn_scores", {"customer": c["customer"]}, "LightGBM probability for December 2026; reasons = largest positive contributions"),
+            "ui_actions": [{"type": "open_panel", "panel": "customer", "id": c["customer"]}]}
+
+
+def diagnose_customer(customer: str) -> dict:
+    c = data.customer(customer)
+    if not c:
+        return {"error": f"customer '{customer}' not found"}
+    if c["triage"] is None:
+        why = "QoE is not measured" if c["parts"]["qoe"]["score"] is None else "QoE is 65 or above, so no triage is needed"
+        return {"result": {"customer": c["customer"], "qoe": c["parts"]["qoe"]["score"], "triage": None, "why": why},
+                "proof": _proof("triage", {"customer": c["customer"]}, "triage applies to customers with QoE below 65")}
+    owner, action = VERDICT_ACTION[c["triage"]["probable_verdict"]]
+    return {"result": {"customer": c["customer"], "site": c["site"], **c["triage"], "network_score_where_used": c["parts"]["qos"]["score"],
+                       "owner": owner, "recommended_action": action, "wording": "the verdict is probable, not certain"},
+            "proof": _proof("triage, device_effects", {"customer": c["customer"]},
+                            "gap = own QoE - QoE of other customers on the same cells; network if peers are bad or the network score is low; device if the model is flagged across many sites"),
+            "ui_actions": [{"type": "open_panel", "panel": "customer", "id": c["customer"]}]}
+
+
+def get_network_cause(site: str) -> dict:
+    z = data.resolve_zone(site)
+    if not z or z["level"] != "site":
+        return {"error": f"site '{site}' not found (expected a code such as Z55_0134)"}
+    s = data.zone_worst_sites(z, 1)
+    days = data.rows(f"""SELECT probable_cause, count(*) AS days, round(avg(qos), 1) AS qos, round(avg(availability), 1) AS availability,
+                                round(avg(saturation), 1) AS saturation, round(avg(coverage), 1) AS coverage, sum(incident_min) AS incident_min
+                         FROM {data.t('qos_site_day')} WHERE site_code = ? AND date >= DATE '2026-11-12' GROUP BY 1 ORDER BY 2 DESC""", [z["zone_id"]])
+    kpis = data.rows(f"SELECT degraded_kpis, count(*) AS days FROM {data.t('qos_site_day')} WHERE site_code = ? AND date >= DATE '2026-11-12' AND degraded_kpis IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 3", [z["zone_id"]])
+    return {"result": {"site": z["zone_id"], "summary": s[0] if s else None, "days_by_probable_cause": days, "most_frequent_degraded_kpis": kpis},
+            "proof": _proof("qos_site_day", {"site": z["zone_id"], "from": "2026-11-12"}, "QoS = 0.40 availability + 0.35 saturation + 0.25 coverage; cause = lowest family under 80"),
+            "ui_actions": [{"type": "map_navigate", "level": "site", "id": z["zone_id"]}, {"type": "open_panel", "panel": "site", "id": z["zone_id"]}]}
+
+
+def compare(zone_a: str, zone_b: str, product: str = "all") -> dict:
+    za, zb = data.resolve_zone(zone_a), data.resolve_zone(zone_b)
+    if not za or not zb:
+        return {"error": f"zone not found: {zone_a if not za else zone_b}"}
+    return {"result": {"a": data.zone_summary(za, product), "b": data.zone_summary(zb, product),
+                       "note": "one period is available for QoE (the SmartCare window), so two zones can be compared, not two months of QoE"},
+            "proof": _proof("agg_zone", {"zones": [za["zone_name"], zb["zone_name"]], "product": product}, "same formulas for both zones"),
+            "ui_actions": [{"type": "compare", "a": za["zone_id"], "b": zb["zone_id"]}]}
+
+
+def rank_sites(zone: str = "national", limit: int = 10) -> dict:
+    z = data.resolve_zone(zone)
+    if not z:
+        return {"error": f"zone '{zone}' not found"}
+    return {"result": {"zone": z["zone_name"], "rule": RULE_SITE, "sites": data.zone_worst_sites(z, min(int(limit), 20))},
+            "proof": _proof("priority_sites", {"zone": z["zone_name"]}, "N = measured customers below 65; G = mean gravity (1 for 50-65, 2 below 50); Rec = degraded weeks in the last 4 / 4"),
+            "ui_actions": [{"type": "open_panel", "panel": "priorities", "id": z["zone_id"]}]}
+
+
+def rank_customers(zone: str = "national", product: str = "", verdict: str = "", max_qoe: float | None = None,
+                   value: str = "", churn_risk: str = "", silent_sufferers: bool = False, limit: int = 10) -> dict:
+    f = {"zone": zone, "product": product, "verdict": verdict, "max_qoe": max_qoe, "value": value, "churn_risk": churn_risk, "silent_sufferers": silent_sufferers}
+    f = {k: v for k, v in f.items() if v not in ("", None, False)}
+    return {"result": {"rule": RULE_CUSTOMER, **data.population(f, min(int(limit), 20))},
+            "proof": _proof("priority_customers", f, "gravity from QoE: 0 (>=80), 0.5 (65-80), 1 (50-65), 2 (<50); Maxbox value uses an assumed price"),
+            "ui_actions": [{"type": "set_filters", "filters": f}, {"type": "open_panel", "panel": "customers"}]}
+
+
+def export_population(zone: str = "national", product: str = "", verdict: str = "", max_qoe: float | None = None,
+                      value: str = "", churn_risk: str = "", silent_sufferers: bool = False) -> dict:
+    f = {"zone": zone, "product": product, "verdict": verdict, "max_qoe": max_qoe, "value": value, "churn_risk": churn_risk, "silent_sufferers": silent_sufferers}
+    f = {k: v for k, v in f.items() if v not in ("", None, False)}
+    n = data.population(f, count_only=True)
+    return {"result": {"status": "waiting for the user's approval", "customers_to_export": n["customers"], "filters": f,
+                       "columns": ["customer_ref", "product", "offer", "governorate", "site", "global", "qoe", "churn probability", "value", "verdict", "priority_tnd"]},
+            "proof": _proof("priority_customers", f, "same filters as the customer list"),
+            "ui_actions": [{"type": "set_filters", "filters": f}],
+            "pending_action": {"type": "export", "filters": f, "preview": {"rows": n["customers"]}}}
+
+
+def create_action(site: str, fix: str = "", note: str = "") -> dict:
+    z = data.resolve_zone(site)
+    if not z or z["level"] != "site":
+        return {"error": f"site '{site}' not found"}
+    s = data.zone_worst_sites(z, 1)
+    cause = s[0]["probable_network_cause"] if s else "none"
+    default = {"saturation": "load rebalancing", "coverage": "neighbour optimisation", "availability": "site maintenance check"}.get(cause, "diagnostic visit")
+    preview = {"site": z["zone_id"], "fix": fix or default, "probable_cause": cause, "customers_below_65": s[0]["customers_below_65"] if s else None,
+               "owner": "Radio team", "status_after_approval": "to validate", "note": note}
+    return {"result": {"status": "waiting for the user's approval", **preview},
+            "proof": _proof("priority_sites", {"site": z["zone_id"]}, "action proposed from the probable network cause; a person validates"),
+            "pending_action": {"type": "create_action", "preview": preview}}
+
+
+def map_navigate(zone: str) -> dict:
+    z = data.resolve_zone(zone)
+    if not z:
+        return {"error": f"zone '{zone}' not found"}
+    return {"result": {"moved_to": z["zone_name"], "level": z["level"]}, "proof": None,
+            "ui_actions": [{"type": "map_navigate", "level": z["level"], "id": z["zone_id"]}]}
+
+
+def set_filters(product: str = "", usage: str = "", layer: str = "") -> dict:
+    f = {k: v for k, v in {"product": product, "usage": usage, "layer": layer}.items() if v}
+    return {"result": {"filters_set": f}, "proof": None, "ui_actions": [{"type": "set_filters", "filters": f}]}
+
+
+def query_metric(metric: str, zone: str = "national", product: str = "all") -> dict:
+    """One figure with its proof. Metrics: customers_below_65, share_below_65, mean_qoe, mean_qos, silent_sufferers, expected_churners, value_at_churn_risk."""
+    z = data.resolve_zone(zone)
+    if not z:
+        return {"error": f"zone '{zone}' not found"}
+    s = data.zone_summary(z, product) or {}
+    simple = {"customers_below_65": "customers_below_65", "share_below_65": "share_below_65_pct", "mean_qoe": "mean_qoe", "mean_qos": "mean_qos",
+              "customers_measured": "customers_measured", "qoe_below_65": "qoe_below_65"}
+    if metric in simple:
+        return {"result": {"metric": metric, "zone": s.get("zone"), "product": product, "value": s.get(simple[metric]), "measured_customers": s.get("customers_measured")},
+                "proof": _proof("agg_zone", {"zone": s.get("zone"), "product": product}, "aggregate of customer_scores, measured customers only")}
+    f = {"zone": zone, **({"product": product} if product in ("mobile", "maxbox") else {})}
+    if metric == "silent_sufferers":
+        n = data.population({**f, "silent_sufferers": True}, count_only=True)
+        return {"result": {"metric": metric, "zone": z["zone_name"], "value": n["customers"]},
+                "proof": _proof("silent_sufferers", f, "QoE below 65, no contact in 3 months, churn risk in the top third of the product line")}
+    if metric in ("expected_churners", "value_at_churn_risk"):
+        where = {"national": "TRUE", "governorate": "d.gov_id = ?", "delegation": "d.deleg_id = ?", "site": "p.site_code = ?"}[z["level"]]
+        params = [] if z["level"] == "national" else [z["zone_id"]]
+        prod = " AND p.product = ?" if product in ("mobile", "maxbox") else ""
+        params += [product] if prod else []
+        o = data.rows(f"""SELECT sum(p.churn_p) AS churners, sum(12 * p.value_month_tnd * p.churn_p) AS tnd, count(*) AS customers
+                          FROM {data.t('priority_customers')} p LEFT JOIN {data.t('dim_site')} d USING (site_code) WHERE {where}{prod}""", params)[0]
+        card = data.model_card("churn") or {}
+        return {"result": {"metric": metric, "zone": z["zone_name"], "product": product, "month": "December 2026",
+                           "value": data.r1(o["churners"], 0) if metric == "expected_churners" else data.r1(o["tnd"], 0),
+                           "unit": "customers (sum of probabilities)" if metric == "expected_churners" else "TND per year at risk",
+                           "customers": o["customers"], "is_a_forecast": True,
+                           "model_average_precision_on_test_month": (card.get("backtest_B_both_lines") or {}).get("average_precision"),
+                           "caution": "a forecast, not a certainty; mobile is a sample; Maxbox value uses an assumed price"},
+                "proof": _proof("priority_customers, churn_scores", {"zone": z["zone_name"], "product": product}, "sum of churn probabilities; value = 12 x monthly value x probability")}
+    return {"error": f"unknown metric '{metric}'"}
+
+
+def data_quality() -> dict:
+    out = {}
+    for job in ("extract_small_tables", "extract_userplane_mobile", "extract_userplane_maxbox", "extract_voice", "geo", "dims", "qoe_counts", "customer_scores"):
+        log = data.job_log(job)
+        if log:
+            out[job] = {k: v for k, v in log.items() if k in ("rows", "customers", "methods", "sites", "data_customers", "voice_customers", "by_product_state", "customers_by_product", "first", "last")}
+    return {"result": out, "proof": _proof("job logs", {}, "counts written by each pipeline job")}
+
+
+def get_model_card(model: str) -> dict:
+    card = data.model_card(model)
+    if not card:
+        return {"error": f"no card for '{model}'. Available: churn, contact_reason, typology, segmentation"}
+    slim = {k: v for k, v in card.items() if k not in ("features", "params")}
+    return {"result": slim, "proof": _proof(f"model card {model}", {}, "written by the training job")}
+
+
+TOOLS = {
+    "explain_zone": (explain_zone, "Why a governorate, delegation, site or the country has its colour: customers below 65, scores, worst sub-zones and sites, verdict split.",
+                     {"zone": ("string", "Zone name, site code or 'national'", True), "product": ("string", "all, mobile or maxbox", False)}),
+    "explain_score": (explain_score, "Decompose one customer's global score into behaviour, QoS and QoE with their weights and dimensions.",
+                      {"customer": ("string", "Customer reference such as C-048213", True)}),
+    "explain_churn": (explain_churn, "Churn probability of one customer for next month, with the reasons variable by variable and the model's test-period score.",
+                      {"customer": ("string", "Customer reference", True)}),
+    "diagnose_customer": (diagnose_customer, "Probable origin of one customer's bad experience: network, device or customer side, with evidence and owner.",
+                          {"customer": ("string", "Customer reference", True)}),
+    "get_network_cause": (get_network_cause, "Probable network cause of a site: availability, saturation or coverage, with degraded KPIs.",
+                          {"site": ("string", "Site code such as Z55_0134", True)}),
+    "compare": (compare, "Two zones side by side.", {"zone_a": ("string", "First zone", True), "zone_b": ("string", "Second zone", True), "product": ("string", "all, mobile or maxbox", False)}),
+    "rank_sites": (rank_sites, "Sites to fix first in a zone, by the displayed rule P = N x G x (1 + Rec).",
+                   {"zone": ("string", "Zone name or 'national'", False), "limit": ("integer", "How many (max 20)", False)}),
+    "rank_customers": (rank_customers, "Customers to treat first, by the displayed rule in dinars, with optional filters.",
+                       {"zone": ("string", "Zone name", False), "product": ("string", "mobile or maxbox", False),
+                        "verdict": ("string", "network, device, customer_side or undetermined", False), "max_qoe": ("number", "Only QoE below this", False),
+                        "value": ("string", "'high' for the top third by value", False), "churn_risk": ("string", "'high' for the top 10 % by churn risk", False),
+                        "silent_sufferers": ("boolean", "Only silent sufferers", False), "limit": ("integer", "How many (max 20)", False)}),
+    "export_population": (export_population, "Prepare a CSV export of customers matching filters. Returns a preview; the user must approve.",
+                          {"zone": ("string", "Zone name", False), "product": ("string", "mobile or maxbox", False), "verdict": ("string", "Verdict filter", False),
+                           "max_qoe": ("number", "Only QoE below this", False), "value": ("string", "'high'", False), "churn_risk": ("string", "'high'", False),
+                           "silent_sufferers": ("boolean", "Only silent sufferers", False)}),
+    "create_action": (create_action, "Prepare a curative action for a site. Returns a preview; the user must approve.",
+                      {"site": ("string", "Site code", True), "fix": ("string", "Fix name", False), "note": ("string", "Free note", False)}),
+    "map_navigate": (map_navigate, "Move the map to a zone or site.", {"zone": ("string", "Zone name or site code", True)}),
+    "set_filters": (set_filters, "Set the screen's filters.", {"product": ("string", "mobile or maxbox", False), "usage": ("string", "data, video, voice or access", False),
+                                                                "layer": ("string", "qoe, qos, churn, complaints or technologies", False)}),
+    "query_metric": (query_metric, "One figure with its proof: customers_below_65, share_below_65, mean_qoe, mean_qos, customers_measured, qoe_below_65, silent_sufferers, expected_churners, value_at_churn_risk.",
+                     {"metric": ("string", "Metric name", True), "zone": ("string", "Zone name or 'national'", False), "product": ("string", "all, mobile or maxbox", False)}),
+    "data_quality": (data_quality, "Volumes, join results and coverage of the data behind the scores.", {}),
+    "get_model_card": (get_model_card, "Split dates and test-period performance of a model: churn, contact_reason, typology, segmentation.",
+                       {"model": ("string", "Model name", True)}),
+}
+
+
+def spec(name: str) -> dict:
+    """JSON schema of one tool, in the shape both LLM providers accept."""
+    _, desc, params = TOOLS[name]
+    return {"name": name, "description": desc,
+            "schema": {"type": "object", "properties": {k: {"type": t, "description": d} for k, (t, d, _) in params.items()},
+                       "required": [k for k, (_, _, req) in params.items() if req]}}
+
+
+def call(name: str, args: dict) -> dict:
+    if name not in TOOLS:
+        return {"error": f"unknown tool {name}"}
+    fn, _, params = TOOLS[name]
+    clean = {k: v for k, v in (args or {}).items() if k in params and v not in (None, "")}
+    try:
+        return fn(**clean)
+    except Exception as exc:  # a tool failure is reported to the model, never hidden
+        return {"error": f"{type(exc).__name__}: {exc}"}
