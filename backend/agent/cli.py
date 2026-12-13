@@ -34,5 +34,5 @@ def show(q: str, r: dict) -> None:
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     record = "--record" in sys.argv
-    for q in (DEMO if "--demo" in sys.argv else args):
+    for q in ((DEMO if "--demo" in sys.argv else []) + args):
         show(q, ask(q, record=record))

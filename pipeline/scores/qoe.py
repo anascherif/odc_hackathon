@@ -138,6 +138,42 @@ def counts() -> None:
     print(f"qoe_voice_daily rows={n_voice[0]:,} customers={n_voice[1]:,}  total {time.time() - t0:,.0f}s")
 
 
+def cells() -> None:
+    """Per cell and day: the same good / degraded / eligible counts, for the twin's KPI-to-QoE model."""
+    T = thresholds()["qoe"]
+    d = T["data"]
+    con = connect()
+    t0 = time.time()
+    up = f"read_parquet('{paths.SLIM}/up/*/*.parquet', hive_partitioning = true)"
+    kb = d["throughput"]["min_traffic_kb"]
+    lat, rel = d["latency_rtt_ms"], d["reliability"]
+    out = paths.mart("qoe_cell_daily")
+    con.execute(f"""
+      COPY (
+        SELECT u.cell, u.start_time::DATE AS day, u.product, u.rat,
+               count(*) AS sessions, count(DISTINCT u.msisdn) AS customers,
+               count(*) FILTER (u.dl_traffic_kb >= {kb} AND r.ref_kbps IS NOT NULL AND u.dl_thr_kbps IS NOT NULL) AS thr_e,
+               count(*) FILTER (u.dl_traffic_kb >= {kb} AND u.dl_thr_kbps / r.ref_kbps >= {d['throughput']['good_ratio']}) AS thr_g,
+               count(*) FILTER (u.dl_traffic_kb >= {kb} AND u.dl_thr_kbps / r.ref_kbps >= {d['throughput']['degraded_ratio']} AND u.dl_thr_kbps / r.ref_kbps < {d['throughput']['good_ratio']}) AS thr_d,
+               median(u.dl_thr_kbps) FILTER (u.dl_traffic_kb >= {kb}) AS thr_median_kbps,
+               count(u.dl_rtt_us) AS lat_e,
+               count(*) FILTER (u.dl_rtt_us / 1000.0 <= {lat['good']}) AS lat_g,
+               count(*) FILTER (u.dl_rtt_us / 1000.0 > {lat['good']} AND u.dl_rtt_us / 1000.0 <= {lat['degraded']}) AS lat_d,
+               count(*) FILTER (u.dl_packet_loss_pct IS NOT NULL OR u.dl_tcp_retrans_pct IS NOT NULL) AS rel_e,
+               count(*) FILTER ((u.dl_packet_loss_pct IS NOT NULL OR u.dl_tcp_retrans_pct IS NOT NULL) AND coalesce(u.dl_packet_loss_pct, 0) <= {rel['loss_pct']['good']} AND coalesce(u.dl_tcp_retrans_pct, 0) <= {rel['retrans_pct']['good']}) AS rel_g,
+               count(*) FILTER ((u.dl_packet_loss_pct IS NOT NULL OR u.dl_tcp_retrans_pct IS NOT NULL) AND NOT (coalesce(u.dl_packet_loss_pct, 0) <= {rel['loss_pct']['good']} AND coalesce(u.dl_tcp_retrans_pct, 0) <= {rel['retrans_pct']['good']})
+                                AND coalesce(u.dl_packet_loss_pct, 0) <= {rel['loss_pct']['degraded']} AND coalesce(u.dl_tcp_retrans_pct, 0) <= {rel['retrans_pct']['degraded']}) AS rel_d
+        FROM {up} u
+        LEFT JOIN '{paths.mart('dim_customer')}' c USING (msisdn)
+        LEFT JOIN '{paths.mart('qoe_refs')}' r ON r.product = u.product
+             AND r.ref_key = CASE WHEN u.product = 'mobile' THEN u.rat ELSE coalesce(c.offer_name, 'unknown offer') END
+        WHERE u.cell IS NOT NULL GROUP BY 1, 2, 3, 4
+      ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)""")
+    n = con.execute(f"SELECT count(*), count(DISTINCT cell), min(day), max(day) FROM '{out}'").fetchone()
+    write_log("qoe_cells", {"rows": n[0], "cells": n[1], "first_day": n[2], "last_day": n[3], "seconds": round(time.time() - t0, 1)})
+    print(f"qoe_cell_daily rows={n[0]:,} cells={n[1]:,} {n[2]}..{n[3]} {time.time() - t0:,.0f}s")
+
+
 def note(g: str, dgr: str, e: str) -> str:
     return f"100.0 * (sum({g}) + 0.5 * sum({dgr})) / nullif(sum({e}), 0)"
 
@@ -230,6 +266,8 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if not args or args[0] == "counts":
         counts()
+    if args and args[0] == "cells":
+        cells()
     if not args or args[0] == "score":
         score(args[1] if len(args) > 1 else None)
         if len(args) <= 1:
