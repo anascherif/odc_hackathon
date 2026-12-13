@@ -299,8 +299,20 @@ def _from_cells(site_code, fix_id, cost_tnd=None):
     }
 
 
+_PLANS = {}  # site -> plan; the tables are read-only for the life of the process
+
+
 def plan(site_code):
-    """All five fixes for a site, and the cheapest one that works."""
+    """All five fixes for a site, and the cheapest one that works (cached per site in real mode)."""
+    if site_code in _PLANS:
+        return _PLANS[site_code]
+    result = _plan(site_code)
+    if DATA_MODE == "real":
+        _PLANS[site_code] = result
+    return result
+
+
+def _plan(site_code):
     if _cells_engine_ready():
         from . import twin_cells as tc
         results = [_from_cells(site_code, f["fix"]) for f in tc.fixes()]
