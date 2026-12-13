@@ -55,6 +55,15 @@ def main() -> None:
         date_diff('day', min(start_time)::DATE, max(start_time)::DATE) + 1 AS data_span_days,
         avg((service_type = 'Video Streaming')::INT) AS video_share
       FROM {up} WHERE msisdn IN (SELECT msisdn FROM {cust}) GROUP BY 1""")
+    # connected hours: an hour in which the customer had sessions. "Empty" = the whole hour brought back
+    # less than 100 KB: the line was up and nothing useful came through.
+    con.execute(f"""
+      CREATE TEMP TABLE hh AS
+      SELECT msisdn, count(*) AS connected_hours, avg((dl_kb_hour < 100)::INT) AS empty_hour_share,
+             median(dl_kb_hour) AS dl_kb_per_hour_med, avg((sessions_hour >= 5 AND dl_kb_hour < 100)::INT) AS busy_empty_hour_share
+      FROM (SELECT msisdn, start_time::DATE AS d, hour(start_time) AS h, sum(coalesce(dl_traffic_kb, 0)) AS dl_kb_hour, count(*) AS sessions_hour
+            FROM {up} WHERE msisdn IN (SELECT msisdn FROM {cust}) GROUP BY 1, 2, 3)
+      GROUP BY 1""")
     # days the product line has files at all: the denominator of "days with service"
     con.execute(f"""
       CREATE TEMP TABLE win AS
@@ -93,11 +102,11 @@ def main() -> None:
     out = paths.FEATURES / "qoe_params.parquet"
     con.execute(f"""
       COPY (
-        SELECT c.msisdn, c.product, h.home_site, d.* EXCLUDE (msisdn), v.* EXCLUDE (msisdn), s.* EXCLUDE (site_code),
+        SELECT c.msisdn, c.product, h.home_site, d.* EXCLUDE (msisdn), v.* EXCLUDE (msisdn), s.* EXCLUDE (site_code), hh.* EXCLUDE (msisdn),
                d.data_days / w.window_days AS data_day_share, d.data_hours / (24.0 * d.data_days) AS hours_per_day_share,
                d.data_days / d.data_span_days AS span_day_share, d.cells / d.data_days AS cells_per_day,
                v.call_days / 28.0 AS call_day_share
-        FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn) LEFT JOIN win w USING (product)
+        FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn) LEFT JOIN hh USING (msisdn) LEFT JOIN win w USING (product)
         LEFT JOIN home h USING (msisdn) LEFT JOIN s ON s.site_code = h.home_site
       ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)""")
     cov = con.execute(f"""SELECT product, count(*), avg((sessions IS NOT NULL)::INT), avg((calls IS NOT NULL)::INT),
