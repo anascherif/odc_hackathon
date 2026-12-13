@@ -62,8 +62,8 @@ def ask(question: str, record: bool = False, use_cache_on_failure: bool = True) 
         distinct_tools = {t["tool"] for t in trace}
         if pending and says:
             answer, fallback = says[-1], True
-        elif style == "template" and says and len(distinct_tools) == 1:
-            # default: the tool's own sentence is the answer, the model only chose the tool and its arguments.
+        elif style == "template" and says:
+            # default: the last tool's own sentence is the answer, the model only chose the tools and their arguments.
             # Set NV_AGENT_STYLE=model to let a stronger model write the answer (still checked by the number guard).
             answer, fallback = says[-1], True
         elif says and ((not answer) or "blocked by our content filters" in answer or guard.unsupported_numbers(answer, results + says)):

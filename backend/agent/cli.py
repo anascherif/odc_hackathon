@@ -17,6 +17,9 @@ DEMO = [
     "Export high-value customers at churn risk in Sfax.",
     "What exactly will churn be in January?",
     "How many silent sufferers do we have, and what are they worth?",
+    "Simulate adding capacity on the worst site in Kasserine.",
+    "Simulate load rebalancing on site Z55_0055.",
+    "Create a curative action for site Z55_0055.",
 ]
 
 

@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Layout from '@/components/layout/Layout';
 import { useApi } from '@/lib/useApi';
 import { GRID, num, pct } from '@/lib/format';
@@ -91,6 +92,14 @@ function ModelCard({ m }) {
   );
 }
 
+const SECTIONS = { volumes: 'Volumes', missing: 'Missing values', duplicates: 'Duplicates', join: 'Joins, both directions', geography: 'Sites placed on the map' };
+// a high rate is good for joins, bad for missing values and duplicates
+const rateColour = (c) => {
+  const bad = c.section === 'missing' || c.section === 'duplicates' || /without/i.test(c.check);
+  const ok = bad ? c.rate <= 5 : c.rate >= 90;
+  return ok ? 'var(--text)' : 'var(--orange-2)';
+};
+
 export default function Trust() {
   const quality = useApi('/quality');
   const formulas = useApi('/formulas');
@@ -107,9 +116,18 @@ export default function Trust() {
                 <>
                   <table className="nv-table mb-3">
                     <thead><tr><th>Check</th><th className="num">Rows</th><th className="num">Of</th><th className="num">Rate</th></tr></thead>
-                    <tbody>{d.checks.map((c) => <tr key={c.check}><td>{c.check}</td><td className="num">{num(c.value)}</td><td className="num">{num(c.of)}</td><td className="num"><strong style={{ color: c.rate >= 90 || c.check.includes('without') ? 'var(--text)' : 'var(--orange-2)' }}>{pct(c.rate)}</strong></td></tr>)}</tbody>
+                    <tbody>{d.checks.map((c, i) => (
+                      <Fragment key={`${c.section || ''}${c.check}`}>
+                        {c.section && c.section !== d.checks[i - 1]?.section && <tr className="nv-qsec"><td colSpan={4}>{SECTIONS[c.section] || c.section}</td></tr>}
+                        <tr>
+                          <td>{c.check}{c.note && <div className="caption">{c.note}</div>}</td>
+                          <td className="num">{num(c.value)}</td><td className="num">{c.of != null ? num(c.of) : ''}</td>
+                          <td className="num">{c.rate != null && <strong style={{ color: rateColour(c) }}>{pct(c.rate)}</strong>}</td>
+                        </tr>
+                      </Fragment>
+                    ))}</tbody>
                   </table>
-                  <div className="caption">Tables: {d.tables.map((t) => `${t.table} (${num(t.rows)} rows)`).join(' · ')}</div>
+                  <div className="caption">{d.source ? `Source: ${d.source}. ` : ''}Tables in the app: {d.tables.map((t) => `${t.table} (${num(t.rows)} rows)`).join(' · ')}</div>
                 </>
               )}
             </Async>

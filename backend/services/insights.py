@@ -122,6 +122,15 @@ def complaints(f: Filters):
 
 
 def quality():
+    if "m_quality_report" in available_tables():  # D6: the pipeline's own report, on the full data
+        rows = query("SELECT section, \"check\", total, matched, rate_pct, note FROM m_quality_report")
+        checks = [{"section": r["section"], "check": r["check"],
+                   "value": r["matched"] if r["matched"] is not None else r["total"],
+                   "of": r["total"] if r["matched"] is not None else None,
+                   "rate": r["rate_pct"], "note": r["note"] or None} for r in rows]
+        tables = [{"table": t, "rows": query_one(f"SELECT count(*) AS n FROM {t}")["n"]}
+                  for t in ("customer_scores", "dim_site", "complaints")]
+        return {"tables": tables, "checks": checks, "source": "quality_report (D6), full data"}
     tables = []
     for t in available_tables():
         n = query_one(f"SELECT count(*) AS n FROM {t}")["n"]

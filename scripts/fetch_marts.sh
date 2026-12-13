@@ -11,7 +11,7 @@ M=/home/ubuntu/nv_data/marts
 FILES=""
 for t in agg_zone behaviour_month churn_scores complaint_check customer_device customer_scores customer_qoe \
          device_effects dim_cell dim_customer dim_site priority_customers priority_sites qos_site_day \
-         qos_site_week rca_site_day silent_sufferers site_quadrant triage qoe_refs customer_cell_rat; do
+         qos_site_week rca_site_day silent_sufferers site_quadrant triage qoe_refs customer_cell_rat quality_report; do
   FILES="$FILES odc-data:$M/$t.parquet"
 done
 scp -q -l 200000 $FILES data/marts/

@@ -49,7 +49,23 @@ def _segmentation(d):
                                           {"label": "Segments", "value": d.get("segments_total")}], "top_features": []}
 
 
-BUILDERS = {"churn": _churn, "contact_reason": _contact, "typology": _typology, "segmentation": _segmentation}
+def _forecast(d):
+    leads = d.get("by_lead_days", {})
+    metrics = []
+    for lead, v in leads.items():
+        metrics.append({"label": f"MAE, {lead} days ahead", "value": r3(v.get("mae_model")),
+                        "baseline": r3(min(v.get("mae_same_weekday_last_known_week") or 99, v.get("mae_mean_of_4_same_weekdays") or 99))})
+    first = next(iter(leads.values()), {})
+    metrics.append({"label": "Share of days inside the P10-P90 band (7 days ahead)", "value": r3(first.get("share_inside_p10_p90"))})
+    metrics.append({"label": "AUC of P10 for a degraded day", "value": r3(d.get("degraded_day_auc_with_p10"))})
+    return {"name": "Degradation forecast (M8)", "task": f"{d.get('target')}, {d.get('horizon_days')} days ahead, P10/P50/P90",
+            "validation": f"Trained until {d.get('train_until')}, tested on the {d.get('test_weeks')} following weeks; baseline = the better of two simple references",
+            "gate": None, "features": None, "metrics": metrics,
+            "top_features": [f[0] if isinstance(f, (list, tuple)) else (f.get("feature") if isinstance(f, dict) else f) for f in (d.get("top_inputs") or [])[:6]],
+            "note": d.get("events_note")}
+
+
+BUILDERS = {"churn": _churn, "forecast": _forecast, "contact_reason": _contact, "typology": _typology, "segmentation": _segmentation}
 
 
 def summaries():

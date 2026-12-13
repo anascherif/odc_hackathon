@@ -61,6 +61,7 @@ function useApplyActions() {
       } else if (a.type === 'open_panel') {
         if (a.panel === 'customer') target = { pathname: '/customers', query: { ref: a.id } };
         else if (a.panel === 'site') target = { pathname: '/zones', query: { s: a.id } };
+        else if (a.panel === 'twin') target = { pathname: '/priorities', query: { site: a.id, tab: 'twin' } };
         else if (a.panel === 'priorities') {
           // a governorate id (TN34) scopes the list through the shared governorate filter
           if (a.id && /^TN\d{2}$/.test(a.id)) setFilter('gov', a.id);

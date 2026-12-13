@@ -201,6 +201,42 @@ def create_action(site: str, fix: str = "", note: str = "") -> dict:
             "pending_action": {"type": "create_action", "preview": preview}}
 
 
+def simulate_fix(site: str = "", zone: str = "", fix: str = "") -> dict:
+    """Digital twin: effect of a fix on a site, as a range. If no site is given, the first-priority site of the zone is used."""
+    from simulation import twin_cells as twin  # the app keeps this per-cell engine in twin_cells.py
+    if not site:
+        z = data.resolve_zone(zone or "national")
+        if not z:
+            return {"error": f"zone '{zone}' not found"}
+        top = data.zone_worst_sites(z, 1)
+        if not top:
+            return {"error": f"no site to simulate in {z['zone_name']}"}
+        site = top[0]["site"]
+    z = data.resolve_zone(site)
+    if not z or z["level"] != "site":
+        return {"error": f"site '{site}' not found"}
+    summary = data.zone_worst_sites(z, 1)
+    cause = summary[0]["probable_network_cause"] if summary else "none"
+    if not fix:
+        fix = {"saturation": "load_rebalancing", "coverage": "neighbour_optimisation"}.get(cause, "load_rebalancing")
+    r = twin.simulate(z["zone_id"], fix)
+    if "error" in r:
+        return r
+    b, a = r["before"], r["after"]
+    v = b["unhappy_by_probable_verdict"]
+    say = (f"Simulation, hypothesis. {r['fix_label']} on site {r['site']} (probable cause: {cause}): the network score would go from "
+           f"{b['network_score']['qos']} to between {a['network_score_range'][0]} and {a['network_score_range'][1]}. "
+           f"It would help {r['customers_helped_range'][0]} to {r['customers_helped_range'][1]} of the {r['of_unhappy_customers']} customers with a QoE below 65, "
+           f"and bring {r['customers_brought_above_65_range'][0]} to {r['customers_brought_above_65_range'][1]} of them above 65. "
+           f"{v.get('customer_side', 0) + v.get('device', 0)} of the unhappy customers have a probable customer-side or device problem, which a network fix does not solve. "
+           f"Assumed cost of the fix: {r['fix_cost_tnd']:.0f} TND. Churn avoided is not estimated"
+           + (f", and neither is the {round(100 * r['not_estimated']['share_of_site_sessions_on_5g'])} % of this site's sessions that are on 5G." if r["not_estimated"]["share_of_site_sessions_on_5g"] >= 0.05 else "."))
+    return {"say": say, "result": {**r, "available_fixes": [f["fix"] for f in twin.fixes()]},
+            "proof": _proof("kpi daily (4G), transfer model, customer_scores, triage", {"site": r["site"], "fix": fix},
+                            "fix -> KPIs (reference recovery rate) -> QoS (engine thresholds) -> QoE (transfer model, 4G sessions) -> customers; range = half to full recovery rate"),
+            "ui_actions": [{"type": "map_navigate", "level": "site", "id": r["site"]}, {"type": "open_panel", "panel": "twin", "id": r["site"], "fix": fix}]}
+
+
 def map_navigate(zone: str) -> dict:
     z = data.resolve_zone(zone)
     if not z:
@@ -320,6 +356,9 @@ TOOLS = {
                            "silent_sufferers": ("boolean", "Only silent sufferers", False)}),
     "create_action": (create_action, "Prepare a curative action for a site. Returns a preview; the user must approve.",
                       {"site": ("string", "Site code", True), "fix": ("string", "Fix name", False), "note": ("string", "Free note", False)}),
+    "simulate_fix": (simulate_fix, "Digital twin: simulate a fix on a site and get, as a range, the new network score, the customers helped and those brought above 65. Give a site code, or a zone to use its first-priority site.",
+                     {"site": ("string", "Site code such as Z55_0055", False), "zone": ("string", "Zone whose worst site to use", False),
+                      "fix": ("string", "load_rebalancing, neighbour_optimisation, tilt, add_band or add_sector", False)}),
     "map_navigate": (map_navigate, "Move the map to a zone or site.", {"zone": ("string", "Zone name or site code", True)}),
     "set_filters": (set_filters, "Set the screen's filters.", {"product": ("string", "mobile or maxbox", False), "usage": ("string", "data, video, voice or access", False),
                                                                 "layer": ("string", "qoe, qos, churn, complaints or technologies", False)}),
