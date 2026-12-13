@@ -54,6 +54,18 @@ class Filters:
     preset: Optional[str] = None
     q: Optional[str] = None
 
+    def __post_init__(self):
+        # Filters arrive from query strings and JSON bodies: "" means unset, "true"/"false" are booleans.
+        for k in self.__dataclass_fields__:
+            if getattr(self, k) == "":
+                setattr(self, k, None)
+        if isinstance(self.is_new, str):
+            self.is_new = self.is_new.lower() in ("true", "1", "yes")
+        for k in ("score_min", "score_max"):
+            v = getattr(self, k)
+            if isinstance(v, str):
+                setattr(self, k, float(v))
+
     def where(self, extra=None):
         """WHERE clause and parameters over customer_scores."""
         parts, params = ["1=1"], []

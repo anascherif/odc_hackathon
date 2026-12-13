@@ -10,7 +10,8 @@ import CustomerCard from '@/components/panels/CustomerCard';
 import ExportDialog from '@/components/ui/ExportDialog';
 import { useToast } from '@/components/ui/Toast';
 
-const SORTS = [['priority', 'Priority (TND)'], ['score', 'Lowest score'], ['churn', 'Churn probability'], ['value', 'Monthly value']];
+const SORTS = [['priority', 'Priority'], ['score', 'Lowest score'], ['churn', 'Churn risk'], ['value', 'Value']];
+const PRESET_ICONS = { high_value_device: 'workspace_premium', half_speed: 'speed', score_drop: 'trending_down', bad_start: 'fiber_new', silent: 'volume_off' };
 const PAGE = 50;
 const SCOPE_KEYS = ['gov', 'deleg', 'site', 'q'];
 
@@ -30,34 +31,33 @@ export default function Customers() {
 
   return (
     <Layout title="Customers" side={ref && <CustomerCard key={ref} customerRef={ref} onClose={() => nav({ ref: undefined })} onToast={setToast} />}>
-      <div className="nv-head">
-        <div>
-          <h1>Which customers do we act on first?</h1>
-          <div className="caption">Target lists ranked by priority. Click a customer for the scorecard.</div>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={() => setExporting(true)} disabled={!q.data?.total}>Export list</button>
-      </div>
-
-      <div className="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Target lists">
-        <button type="button" className={`btn btn-sm ${!preset ? 'btn-dark' : 'btn-outline-secondary'}`} onClick={() => nav({ preset: undefined, page: undefined })}>All customers</button>
+      <div className="nv-lists" role="group" aria-label="Target lists">
+        <button type="button" className={`nv-list${!preset ? ' on' : ''}`} onClick={() => nav({ preset: undefined, page: undefined })}>
+          <span className="icon">groups</span><span>All customers</span>
+        </button>
         {presets.map((p) => (
-          <button key={p.id} type="button" title={p.action} className={`btn btn-sm ${preset === p.id ? 'btn-dark' : 'btn-outline-secondary'}`} onClick={() => nav({ preset: p.id, page: undefined })}>{p.name}</button>
+          <button key={p.id} type="button" title={`Action: ${p.action}`} className={`nv-list${preset === p.id ? ' on' : ''}`} onClick={() => nav({ preset: p.id, page: undefined })}>
+            <span className="icon">{PRESET_ICONS[p.id] || 'list'}</span><span>{p.name}</span>
+          </button>
         ))}
       </div>
 
-      <div className="d-flex align-items-center gap-3 mb-2 flex-wrap">
-        {Object.keys(scope).length > 0 && (
-          <span className="nv-pill">{label || Object.values(scope).join(' · ')}<button type="button" aria-label="Remove zone" onClick={() => nav({ gov: undefined, deleg: undefined, site: undefined, q: undefined, label: undefined, page: undefined })}>×</button></span>
-        )}
-        <div className="form-check mb-0">
-          <input className="form-check-input" type="checkbox" id="below" checked={below === '1'} onChange={(e) => nav({ below: e.target.checked ? '1' : '0', page: undefined })} />
-          <label className="form-check-label" htmlFor="below">Only scores below 65</label>
+      <div className="d-flex align-items-center gap-3 mb-3 flex-wrap">
+        <div className="nv-seg" role="group" aria-label="Rank by">
+          {SORTS.map(([v, l]) => <button key={v} type="button" className={sort === v ? 'on' : ''} onClick={() => nav({ sort: v, page: undefined })}>{l}</button>)}
         </div>
-        <div className="d-flex align-items-center gap-2">
-          <label htmlFor="sort" className="fw-bold">Rank by</label>
-          <select id="sort" className="form-select form-select-sm w-auto" value={sort} onChange={(e) => nav({ sort: e.target.value, page: undefined })}>
-            {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
+        <label className="form-check mb-0">
+          <input className="form-check-input" type="checkbox" checked={below === '1'} onChange={(e) => nav({ below: e.target.checked ? '1' : '0', page: undefined })} />
+          <span>Only scores below 65</span>
+        </label>
+        {Object.keys(scope).length > 0 && (
+          <span className="nv-chip" style={{ '--c': '#ff7900' }}>
+            <span className="icon" style={{ fontSize: 15 }}>location_on</span>{label || Object.values(scope).join(' · ')}
+            <button type="button" aria-label="Remove zone" className="btn-link btn p-0" style={{ color: 'inherit' }} onClick={() => nav({ gov: undefined, deleg: undefined, site: undefined, q: undefined, label: undefined, page: undefined })}><span className="icon" style={{ fontSize: 15 }}>close</span></button>
+          </span>
+        )}
+        <div className="ms-auto">
+          <button type="button" className="btn btn-primary" onClick={() => setExporting(true)} disabled={!q.data?.total}><span className="icon">download</span>Export list</button>
         </div>
       </div>
 
@@ -65,40 +65,44 @@ export default function Customers() {
         {(d) => (
           <>
             <div className="nv-rule">
-              {d.preset ? <><strong>{d.preset.name}.</strong> Recommended action: {d.preset.action}. </> : null}
-              Ranking: {sort === 'priority' ? d.rule : SORTS.find((s) => s[0] === sort)?.[1]}. <strong>{num(d.total)}</strong> customers.
+              <span className="icon">info</span>
+              <span>
+                {d.preset ? <><strong style={{ color: 'var(--text)' }}>{d.preset.name}.</strong> Recommended action: {d.preset.action}. </> : null}
+                Ranked by {sort === 'priority' ? <code>{d.rule}</code> : SORTS.find((s) => s[0] === sort)?.[1].toLowerCase()} · <strong style={{ color: 'var(--text)' }}>{num(d.total)}</strong> customers
+              </span>
             </div>
-            {d.rows.length === 0 ? <Empty>No customer matches these filters. Untick "Only scores below 65" or clear a filter.</Empty> : (
-              <div className="nv-scroll">
-                <table className="nv-table">
-                  <thead><tr>
-                    <th>Customer</th><th>Product</th><th>Zone</th><th className="num">Global</th><th className="num">QoE</th><th className="num">QoS</th>
-                    <th>Verdict</th><th>Next action</th><th className="num">Churn</th><th className="num">Priority</th>
-                  </tr></thead>
-                  <tbody>
-                    {d.rows.map((r) => (
-                      <tr key={r.customer_ref} className={`click${ref === r.customer_ref ? ' selected' : ''}`} onClick={() => nav({ ref: r.customer_ref })}>
-                        <td><strong>{r.customer_ref}</strong></td>
-                        <td>{r.product === 'maxbox' ? 'Maxbox' : 'Mobile'}<div className="caption">{r.offer_name}</div></td>
-                        <td>{r.ville}<div className="caption">{r.gouvernorat} · {r.home_site}</div></td>
-                        <td className="num"><ScoreChip value={r.global} state={r.state} /></td>
-                        <td className="num"><ScoreChip value={r.qoe} state={r.qoe == null ? 'not_evaluated' : undefined} /></td>
-                        <td className="num"><ScoreChip value={r.qos} /></td>
-                        <td><VerdictChip verdict={r.verdict} /></td>
-                        <td>{r.action}<div className="caption">{r.owner}</div></td>
-                        <td className="num">{prob(r.churn_p)}</td>
-                        <td className="num"><strong>{tnd(r.priority_tnd)}</strong></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            {d.rows.length === 0 ? <Empty icon="search_off">No customer matches these filters. Untick "Only scores below 65" or clear a filter.</Empty> : (
+              <div className="nv-tablebox">
+                <div className="nv-scroll">
+                  <table className="nv-table">
+                    <thead><tr>
+                      <th>Customer</th><th>Zone</th><th className="num">Global</th><th className="num">QoE</th><th className="num">QoS</th>
+                      <th>Verdict</th><th>Next action</th><th className="num">Churn</th><th className="num">Priority</th>
+                    </tr></thead>
+                    <tbody>
+                      {d.rows.map((r) => (
+                        <tr key={r.customer_ref} className={`click${ref === r.customer_ref ? ' selected' : ''}`} onClick={() => nav({ ref: r.customer_ref })}>
+                          <td className="text-nowrap"><strong>{r.customer_ref}</strong><div className="caption">{r.offer_name}</div></td>
+                          <td>{r.ville}<div className="caption">{r.gouvernorat}</div></td>
+                          <td className="num"><ScoreChip value={r.global} state={r.state} /></td>
+                          <td className="num"><ScoreChip value={r.qoe} state={r.qoe == null ? 'not_evaluated' : undefined} /></td>
+                          <td className="num"><ScoreChip value={r.qos} /></td>
+                          <td><VerdictChip verdict={r.verdict} /></td>
+                          <td>{r.action}<div className="caption">{r.owner}</div></td>
+                          <td className="num">{prob(r.churn_p)}</td>
+                          <td className="num"><strong style={{ color: 'var(--orange)' }}>{tnd(r.priority_tnd)}</strong></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
             {d.total > PAGE && (
-              <div className="d-flex align-items-center gap-2 mt-2">
-                <button type="button" className="btn btn-sm btn-outline-secondary" disabled={Number(page) === 0} onClick={() => nav({ page: String(Number(page) - 1) })}>Previous</button>
-                <span>{Number(page) * PAGE + 1}–{Math.min(d.total, (Number(page) + 1) * PAGE)} of {num(d.total)}</span>
-                <button type="button" className="btn btn-sm btn-outline-secondary" disabled={(Number(page) + 1) * PAGE >= d.total} onClick={() => nav({ page: String(Number(page) + 1) })}>Next</button>
+              <div className="d-flex align-items-center gap-2 mt-3">
+                <button type="button" className="btn btn-sm btn-outline-secondary" disabled={Number(page) === 0} onClick={() => nav({ page: String(Number(page) - 1) })}><span className="icon">chevron_left</span>Previous</button>
+                <span className="caption">{Number(page) * PAGE + 1}–{Math.min(d.total, (Number(page) + 1) * PAGE)} of {num(d.total)}</span>
+                <button type="button" className="btn btn-sm btn-outline-secondary" disabled={(Number(page) + 1) * PAGE >= d.total} onClick={() => nav({ page: String(Number(page) + 1) })}>Next<span className="icon">chevron_right</span></button>
               </div>
             )}
           </>

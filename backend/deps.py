@@ -17,7 +17,7 @@ DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://netvision:netvision@local
 AUDIT_FILE = ROOT / "data" / "audit" / "audit.jsonl"
 
 # Tables the app reads. Missing ones are reported by /api/health, not fatal.
-TABLES = ["customer_scores", "dim_site", "complaints"]
+TABLES = ["customer_scores", "dim_site", "kpi_site", "complaints", "timeline_national"]
 
 _con = None
 _lock = threading.Lock()

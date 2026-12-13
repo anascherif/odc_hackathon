@@ -4,13 +4,14 @@ import logging
 from fastapi import FastAPI
 
 from . import store
-from .routers import read, write
+from .routers import read, twin, write
 
 log = logging.getLogger("netvision")
 
 app = FastAPI(title="NetVision CX Pulse API")
 app.include_router(read.router)
 app.include_router(write.router)
+app.include_router(twin.router)
 
 
 @app.on_event("startup")

@@ -4,6 +4,7 @@ import Modal from './Modal';
 import { ErrorAlert } from './States';
 
 const OWNERS = ['Radio team', 'Commercial', 'Customer care', 'Marketing'];
+const LABELS = { fix: 'Fix', customers_lifted: 'Customers lifted above 65', cost_tnd: 'Cost (assumption)', payback: 'Payback', label: 'Nature', preset: 'List', rows: 'Customers' };
 
 /** Create an action in two steps: the preview shows exactly what will be stored, then Approve stores it. */
 export default function ActionDialog({ kind, target, title: initialTitle, owner: initialOwner, detail, onClose, onDone }) {
@@ -48,7 +49,7 @@ export default function ActionDialog({ kind, target, title: initialTitle, owner:
             <tr><th>Action</th><td>{preview.preview.title}</td></tr>
             <tr><th>Owner</th><td>{preview.preview.owner}</td></tr>
             <tr><th>Status</th><td>To validate</td></tr>
-            {detail && Object.entries(detail).map(([k, v]) => <tr key={k}><th>{k}</th><td>{String(v)}</td></tr>)}
+            {detail && Object.entries(detail).map(([k, v]) => <tr key={k}><th>{LABELS[k] || k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}</th><td>{k.endsWith('_tnd') && typeof v === 'number' ? `${v.toLocaleString('en-US')} TND` : String(v)}</td></tr>)}
           </tbody>
         </table>
       ) : (

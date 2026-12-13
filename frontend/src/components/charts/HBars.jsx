@@ -1,13 +1,13 @@
 /** Horizontal bars with direct labels; axis starts at zero. */
-export default function HBars({ rows, max, format = (v) => v, colour = '#000' }) {
+export default function HBars({ rows, max, format = (v) => v }) {
   const top = max ?? Math.max(1, ...rows.map((r) => r.value));
   return (
     <div>
       {rows.map((r) => (
         <div key={r.label} className="nv-hbar">
-          <span className="text-truncate" title={r.label}>{r.label}</span>
-          <div className="track"><div className="fill" style={{ width: `${(100 * r.value) / top}%`, background: r.colour || colour }} /></div>
-          <span className="num">{format(r.value)}</span>
+          <span className="text-truncate" title={r.label} style={{ color: 'var(--text-2)' }}>{r.label}</span>
+          <div className="track"><div className="fill" style={{ width: `${(100 * r.value) / top}%`, ...(r.colour ? { background: r.colour } : {}) }} /></div>
+          <strong className="num">{format(r.value)}</strong>
         </div>
       ))}
     </div>

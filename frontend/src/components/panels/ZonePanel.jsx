@@ -5,43 +5,90 @@ import { num, pct, score, trend } from '@/lib/format';
 import { useFilters } from '@/state/filters';
 import { Async } from '@/components/ui/States';
 import { BucketChip, ScoreChip } from '@/components/ui/Chips';
+import { Ring } from '@/components/ui/Tile';
 import VerdictBar from '@/components/charts/VerdictBar';
 import ActionDialog from '@/components/ui/ActionDialog';
 import ExportDialog from '@/components/ui/ExportDialog';
+import Proof from '@/components/ui/Proof';
 
 const LEVEL_FILTER = { governorate: 'gov', delegation: 'deleg', site: 'site' };
 
-export default function ZonePanel({ level, id, onClose, onSite, onToast }) {
+const CMP = [
+  ['Below 65', (z) => z.share_below_65, (v) => pct(v), 'down'],
+  ['Mean score', (z) => z.mean_score, (v) => (v == null ? 'n.e.' : v.toFixed(1)), 'up'],
+  ['Impacted', (z) => z.below_65, num, 'down'],
+  ['QoE', (z) => z.mean_qoe, (v) => (v == null ? 'n.e.' : v.toFixed(1)), 'up'],
+  ['QoS', (z) => z.mean_qos, (v) => (v == null ? 'n.e.' : v.toFixed(1)), 'up'],
+  ['Network verdict', (z) => z.verdicts?.find((r) => r.verdict === 'network')?.share ?? 0, (v) => pct(v, 0), null],
+];
+
+/** Pinned zone against the open one, figure by figure. */
+function Compare({ pinned, z, onUnpin }) {
+  const { filters } = useFilters();
+  const q = useApi(`/zones/${pinned.level}/${encodeURIComponent(pinned.id)}`, filters);
+  return (
+    <div className="nv-compare">
+      <div className="d-flex align-items-center mb-2">
+        <h3 className="mb-0">Compare</h3>
+        <button type="button" className="btn btn-sm btn-outline-secondary ms-auto" onClick={onUnpin}><span className="icon">close</span>Unpin</button>
+      </div>
+      {q.data && (
+        <table className="nv-table">
+          <thead><tr><th /><th className="num"><span className="icon" style={{ fontSize: 14, verticalAlign: -2 }}>push_pin</span> {q.data.name}</th><th className="num">{z.name}</th></tr></thead>
+          <tbody>{CMP.map(([label, get, fmt, better]) => {
+            const a = get(q.data); const b = get(z);
+            const worse = better && a != null && b != null && a !== b && ((better === 'down') ? b > a : b < a);
+            return <tr key={label}><td className="caption">{label}</td><td className="num">{fmt(a)}</td><td className="num" style={{ color: better && a != null && b != null && a !== b ? (worse ? 'var(--bad)' : 'var(--good)') : undefined, fontWeight: 600 }}>{fmt(b)}</td></tr>;
+          })}</tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+export default function ZonePanel({ level, id, onClose, onSite, onToast, pinned, onPin }) {
   const router = useRouter();
   const { filters } = useFilters();
   const q = useApi(`/zones/${level}/${encodeURIComponent(id)}`, filters);
   const [dialog, setDialog] = useState(null);
   const scoped = { ...filters, [LEVEL_FILTER[level]]: id };
+  const scope = { [LEVEL_FILTER[level]]: id };
 
   return (
     <Async q={q} lines={12}>
       {(z) => (
         <>
-          <div className="d-flex justify-content-between align-items-start">
+          <div className="nv-phead">
             <div>
-              <div className="caption text-uppercase">{level}</div>
-              <h2 className="mb-1">{z.name}{z.site ? ` · ${z.site.ville}` : ''}</h2>
+              <div className="kind">{level}</div>
+              <h2>{z.name}</h2>
+              <div className="caption">{z.site ? `${z.site.ville}, ${z.site.gouvernorat}` : `${num(z.customers)} customers`}</div>
             </div>
             <button type="button" className="btn-close" aria-label="Close panel" onClick={onClose} />
           </div>
-          <div className="d-flex align-items-center gap-2"><BucketChip bucket={z.bucket} share={z.share_below_65} /><span className="caption">of measured customers below 65</span></div>
+
+          <div className="d-flex align-items-center gap-3">
+            <Proof metric="mean_score" scope={scope}><Ring value={z.mean_score} size={96} /></Proof>
+            <div>
+              <div className="mb-1"><Proof metric="share_below_65" scope={scope}><BucketChip bucket={z.bucket} share={z.share_below_65} /></Proof></div>
+              <div style={{ color: 'var(--text-2)' }}>of measured customers below 65</div>
+              <div className="mono" style={{ color: z.trend < 0 ? 'var(--bad)' : 'var(--good)', fontWeight: 600 }}>{trend(z.trend)} vs previous</div>
+            </div>
+          </div>
+
+          {pinned && pinned.id !== id && <Compare pinned={pinned} z={z} onUnpin={() => onPin(null)} />}
 
           <div className="nv-figs">
-            <div><div className="caption">Evaluated</div><div className="fig">{num(z.measured)}</div><div className="caption">of {num(z.customers)}</div></div>
-            <div><div className="caption">Impacted</div><div className="fig">{num(z.below_65)}</div><div className="caption">below 65</div></div>
-            <div><div className="caption">Mean score</div><div className="fig"><ScoreChip value={z.mean_score} /></div><div className="caption mono">{trend(z.trend)} vs prev.</div></div>
-            <div><div className="caption">Coverage</div><div className="fig">{pct(z.coverage, 0)}</div><div className="caption">QoE measured</div></div>
+            <div><div className="caption">Evaluated</div><div className="fig"><Proof metric="measured" scope={scope}>{num(z.measured)}</Proof></div></div>
+            <div><div className="caption">Impacted</div><div className="fig" style={{ color: 'var(--bad)' }}><Proof metric="below_65" scope={scope}>{num(z.below_65)}</Proof></div></div>
+            <div><div className="caption">Coverage</div><div className="fig"><Proof metric="coverage" scope={scope}>{pct(z.coverage, 0)}</Proof></div></div>
+            <div><div className="caption">Churners</div><div className="fig"><Proof metric="churn_expected" scope={scope}>{num(z.churn_expected)}</Proof></div></div>
           </div>
 
           {z.why?.length > 0 && (
-            <div className="mb-3">
+            <div className="nv-box flat">
               <h3>Why it is flagged</h3>
-              <ul className="ps-3 mb-0">{z.why.map((w) => <li key={w}>{w}</li>)}</ul>
+              <ul className="ps-3 nv-why">{z.why.map((w) => <li key={w}>{w}</li>)}</ul>
             </div>
           )}
 
@@ -51,18 +98,18 @@ export default function ZonePanel({ level, id, onClose, onSite, onToast }) {
           </div>
 
           <div className="mb-3">
-            <h3>Usage scores</h3>
-            <div className="d-flex gap-3">
-              <span>QoE <ScoreChip value={z.mean_qoe} /></span>
-              <span>QoS <ScoreChip value={z.mean_qos} /></span>
-              <span>Behaviour <ScoreChip value={z.mean_behaviour} /></span>
+            <h3>Scores</h3>
+            <div className="d-flex gap-3 flex-wrap">
+              <span>QoE <Proof metric="qoe" scope={scope}><ScoreChip value={z.mean_qoe} /></Proof></span>
+              <span>QoS <Proof metric="qos" scope={scope}><ScoreChip value={z.mean_qos} /></Proof></span>
+              <span>Behaviour <Proof metric="behaviour" scope={scope}><ScoreChip value={z.mean_behaviour} /></Proof></span>
             </div>
           </div>
 
           {z.devices?.length > 0 && (
             <div className="mb-3">
               <h3>Devices of impacted customers</h3>
-              <ul className="ps-3 mb-0">{z.devices.map((d) => <li key={d.device_model}>{d.device_model}: {d.n}</li>)}</ul>
+              {z.devices.map((d) => <div key={d.device_model} className="nv-kv"><span>{d.device_model}</span><strong>{d.n}</strong></div>)}
             </div>
           )}
 
@@ -74,7 +121,7 @@ export default function ZonePanel({ level, id, onClose, onSite, onToast }) {
                 <tbody>
                   {z.worst_sites.map((s) => (
                     <tr key={s.site_code} className="click" onClick={() => onSite?.(s.site_code)}>
-                      <td>{s.site_code}</td><td>{s.ville}</td>
+                      <td><strong>{s.site_code}</strong></td><td>{s.ville}</td>
                       <td className="num">{num(s.below_65)}/{num(s.measured)}</td>
                       <td className="num"><ScoreChip value={s.mean_score} /></td>
                     </tr>
@@ -84,10 +131,12 @@ export default function ZonePanel({ level, id, onClose, onSite, onToast }) {
             </div>
           )}
 
-          <div className="d-flex gap-2 flex-wrap mb-3">
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => router.push({ pathname: '/customers', query: { [LEVEL_FILTER[level]]: id, label: z.name } })}>See customers</button>
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setDialog('export')}>Export</button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setDialog('action')}>Create action</button>
+          <div className="nv-actions">
+            {level === 'site' && <button type="button" className="btn btn-primary" onClick={() => router.push({ pathname: '/priorities', query: { site: id, tab: 'twin' } })}><span className="icon">science</span>Simulate fixes</button>}
+            <button type="button" className={`btn ${level === 'site' ? 'btn-outline-secondary' : 'btn-primary'}`} onClick={() => setDialog('action')}><span className="icon">add_task</span>Create action</button>
+            <button type="button" className="btn btn-outline-secondary" onClick={() => router.push({ pathname: '/customers', query: { [LEVEL_FILTER[level]]: id, label: z.name } })}><span className="icon">groups</span>Customers</button>
+            <button type="button" className="btn btn-outline-secondary" onClick={() => setDialog('export')}><span className="icon">download</span>Export</button>
+            {onPin && <button type="button" className={`btn btn-outline-secondary${pinned?.id === id ? ' on' : ''}`} onClick={() => onPin(pinned?.id === id ? null : { level, id, name: z.name })} title="Pin this zone, then open another to compare"><span className="icon">push_pin</span>{pinned?.id === id ? 'Pinned' : 'Pin to compare'}</button>}
           </div>
           <div className="caption">Source: {z.source}. Mean score {score(z.mean_score)}, previous {score(z.mean_prev)}.</div>
 

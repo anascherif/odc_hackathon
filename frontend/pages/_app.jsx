@@ -1,4 +1,5 @@
-import 'boosted/dist/css/boosted.min.css';
+import 'boosted/dist/css/boosted-grid.min.css';
+import 'boosted/dist/css/boosted-utilities.min.css';
 import '@/styles/app.css';
 import { FilterProvider } from '@/state/filters';
 

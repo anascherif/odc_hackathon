@@ -1,0 +1,136 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CategoryScale, Chart as ChartJS, Filler, LinearScale, LineElement, PointElement, Tooltip } from 'chart.js';
+import { Line } from 'react-chartjs-2';
+import { isNum, pct } from '@/lib/format';
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip);
+
+const METRIC = {
+  score: { key: 'mean_score', label: 'Mean score', fmt: (v) => `${v.toFixed(1)}/100`, colour: '#ff7900' },
+  share: { key: 'share_below_65', label: 'Below 65', fmt: (v) => pct(v), colour: '#ef5350' },
+};
+const fmtWeek = (w) => new Date(w).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
+
+/** National weekly series: play it, read any week, open an event's before / after. */
+export default function Timeline({ rows }) {
+  const [metric, setMetric] = useState('score');
+  const [cursor, setCursor] = useState(rows.length - 1);
+  const [playing, setPlaying] = useState(false);
+  const [event, setEvent] = useState(null);
+  const timer = useRef(null);
+  const m = METRIC[metric];
+  const values = rows.map((r) => r[m.key]);
+  const events = rows.map((r, i) => (r.event ? { i, label: r.event } : null)).filter(Boolean);
+
+  useEffect(() => {
+    if (!playing) return undefined;
+    timer.current = setInterval(() => {
+      setCursor((c) => {
+        if (c >= rows.length - 1) { setPlaying(false); return c; }
+        return c + 1;
+      });
+    }, 140);
+    return () => clearInterval(timer.current);
+  }, [playing, rows.length]);
+
+  const play = () => {
+    if (playing) { setPlaying(false); return; }
+    if (cursor >= rows.length - 1) setCursor(0);
+    setPlaying(true);
+  };
+
+  const plugin = useMemo(() => ({
+    id: 'tlmarks',
+    afterDatasetsDraw(chart) {
+      const { ctx, chartArea: a, scales: { x } } = chart;
+      ctx.save();
+      events.forEach((e) => {
+        const px = x.getPixelForValue(e.i);
+        ctx.strokeStyle = 'rgba(255,121,0,.55)'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(px, a.top + 16); ctx.lineTo(px, a.bottom); ctx.stroke();
+        ctx.setLineDash([]); ctx.fillStyle = '#ff7900';
+        ctx.beginPath(); ctx.arc(px, a.top + 8, 4, 0, Math.PI * 2); ctx.fill();
+      });
+      const cx = x.getPixelForValue(chart.$cursor ?? 0);
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx, a.top); ctx.lineTo(cx, a.bottom); ctx.stroke();
+      ctx.restore();
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [rows]);
+
+  const chartRef = useRef(null);
+  useEffect(() => { if (chartRef.current) { chartRef.current.$cursor = cursor; chartRef.current.update('none'); } }, [cursor, metric]);
+
+  const played = values.map((v, i) => (i <= cursor ? v : null));
+  const data = {
+    labels: rows.map((r) => fmtWeek(r.week)),
+    datasets: [
+      { data: values, borderColor: 'rgba(255,255,255,.14)', borderWidth: 1.5, pointRadius: 0, tension: 0.35 },
+      { data: played, borderColor: m.colour, borderWidth: 2.5, pointRadius: 0, tension: 0.35, fill: 'origin',
+        backgroundColor: (c) => { const { ctx, chartArea } = c.chart; if (!chartArea) return 'transparent'; const g = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom); g.addColorStop(0, `${m.colour}55`); g.addColorStop(1, `${m.colour}00`); return g; } },
+    ],
+  };
+  const lo = Math.floor(Math.min(...values) - 1.5); const hi = Math.ceil(Math.max(...values) + 1.5);
+  const options = {
+    maintainAspectRatio: false, animation: false,
+    interaction: { mode: 'index', intersect: false },
+    onClick: (_, els, chart) => {
+      const i = els[0]?.index ?? Math.round(chart.scales.x.getValueForPixel(_.x));
+      setPlaying(false); setCursor(i);
+      const ev = events.find((e) => Math.abs(e.i - i) <= 1);
+      setEvent(ev || null);
+    },
+    plugins: { legend: { display: false }, tooltip: { enabled: false } },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: '#7d7d7d', maxTicksLimit: 12, maxRotation: 0, font: { size: 11 } } },
+      y: { min: Math.max(0, lo), max: Math.min(100, hi), grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#7d7d7d', font: { size: 11 } } },
+    },
+  };
+
+  const cur = rows[cursor];
+  const prev = rows[Math.max(0, cursor - 4)];
+  const ba = event && (() => {
+    const before = mean(values.slice(Math.max(0, event.i - 4), event.i).filter(isNum));
+    const after = mean(values.slice(event.i, event.i + 4).filter(isNum));
+    return { before, after };
+  })();
+
+  return (
+    <div>
+      <div className="d-flex align-items-center gap-3 mb-2">
+        <button type="button" className="nv-play" onClick={play} aria-label={playing ? 'Pause' : 'Play the year'}>
+          <span className="icon">{playing ? 'pause' : 'play_arrow'}</span>
+        </button>
+        <div className="nv-readout">
+          <span className="caption">Week of {fmtWeek(cur.week)}</span>
+          <strong style={{ color: m.colour }}>{m.fmt(cur[m.key])}</strong>
+          {cursor >= 4 && <span className="caption">{(cur[m.key] - prev[m.key] >= 0 ? '▲ +' : '▼ ')}{Math.abs(cur[m.key] - prev[m.key]).toFixed(1)} over 4 weeks</span>}
+          {cur.event && <span className="nv-evtag"><span className="icon">flag</span>{cur.event}</span>}
+        </div>
+        <div className="ms-auto nv-seg" role="group" aria-label="Metric">
+          {Object.entries(METRIC).map(([k, v]) => <button key={k} type="button" className={metric === k ? 'on' : ''} onClick={() => setMetric(k)}>{v.label}</button>)}
+        </div>
+      </div>
+      <div style={{ height: 210, cursor: 'pointer' }}>
+        <Line ref={chartRef} data={data} options={options} plugins={[plugin]} />
+      </div>
+      <div className="d-flex flex-wrap gap-2 mt-2">
+        {events.map((e) => (
+          <button key={e.i} type="button" className={`nv-evchip${event?.i === e.i ? ' on' : ''}`} onClick={() => { setPlaying(false); setCursor(e.i); setEvent(event?.i === e.i ? null : e); }}>
+            <span className="icon">flag</span>{e.label}<span className="caption ms-1">{fmtWeek(rows[e.i].week)}</span>
+          </button>
+        ))}
+      </div>
+      {ba && isNum(ba.before) && isNum(ba.after) && (
+        <div className="nv-beforeafter">
+          <div><span className="caption">4 weeks before</span><strong>{m.fmt(ba.before)}</strong></div>
+          <span className="icon">arrow_forward</span>
+          <div><span className="caption">4 weeks after</span><strong>{m.fmt(ba.after)}</strong></div>
+          <div className="caption ms-auto" style={{ maxWidth: 300 }}>Gap of {(ba.after - ba.before).toFixed(1)} {metric === 'score' ? 'points' : 'pts of share'} <em>associated with</em> “{event.label}”. Not a proven cause.</div>
+        </div>
+      )}
+    </div>
+  );
+}

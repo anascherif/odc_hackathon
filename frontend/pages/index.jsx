@@ -3,106 +3,187 @@ import { useRouter } from 'next/router';
 import Layout from '@/components/layout/Layout';
 import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
-import { num, pct, tnd, trend } from '@/lib/format';
-import { Async } from '@/components/ui/States';
+import { VERDICTS, grid, isNum, num, pct, tnd, trend } from '@/lib/format';
+import { Async, Empty } from '@/components/ui/States';
 import { BucketChip, ScoreChip } from '@/components/ui/Chips';
 import Tile from '@/components/ui/Tile';
+import Proof from '@/components/ui/Proof';
 import VerdictBar from '@/components/charts/VerdictBar';
+import Timeline from '@/components/charts/Timeline';
+import ActionPlan from '@/components/lists/ActionPlan';
 
 const TILE_NOTES = {
-  global: '0.4 behaviour + 0.2 QoS + 0.4 QoE',
-  qoe: 'Measured customers only',
-  qos: 'Site QoS of the home site',
+  global: '0.4 behaviour · 0.2 QoS · 0.4 QoE',
+  qoe: null,
+  qos: 'Home-site network score',
   behaviour: 'Usage, recharges, stability',
 };
+const TILE_METRIC = { global: 'mean_score', qoe: 'qoe', qos: 'qos', behaviour: 'behaviour' };
+const USAGE_ICON = { voice: 'call', data: 'swap_vert', video: 'smart_display', access: 'router' };
+const LINES = [['mobile', 'Mobile'], ['maxbox', 'Maxbox']];
+const NEXT_STEP = {
+  network: ['Simulate a fix in the digital twin', 'science'],
+  device: ['Device or box replacement offer', 'devices'],
+  customer_side: ['Call back with an adapted plan', 'support_agent'],
+  undetermined: ['None proposed: data missing', 'help'],
+};
+
+function Stat({ icon, label, value, sub, link, metric }) {
+  return (
+    <div className="nv-stat">
+      <div className="top"><span>{label}</span><span className="icon">{icon}</span></div>
+      <div className="big"><Proof metric={metric}>{value}</Proof></div>
+      <div className="sub">{sub}</div>
+      {link}
+    </div>
+  );
+}
+
+/** Product line × usage: QoE per cell; "n.e." where the usage is not observed for that line. */
+function UsageMatrix({ usages, matrix }) {
+  const row = (p) => matrix.find((m) => m.product === p) || {};
+  return (
+    <table className="nv-table nv-matrix">
+      <thead>
+        <tr>
+          <th />
+          {usages.map((u) => <th key={u.key} className="num"><span className="icon" style={{ fontSize: 15, verticalAlign: -3, marginRight: 4 }}>{USAGE_ICON[u.key]}</span>{u.label}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {LINES.map(([p, label]) => (
+          <tr key={p}>
+            <td><strong>{label}</strong></td>
+            {usages.map((u) => {
+              const v = row(p)[u.key];
+              const n = row(p)[`n_${u.key}`];
+              return (
+                <td key={u.key} className="num">
+                  {isNum(v) && n > 0
+                    ? <span className="nv-mcell" style={{ '--c': grid(v).c }}><b>{Math.round(v)}</b><small>{num(n)}</small></span>
+                    : <span className="nv-mcell ne" title="This usage is not observed for this product line">n.e.</span>}
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+        <tr className="nv-matrix-total">
+          <td><strong>All</strong><div className="caption">below 65 · coverage</div></td>
+          {usages.map((u) => (
+            <td key={u.key} className="num">
+              <ScoreChip value={u.score} />
+              <div className="caption mt-1">{pct(u.share_below_65, 0)} · {pct(u.coverage, 0)}</div>
+            </td>
+          ))}
+        </tr>
+      </tbody>
+    </table>
+  );
+}
 
 export default function Executive() {
   const router = useRouter();
-  const { filters, meta } = useFilters();
+  const { filters, setFilter } = useFilters();
   const q = useApi('/dashboard', filters);
+  const openVerdict = (v) => {
+    if (v === 'network') { router.push('/priorities'); return; }
+    setFilter('verdict', v); router.push('/customers');
+  };
+  const tl = useApi('/timeline', { product: filters.product });
 
   return (
-    <Layout title="Executive">
-      <div className="nv-head">
-        <div>
-          <h1>How satisfied are our customers?</h1>
-          <div className="caption">{meta?.period} · scores out of 100 · action threshold 65</div>
-        </div>
-      </div>
+    <Layout title="Executive overview">
       <Async q={q} lines={16}>
         {(d) => (
           <>
             <div className="nv-tiles">
               {d.tiles.map((t) => (
-                <Tile key={t.key} label={t.label} value={t.score} share={t.share_below_65} delta={t.trend}
-                  coverage={t.key === 'qoe' ? d.national.coverage : null} note={TILE_NOTES[t.key]} />
+                <Proof key={t.key} metric={TILE_METRIC[t.key]} block>
+                  <Tile label={t.label} value={t.score} share={t.share_below_65} delta={t.trend}
+                    coverage={t.key === 'qoe' ? d.national.coverage : null} note={TILE_NOTES[t.key]} />
+                </Proof>
               ))}
             </div>
 
             <div className="row g-3 mb-3">
-              <div className="col-4">
-                <div className="nv-box h-100">
-                  <h2>Customers below 65</h2>
-                  <div style={{ fontSize: '2rem', fontWeight: 700 }} className="mono">{num(d.national.below_65)}</div>
-                  <div>{pct(d.national.share_below_65)} of {num(d.national.measured)} measured customers</div>
-                  <div className="caption mt-2">{num(d.national.customers - d.national.measured)} customers not evaluated (no QoE): grey, never averaged.</div>
+              <div className="col-8">
+                <div className="nv-box h-100 mb-0">
+                  <h2><span className="icon">timeline</span>The year, week by week<span className="caption ms-auto">National, {filters.product ? (filters.product === 'maxbox' ? 'Maxbox' : 'Mobile') : 'all product lines'} · measured customers</span></h2>
+                  <Async q={tl} lines={6}>
+                    {(t) => (t.rows.length ? <Timeline key={filters.product || 'all'} rows={t.rows} /> : <Empty icon="timeline">The weekly series appears when timeline_national is built.</Empty>)}
+                  </Async>
+                  {tl.data?.forecast_note && <div className="caption mt-2"><span className="icon" style={{ fontSize: 14, verticalAlign: -2 }}>schedule</span> {tl.data.forecast_note}</div>}
                 </div>
               </div>
               <div className="col-4">
-                <div className="nv-box h-100">
-                  <h2>Value at risk</h2>
-                  <div style={{ fontSize: '2rem', fontWeight: 700 }} className="mono">{tnd(d.national.priority_tnd)}</div>
-                  <div>Sum of customer priorities</div>
-                  <div className="caption mt-2">Expected churners: {num(d.national.churn_expected)} · P = value 12 months × churn probability × (1 + gravity)</div>
+                <div className="nv-stats2">
+                  <Stat metric="below_65" icon="sentiment_dissatisfied" label="Below 65" value={num(d.national.below_65)}
+                    sub={`${pct(d.national.share_below_65)} of ${num(d.national.measured)} measured`}
+                    link={<Link href="/customers">Target list<span className="icon">chevron_right</span></Link>} />
+                  <Stat metric="value_at_risk" icon="payments" label="Value at risk" value={tnd(d.national.priority_tnd)}
+                    sub="Value × churn × (1 + gravity)"
+                    link={<Link href="/priorities">Fix-first<span className="icon">chevron_right</span></Link>} />
+                  <Stat metric="churn_expected" icon="person_remove" label="Expected churners" value={num(d.national.churn_expected)}
+                    sub="Sum of churn probabilities" />
+                  <Stat metric="not_evaluated" icon="visibility_off" label="Not evaluated" value={num(d.national.customers - d.national.measured)}
+                    sub="No QoE: never averaged"
+                    link={<Link href="/trust">Data quality<span className="icon">chevron_right</span></Link>} />
                 </div>
               </div>
-              <div className="col-4">
-                <div className="nv-box h-100">
-                  <h2>Who owns the problem?</h2>
+            </div>
+
+            <div className="row g-3 mb-3">
+              <div className="col-7">
+                <div className="nv-box h-100 mb-0">
+                  <h2><span className="icon">grid_view</span>QoE by usage and product line</h2>
+                  <UsageMatrix usages={d.usages} matrix={d.matrix} />
+                  <div className="caption mt-2">Mean QoE of the measured customers; the small figure is how many were observed. Grey “n.e.”: not observed, never averaged.</div>
+                </div>
+              </div>
+              <div className="col-5">
+                <div className="nv-box h-100 mb-0">
+                  <h2><span className="icon">alt_route</span>Who owns the problem?</h2>
                   <VerdictBar rows={d.verdicts} />
-                  <div className="caption mt-2">Probable verdict of customers below 65.</div>
+                  <div className="nv-owners">
+                    {d.verdicts.filter((r) => r.n > 0).map((r) => (
+                      <button key={r.verdict} type="button" className="nv-owner" style={{ '--c': VERDICTS[r.verdict].c }}
+                        disabled={r.verdict === 'undetermined'} onClick={() => openVerdict(r.verdict)}>
+                        <span className="icon">{NEXT_STEP[r.verdict][1]}</span>
+                        <span className="who"><b>{VERDICTS[r.verdict].owner === '—' ? 'Nobody yet' : VERDICTS[r.verdict].owner}</b><small>{NEXT_STEP[r.verdict][0]}</small></span>
+                        <strong>{num(r.n)}</strong>
+                        {r.verdict !== 'undetermined' && <span className="icon go">chevron_right</span>}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
 
             <div className="row g-3">
-              <div className="col-5">
-                <div className="nv-box">
-                  <h2>Scores by product line</h2>
-                  <table className="nv-table">
-                    <thead><tr><th>Product</th><th className="num">Customers</th><th className="num">Global</th><th className="num">QoE</th><th className="num">QoS</th><th className="num">Behaviour</th></tr></thead>
-                    <tbody>
-                      {d.matrix.map((m) => (
-                        <tr key={m.product}>
-                          <td><strong>{m.product === 'maxbox' ? 'Maxbox' : 'Mobile'}</strong></td>
-                          <td className="num">{num(m.customers)}</td>
-                          {['global', 'qoe', 'qos', 'behaviour'].map((k) => <td key={k} className="num"><ScoreChip value={m[k]} /></td>)}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <div className="caption mt-2">Source: customer_scores · QoE coverage {pct(d.national.coverage)}</div>
-                </div>
-              </div>
               <div className="col-7">
-                <div className="nv-box">
-                  <div className="d-flex justify-content-between align-items-baseline"><h2>Governorates to look at first</h2><Link href="/zones">All zones ›</Link></div>
+                <div className="nv-box h-100 mb-0">
+                  <h2><span className="icon">location_on</span>Governorates to look at first<Link href="/zones" className="ms-auto" style={{ fontSize: 13 }}>Open the map</Link></h2>
                   <table className="nv-table">
                     <thead><tr><th>Governorate</th><th className="num">Below 65</th><th className="num">Impacted</th><th className="num">Score</th><th className="num">Trend</th><th className="num">Value at risk</th></tr></thead>
                     <tbody>
                       {d.top_zones.map((z) => (
-                        <tr key={z.id} className="click" onClick={() => router.push(`/zones?level=governorate&id=${z.id}`)}>
+                        <tr key={z.id} className="click" onClick={() => router.push(`/zones?g=${z.id}`)}>
                           <td><strong>{z.name}</strong></td>
                           <td className="num"><BucketChip bucket={z.bucket} share={z.share_below_65} /></td>
                           <td className="num">{num(z.below_65)}</td>
                           <td className="num"><ScoreChip value={z.mean_score} /></td>
-                          <td className="num mono">{trend(z.trend)}</td>
+                          <td className="num mono" style={{ color: z.trend < 0 ? 'var(--bad)' : 'var(--good)' }}>{trend(z.trend)}</td>
                           <td className="num">{tnd(z.priority_tnd)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                  <div className="caption mt-2">Ranked by share of measured customers below 65.</div>
+                </div>
+              </div>
+              <div className="col-5">
+                <div className="nv-box h-100 mb-0">
+                  <h2><span className="icon">task_alt</span>Action plan<Link href="/priorities" className="ms-auto" style={{ fontSize: 13 }}>All actions</Link></h2>
+                  <ActionPlan compact />
                 </div>
               </div>
             </div>

@@ -1,13 +1,13 @@
-// Colour always comes with a number and a label.
+// Score levels, buckets and verdict colours for the dark theme. Colour always comes with a number and a label.
 
 export const GRID = [
-  { min: 90, label: 'Very good', bg: '#32c832', fg: '#000' },
-  { min: 80, label: 'Satisfactory', bg: '#50be87', fg: '#000' },
-  { min: 65, label: 'Degraded', bg: '#ffcc00', fg: '#000' },
-  { min: 50, label: 'Strongly degraded', bg: '#ff7900', fg: '#000' },
-  { min: -Infinity, label: 'Critical', bg: '#cd3c14', fg: '#fff' },
+  { min: 90, label: 'Very good', c: '#4caf50' },
+  { min: 80, label: 'Satisfactory', c: '#9ccc65' },
+  { min: 65, label: 'Degraded', c: '#ffd54f' },
+  { min: 50, label: 'Strongly degraded', c: '#ff9100' },
+  { min: -Infinity, label: 'Critical', c: '#ef5350' },
 ];
-export const NOT_EVALUATED = { label: 'Not evaluated', short: 'n.e.', bg: '#cccccc', fg: '#000' };
+export const NOT_EVALUATED = { label: 'Not evaluated', short: 'n.e.', c: '#8a8a8a' };
 
 export function grid(score) {
   if (score === null || score === undefined || Number.isNaN(score)) return NOT_EVALUATED;
@@ -15,21 +15,19 @@ export function grid(score) {
 }
 
 export const BUCKETS = {
-  lt10: { label: '< 10 %', bg: '#32c832', fg: '#000' },
-  '10to20': { label: '10–20 %', bg: '#ffcc00', fg: '#000' },
-  '20to35': { label: '20–35 %', bg: '#ff7900', fg: '#000' },
-  ge35: { label: '≥ 35 %', bg: '#cd3c14', fg: '#fff' },
-  ne: { label: 'Not evaluated', bg: '#cccccc', fg: '#000' },
+  lt10: { label: '< 10 %', c: '#4caf50' },
+  '10to20': { label: '10–20 %', c: '#ffd54f' },
+  '20to35': { label: '20–35 %', c: '#ff9100' },
+  ge35: { label: '≥ 35 %', c: '#ef5350' },
+  ne: { label: 'Not evaluated', c: '#8a8a8a' },
 };
 
 export const VERDICTS = {
-  network: { label: 'Network', bg: '#4bb4e6', owner: 'Radio team' },
-  device: { label: 'Device', bg: '#a885d8', owner: 'Commercial' },
-  customer_side: { label: 'Customer side', bg: '#ffb4e6', owner: 'Customer care' },
-  undetermined: { label: 'Undetermined', bg: '#cccccc', owner: '—' },
+  network: { label: 'Network', c: '#4fc3f7', owner: 'Radio team', icon: 'cell_tower' },
+  device: { label: 'Device', c: '#b39ddb', owner: 'Commercial', icon: 'devices' },
+  customer_side: { label: 'Customer side', c: '#f48fb1', owner: 'Customer care', icon: 'person' },
+  undetermined: { label: 'Undetermined', c: '#8a8a8a', owner: '—', icon: 'help' },
 };
-
-export const SERIES = ['#4bb4e6', '#50be87', '#a885d8', '#ffd200', '#ffb4e6'];
 
 const nf0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 });

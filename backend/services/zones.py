@@ -1,5 +1,5 @@
 """Zone figures: every one is an aggregate of customer_scores (the customer is the unit)."""
-from ..deps import query, query_one
+from ..deps import available_tables, query, query_one
 from .common import AGG, LEVELS, Filters, bucket, grid_label
 
 VERDICTS = ["network", "device", "customer_side", "undetermined"]
@@ -20,6 +20,14 @@ def list_zones(level, f: Filters):
         SELECT {id_col} AS id, any_value({name_col}) AS name, any_value(gouvernorat) AS gouvernorat, {AGG}
         FROM customer_scores WHERE {where}
         GROUP BY {id_col} ORDER BY share_below_65 DESC NULLS LAST""", params)
+    if level == "site":  # coordinates for the map
+        pos = {r["site_code"]: r for r in query("""
+            SELECT d.site_code, d.ville, d.latitude, d.longitude, k.prb_load, k.cqi, k.throughput_kbps, k.active_users, k.band, k.tilt
+            FROM dim_site d LEFT JOIN kpi_site k USING (site_code)""")}
+        for r in rows:
+            p = pos.get(r["id"], {})
+            for k in ("ville", "latitude", "longitude", "prb_load", "cqi", "throughput_kbps", "active_users", "band", "tilt"):
+                r[k] = p.get(k)
     return [_decorate(r) for r in rows]
 
 
@@ -91,6 +99,19 @@ def site_panel(site_code, f: Filters):
     return panel
 
 
+USAGES = [("voice", "Voice", ["mobile"]), ("data", "Data", ["mobile", "maxbox"]),
+          ("video", "Video", ["mobile", "maxbox"]), ("access", "Access", ["maxbox"])]
+
+
+def timeline(product=None):
+    """National weekly series with event tags (timeline_national, D16). Empty until the table exists."""
+    if "timeline_national" not in available_tables():
+        return {"rows": [], "note": "timeline_national not built yet"}
+    rows = query("""SELECT week, mean_score, share_below_65, measured, event FROM timeline_national
+                    WHERE product = ? ORDER BY week""", [product or "all"])
+    return {"rows": rows, "forecast": [], "forecast_note": "The 4-week forecast band arrives with the degradation model (M8)."}
+
+
 def dashboard(f: Filters):
     where, params = f.where()
     nat = _decorate(query_one(f"SELECT {AGG} FROM customer_scores WHERE {where}", params))
@@ -111,9 +132,25 @@ def dashboard(f: Filters):
                count(*) AS customers,
                round(100.0 * count(*) FILTER (WHERE state = 'measured') / count(*), 1) AS coverage
         FROM customer_scores WHERE {where} GROUP BY product ORDER BY product""", params)
+    # QoE per usage: a usage counts only where it was observed (never averaged as 0, never shown green).
+    usages = []
+    for u, label, lines in USAGES:
+        r = query_one(f"""
+            SELECT round(avg(qoe_{u}), 1) AS score, count(qoe_{u}) AS measured,
+                   round(100.0 * count(*) FILTER (WHERE qoe_{u} < 65) / nullif(count(qoe_{u}), 0), 1) AS share_below_65,
+                   count(*) FILTER (WHERE product IN ({",".join("'" + x + "'" for x in lines)}) AND state = 'measured') AS eligible
+            FROM customer_scores WHERE {where}""", params)
+        r["coverage"] = round(100 * r["measured"] / r["eligible"], 1) if r["eligible"] else None
+        usages.append({"key": u, "label": label, "lines": lines, **r, "grid_label": grid_label(r["score"])})
+    by_usage = query(f"""
+        SELECT product, {", ".join(f"round(avg(qoe_{u}), 1) AS {u}, count(qoe_{u}) AS n_{u}" for u, _, _ in USAGES)}
+        FROM customer_scores WHERE {where} GROUP BY product ORDER BY product""", params)
+    for m in matrix:
+        m.update(next((b for b in by_usage if b["product"] == m["product"]), {}))
     return {
         "national": nat,
         "tiles": parts,
+        "usages": usages,
         "matrix": matrix,
         "verdicts": verdict_split(f),
         "top_zones": list_zones("governorate", f)[:8],

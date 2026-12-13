@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { score } from '@/lib/format';
+import { score, VERDICTS } from '@/lib/format';
 import Modal from './Modal';
 import { ErrorAlert, Loading } from './States';
 
@@ -45,7 +45,7 @@ export default function ExportDialog({ filters, sort, name = 'target_list', onCl
           <p className="caption">Columns: {preview.columns.join(', ')}</p>
           <table className="nv-table">
             <thead><tr><th>Customer</th><th>Zone</th><th className="num">Score</th><th>Verdict</th><th>Action</th></tr></thead>
-            <tbody>{preview.sample.map((r) => <tr key={r.customer_ref}><td>{r.customer_ref}</td><td>{r.gouvernorat}</td><td className="num">{score(r.global)}</td><td>{r.verdict}</td><td>{r.action}</td></tr>)}</tbody>
+            <tbody>{preview.sample.map((r) => <tr key={r.customer_ref}><td>{r.customer_ref}</td><td>{r.gouvernorat}</td><td className="num">{score(r.global)}</td><td>{VERDICTS[r.verdict]?.label || '—'}</td><td>{r.action}</td></tr>)}</tbody>
           </table>
         </>
       )}

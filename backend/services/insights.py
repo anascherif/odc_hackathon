@@ -65,7 +65,15 @@ def complaints(f: Filters):
                                 AND qoe < 65 AND complaints_3m > 0""", params)["n"]
     bad_starts = query_one(f"SELECT count(*) AS n FROM customer_scores WHERE {where} AND is_new AND global < 65",
                            params)["n"]
-    return {"by_family": by_family, "per_1000": per_1000, "confirmed": confirmed,
+    monthly = query(f"""SELECT strftime(date_trunc('month', creation_date), '%Y-%m') AS month, family, count(*) AS n
+                        FROM complaints WHERE {scope} GROUP BY ALL ORDER BY month""", params)
+    # Unresolved: the same customer comes back with the same family the next month.
+    unresolved = query_one(f"""
+        WITH m AS (SELECT DISTINCT msisdn, family, date_trunc('month', creation_date) AS mo FROM complaints WHERE {scope})
+        SELECT count(DISTINCT a.msisdn) AS n FROM m a JOIN m b
+          ON a.msisdn = b.msisdn AND a.family = b.family AND b.mo = a.mo + INTERVAL 1 MONTH""", params)["n"]
+    return {"by_family": by_family, "per_1000": per_1000, "confirmed": confirmed, "monthly": monthly,
+            "unresolved": unresolved,
             "multi_complainers": multi, "silent_sufferers": silent,
             "unhappy_complainers": complainers, "bad_starts": bad_starts}
 

@@ -7,5 +7,5 @@ export function useToast() {
     const t = setTimeout(() => setMsg(null), 3500);
     return () => clearTimeout(t);
   }, [msg]);
-  return [msg ? <div className="nv-toast" role="status">{msg}</div> : null, setMsg];
+  return [msg ? <div className="nv-toast" role="status"><span className="icon">check_circle</span>{msg}</div> : null, setMsg];
 }

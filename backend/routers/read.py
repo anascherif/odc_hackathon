@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .. import audit, store
 from ..deps import DATA_MODE, available_tables, config, query
-from ..services import customers, insights, zones
+from ..services import customers, insights, proofs, zones
 from ..services.common import LEVELS, PRESETS, Filters
 
 router = APIRouter(prefix="/api")
@@ -41,6 +41,19 @@ def meta():
 @router.get("/dashboard")
 def dashboard(f: Filters = Depends(filters)):
     return zones.dashboard(f)
+
+
+@router.get("/timeline")
+def national_timeline(product: Optional[str] = None):
+    return zones.timeline(product)
+
+
+@router.get("/proof/{metric}")
+def proof(metric: str, f: Filters = Depends(filters)):
+    p = proofs.proof(metric, f)
+    if not p:
+        raise HTTPException(404, f"No proof for {metric}")
+    return p
 
 
 @router.get("/zones")

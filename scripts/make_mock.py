@@ -1,6 +1,6 @@
 """Minimal mock tables so the app renders before the real marts exist.
 
-Writes data/mock/{dim_site,customer_scores,complaints}.parquet with the
+Writes data/mock/{dim_site,kpi_site,customer_scores,complaints}.parquet with the
 column names of architecture.md, section 3. Replace with data/marts/ when the
 pipeline lands (DATA_MODE=real).
 """
@@ -73,9 +73,66 @@ c["complaints_3m"] = rng.poisson(np.where(low, 0.6, 0.2))
 c["promise_gap"] = np.where(measured, np.clip(rng.normal(0.85, 0.25, N) - low * 0.3, 0.1, 1.3), np.nan).round(2)
 c["is_new"] = c.life_time <= 3
 
+# Separate generator so the customer rows above stay identical.
+rng2 = np.random.default_rng(11)
+
+# Sites of one delegation share its centre in the registry: spread them a little.
+dim_site["latitude"] = dim_site.latitude + rng2.normal(0, 0.025, len(dim_site))
+dim_site["longitude"] = dim_site.longitude + rng2.normal(0, 0.025, len(dim_site))
+
+# Busy-hour network KPIs per site, the digital twin's input (real mode: kpi_site from kpi_cell_day).
+h = dim_site.site_health
+kpi_site = pd.DataFrame({
+    "site_code": dim_site.site_code,
+    "prb_load": np.clip(108 - h * 0.85 + rng2.normal(0, 4, len(h)), 12, 99).round(1),
+    "cqi": np.clip(3 + (h - 30) / 69 * 10 + rng2.normal(0, 0.6, len(h)), 2, 14).round(1),
+    "throughput_kbps": np.clip(h * 380 + rng2.normal(0, 1500, len(h)), 2000, 60000).round(0),
+    "active_users": rng2.integers(25, 180, len(h)),
+    "tilt": rng2.integers(2, 8, len(h)),
+    "band": rng2.choice([3, 7, 20], len(h), p=[.5, .3, .2]),
+})
+
+# QoE per usage (architecture.md: qoe_voice, qoe_data, qoe_video, qoe_access). Weighted mean = qoe.
+# Weights from config/thresholds.yaml: mobile data .5 voice .3 video .2; maxbox access .4 data .4 video .2.
+rng3 = np.random.default_rng(13)
+W = {"mobile": {"voice": .3, "data": .5, "video": .2}, "maxbox": {"access": .4, "data": .4, "video": .2}}
+for u in ["voice", "data", "video", "access"]:
+    c[f"qoe_{u}"] = np.nan
+for prod, w in W.items():
+    rows = (c["product"] == prod) & c.qoe.notna()
+    n = int(rows.sum())
+    observed = {u: rng3.random(n) > (0.25 if u == "video" else 0.0) for u in w}  # video not always seen
+    raw = {u: c.loc[rows, "qoe"].to_numpy() + rng3.normal(0, 8, n) - (bad_device[rows].to_numpy() * 6 if u in ("data", "video") else 0) for u in w}
+    wsum = sum(w[u] * observed[u] for u in w)
+    shift = (sum(w[u] * raw[u] * observed[u] for u in w) / wsum) - c.loc[rows, "qoe"].to_numpy()
+    for u in w:
+        c.loc[rows, f"qoe_{u}"] = np.where(observed[u], np.clip(raw[u] - shift, 0, 100), np.nan).round(1)
+
+# National weekly series for the executive timeline (real mode: timeline_national from D16).
+weeks = pd.date_range("2026-01-05", "2026-12-07", freq="7D")
+events = {"2026-02-23": "Ramadan starts", "2026-07-06": "Summer peak", "2026-09-14": "Kasserine sites degraded"}
+tl = []
+for prod in ["all", "mobile", "maxbox"]:
+    cur = c if prod == "all" else c[c["product"] == prod]
+    m = cur[cur.state == "measured"]
+    end_score, end_share = m["global"].mean(), (m["global"] < 65).mean() * 100
+    t = np.arange(len(weeks))
+    season = -2.2 * np.exp(-((t - 27) / 4) ** 2) - 1.4 * np.exp(-((t - 8) / 3) ** 2) - 2.0 * (t >= 36) * np.exp(-(t - 36) / 6)
+    drift = (len(weeks) - 1 - t) * 0.03
+    score = end_score + drift + season - season[-1] + rng3.normal(0, 0.25, len(t))
+    share = np.clip(end_share - (score - end_score) * 1.3 + rng3.normal(0, 0.4, len(t)), 0, 100)
+    score[-1], share[-1] = end_score, end_share
+    for i, wk in enumerate(weeks):
+        tl.append({"week": wk.date(), "product": prod, "mean_score": round(float(score[i]), 1),
+                   "share_below_65": round(float(share[i]), 1), "measured": int(cur.qoe.notna().sum()),
+                   "event": events.get(str(wk.date()))})
+timeline = pd.DataFrame(tl)
+
 OUT.mkdir(parents=True, exist_ok=True)
+timeline.to_parquet(OUT / "timeline_national.parquet", index=False)
 c.drop(columns=["site_health"]).to_parquet(OUT / "customer_scores.parquet", index=False)
 dim_site.drop(columns=["site_health"]).to_parquet(OUT / "dim_site.parquet", index=False)
+kpi_site.to_parquet(OUT / "kpi_site.parquet", index=False)
 
 n_cont = 1500
 comp = pd.DataFrame({"contact_id": [f"K{i:06d}" for i in range(n_cont)],
