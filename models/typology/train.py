@@ -1,13 +1,14 @@
 """M4. Typology of a contact (task T2): the CRM code, without text.
 
-    python -m models.typology.train [--no-submit] [--fast]
+    python -m models.typology.train [--no-submit] [--fast] [--no-crowd] [--seeds N]
 
 47,634 training contacts, mobile and Maxbox, about 110 codes. Metric: weighted F1 over codes.
 Validation is grouped by customer, because a customer is in train or in test, never both.
 
 Two stages, both using only what is dated before the contact:
   1. the contact from its own context (timing, the customer's earlier contacts, BSS months before,
-     incidents and network days before on the home site);
+     incidents and network days before on the home site, and what other customers called about
+     in the days before, see models/typology/crowd.py);
   2. plus what stage 1 said about the same customer's EARLIER contacts. In train, a contact repeats
      the code of the customer's previous contact 52 % of the time (60 % within three days). A test
      customer has no labels, so the chain carries predictions, never labels.
@@ -48,8 +49,11 @@ def code_of(s: pd.Series) -> pd.Series:
     return s.str.split("-").str[0].str.strip()
 
 
-def load_context() -> pd.DataFrame:
+def load_context(crowd: bool = False) -> pd.DataFrame:
     df = pd.read_parquet(paths.FEATURES / "contact_context.parquet")
+    df["second_zero"] = (pd.to_datetime(df["ts"]).dt.second == 0).astype(int)
+    if crowd:
+        df = df.merge(pd.read_parquet(paths.FEATURES / "typology_crowd.parquet"), on="contact_id", how="left")
     for c in CONTACT_CATS:
         df[c] = df[c].astype("category")
     return df
@@ -110,7 +114,8 @@ def chain_features(frame: pd.DataFrame, proba: np.ndarray, classes: list[str], t
 def main(argv: list[str]) -> None:
     t0 = time.time()
     fast = "--fast" in argv
-    ctx = load_context()
+    seeds = (7, 11, 23, 31, 47)[: int(argv[argv.index("--seeds") + 1]) if "--seeds" in argv else 1]
+    ctx = load_context(crowd="--no-crowd" not in argv)
     train = pd.read_parquet(paths.SLIM / "task_typology_train.parquet")
     test = pd.read_parquet(paths.SLIM / "task_typology_test.parquet")
     train["code"] = code_of(train["typologie"])
@@ -132,16 +137,18 @@ def main(argv: list[str]) -> None:
     oof1 = np.zeros((len(tr), K))
     rounds1 = []
     for i, (a, b) in enumerate(folds):
-        m = lgb.train(p1, lgb.Dataset(tr.iloc[a][base_feats], y[a]), 1500,
-                      valid_sets=[lgb.Dataset(tr.iloc[b][base_feats], y[b])], callbacks=[lgb.early_stopping(40, verbose=False)])
-        oof1[b] = m.predict(tr.iloc[b][base_feats])
-        rounds1.append(m.best_iteration)
+        for sd in seeds:
+            m = lgb.train({**p1, "seed": sd}, lgb.Dataset(tr.iloc[a][base_feats], y[a]), 1500,
+                          valid_sets=[lgb.Dataset(tr.iloc[b][base_feats], y[b])], callbacks=[lgb.early_stopping(40, verbose=False)])
+            oof1[b] += m.predict(tr.iloc[b][base_feats]) / len(seeds)
+            rounds1.append(m.best_iteration)
         print(f"  stage 1 fold {i}: rounds={m.best_iteration} wF1={wf1(y[b], oof1[b].argmax(1)):.4f}  {time.time() - t0:,.0f}s", flush=True)
     w1, f1_1 = tune_scaling(oof1, y, rare, passes=1 if fast else 2)
     print(f"stage 1 (context)         OOF weighted F1 raw={wf1(y, oof1.argmax(1)):.4f} tuned={f1_1:.4f}", flush=True)
     n1 = int(np.mean(rounds1) * 1.1) + 1
-    model1 = lgb.train(p1, lgb.Dataset(tr[base_feats], y), n1)
-    p1_te = model1.predict(te[base_feats])
+    models1 = [lgb.train({**p1, "seed": sd}, lgb.Dataset(tr[base_feats], y), n1) for sd in seeds]
+    model1 = models1[0]
+    p1_te = np.mean([m.predict(te[base_feats]) for m in models1], axis=0)
 
     top = list(np.argsort(-np.bincount(y, minlength=K))[:TOP_CHAIN])
     extra = ["product", "hour", "prior_contacts", "prior_in_task", "secs_since_prev", "month_index", "prior_1d", "prior_7d"]
@@ -152,19 +159,28 @@ def main(argv: list[str]) -> None:
     oof2 = np.zeros((len(tr), K))
     rounds2 = []
     for i, (a, b) in enumerate(folds):
-        m = lgb.train(p2, lgb.Dataset(x2_tr.iloc[a], y[a]), 1500,
-                      valid_sets=[lgb.Dataset(x2_tr.iloc[b], y[b])], callbacks=[lgb.early_stopping(40, verbose=False)])
-        oof2[b] = m.predict(x2_tr.iloc[b])
-        rounds2.append(m.best_iteration)
+        for sd in seeds:
+            m = lgb.train({**p2, "seed": sd}, lgb.Dataset(x2_tr.iloc[a], y[a]), 1500,
+                          valid_sets=[lgb.Dataset(x2_tr.iloc[b], y[b])], callbacks=[lgb.early_stopping(40, verbose=False)])
+            oof2[b] += m.predict(x2_tr.iloc[b]) / len(seeds)
+            rounds2.append(m.best_iteration)
     w2, f1_2 = tune_scaling(oof2, y, rare, passes=1 if fast else 2)
     print(f"stage 2 (+ earlier calls) OOF weighted F1 raw={wf1(y, oof2.argmax(1)):.4f} tuned={f1_2:.4f}  {time.time() - t0:,.0f}s", flush=True)
 
     use2 = f1_2 > f1_1
     if use2:
-        model2 = lgb.train(p2, lgb.Dataset(x2_tr, y), int(np.mean(rounds2) * 1.1) + 1)
-        p_te, oof, w = model2.predict(x2_te), oof2, w2
+        n2 = int(np.mean(rounds2) * 1.1) + 1
+        models2 = [lgb.train({**p2, "seed": sd}, lgb.Dataset(x2_tr, y), n2) for sd in seeds]
+        p_te, oof, w = np.mean([m.predict(x2_te) for m in models2], axis=0), oof2, w2
     else:
-        model2, p_te, oof, w = None, p1_te, oof1, w1
+        models2, p_te, oof, w = [], p1_te, oof1, w1
+    # how much of the rescaling gain survives on customers it was not tuned on
+    nested = np.zeros(len(tr), dtype=int)
+    for a, b in folds:
+        wa, _ = tune_scaling(oof[a], y[a], rare, passes=1)
+        nested[b] = (oof[b] * wa).argmax(1)
+    f1_nested = wf1(y, nested)
+    print(f"rescaling tuned on other folds: weighted F1 = {f1_nested:.4f} (raw {wf1(y, oof.argmax(1)):.4f})", flush=True)
     pred = (oof * w).argmax(1)
     prod = tr["product"].astype(str).values
     by_product = {p: wf1(y[prod == p], pred[prod == p]) for p in ("mobile", "maxbox")}
@@ -173,7 +189,7 @@ def main(argv: list[str]) -> None:
     print(f"chosen: {'stage 2' if use2 else 'stage 1'}  by product {by_product}  always {classes[top_code]}: {wf1(y, np.full_like(y, top_code)):.4f}")
 
     (paths.MODELS / "typology").mkdir(parents=True, exist_ok=True)
-    joblib.dump({"stage1": model1, "stage2": model2, "features": base_feats, "features2": list(x2_tr.columns),
+    joblib.dump({"stage1": models1, "stage2": models2, "features": base_feats, "features2": list(x2_tr.columns),
                  "classes": classes, "class_weights": w.tolist()}, paths.MODELS / "typology" / "typology.joblib")
     te_code = [classes[i] for i in (p_te * w).argmax(1)]
     sub = pd.DataFrame({"contact_id": te["contact_id"].values, "typologie": [full_label[c] for c in te_code]})
@@ -182,6 +198,7 @@ def main(argv: list[str]) -> None:
         "task": "T2 typology", "classes": K - 1, "grouped_rare_codes_share": float(np.mean(y == rare)),
         "validation": "5 folds grouped by customer", "train_rows": int(len(tr)),
         "oof_weighted_f1_stage1": f1_1, "oof_weighted_f1_stage2": f1_2, "chosen": "stage 2" if use2 else "stage 1",
+        "oof_weighted_f1_rescaling_tuned_on_other_folds": f1_nested, "seeds": len(seeds),
         "always_most_frequent_code": wf1(y, np.full_like(y, top_code)), "weighted_f1_by_product": by_product,
         "per_class_f1": {classes[k]: round(float(per_class[k]), 4) for k in np.argsort(-np.bincount(y, minlength=K))[:25]},
         "n_features_stage1": len(base_feats),
