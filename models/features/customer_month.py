@@ -37,6 +37,15 @@ def build_sql() -> str:
     lag2 = ",\n  ".join(f"max({c}) OVER ({w} RANGE BETWEEN 2 PRECEDING AND 2 PRECEDING) AS {c}_lag2" for c in ("total_usage_data", "total_recharge", "usage_voix", "revenu_total"))
     mean6 = ",\n  ".join(f"avg({c}) OVER ({w} RANGE BETWEEN 6 PRECEDING AND 1 PRECEDING) AS {c}_mean6" for c in ("total_usage_data", "total_recharge", "usage_voix", "total_in"))
     max6 = ",\n  ".join(f"max({c}) OVER ({w} RANGE BETWEEN 6 PRECEDING AND 1 PRECEDING) AS {c}_max6" for c in ("total_usage_data", "total_recharge", "usage_voix"))
+    hist = ",\n  ".join(
+        [f"max(churn) OVER ({w} RANGE BETWEEN {k} PRECEDING AND {k} PRECEDING) AS churn_lag{k}" for k in range(1, 6)]
+        + [f"max(flag_30) OVER ({w} RANGE BETWEEN {k} PRECEDING AND {k} PRECEDING) AS flag_30_lag{k}" for k in (2, 3, 4)]
+        + [f"max(flag_facturation) OVER ({w} RANGE BETWEEN {k} PRECEDING AND {k} PRECEDING) AS flag_fact_lag{k}" for k in (2, 3, 4)]
+        + [f"max((contract_status = 's')::INT) OVER ({w} RANGE BETWEEN {k} PRECEDING AND {k} PRECEDING) AS suspended_lag{k}" for k in (1, 2, 3)]
+        + [f"sum(churn) OVER ({w} RANGE BETWEEN 5 PRECEDING AND CURRENT ROW) AS churn_events_6",
+           f"sum(churn) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS churn_events_3",
+           f"sum((flag_facturation = 1)::INT) OVER ({w} RANGE BETWEEN 5 PRECEDING AND CURRENT ROW) AS billed_months_6",
+           f"sum((total_recharge > 0)::INT) OVER ({w} RANGE BETWEEN 5 PRECEDING AND CURRENT ROW) AS recharge_months_6"])
     return f"""
 WITH comp AS (
   SELECT msisdn, year(creation_date) * 12 + month(creation_date) AS mi,
@@ -80,6 +89,9 @@ SELECT
   {lag2},
   {mean6},
   {max6},
+  -- month-by-month history: the flags of each of the last months, so a model can see a pattern such as
+  -- "inactive every other month" that a count over the window hides
+  {hist},
   max(flag_30) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING) AS flag_30_lag1,
   max(flag_facturation) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING) AS flag_fact_lag1,
   max(contract_status) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING) AS contract_status_lag1,
