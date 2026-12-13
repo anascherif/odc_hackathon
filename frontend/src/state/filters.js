@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 
 const Ctx = createContext(null);
-const EMPTY = { product: '', offer: '', gov: '', verdict: '', state: '', is_new: '' };
+const EMPTY = { product: '', offer: '', gov: '', verdict: '', state: '', is_new: '', segment: '' };
 
 /** One store for the global filters, shared by every view. */
 export function FilterProvider({ children }) {

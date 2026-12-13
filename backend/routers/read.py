@@ -16,14 +16,25 @@ def filters(product: Optional[str] = None, gov: Optional[str] = None, deleg: Opt
             state: Optional[str] = None, score_min: Optional[float] = None, score_max: Optional[float] = None,
             is_new: Optional[bool] = None, preset: Optional[str] = None, q: Optional[str] = None,
             value: Optional[str] = None, churn_risk: Optional[str] = None, silent: Optional[bool] = None,
-            max_qoe: Optional[float] = None) -> Filters:
+            max_qoe: Optional[float] = None, segment: Optional[str] = None) -> Filters:
     return Filters(product, gov, deleg, site, offer, verdict, state, score_min, score_max, is_new, preset, q,
-                   value, churn_risk, silent, max_qoe)
+                   value, churn_risk, silent, max_qoe, segment)
 
 
 @router.get("/health")
 def health():
     return {"status": "ok", "data_mode": DATA_MODE, "tables": available_tables(), "db": store.ping()}
+
+
+def _segments():
+    """M5 segments with their description and action (config/ai/segments.yaml), when the model has run."""
+    from ..deps import ROOT
+    f = ROOT / "config" / "ai" / "segments.yaml"
+    if DATA_MODE != "real" or not f.exists():
+        return []
+    import yaml
+    segs = yaml.safe_load(f.read_text(encoding="utf-8")).get("segments", {})
+    return [{"id": k, "name": k.split("_", 1)[1].replace("_", " ").capitalize(), **v} for k, v in segs.items()]
 
 
 @router.get("/meta")
@@ -38,6 +49,7 @@ def meta():
         "verdicts": ["network", "device", "customer_side", "undetermined"],
         "presets": [{"id": k, "name": v["name"], "action": v["action"]} for k, v in PRESETS.items()],
         "grid": config("thresholds")["grid"],
+        "segments": _segments(),
     }
 
 

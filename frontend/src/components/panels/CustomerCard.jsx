@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApi } from '@/lib/useApi';
+import { useFilters } from '@/state/filters';
 import { date, grid, isNum, pct, prob, score, tnd, trend } from '@/lib/format';
 import { Async, Empty } from '@/components/ui/States';
 import { ScoreChip, Tag, VerdictChip } from '@/components/ui/Chips';
@@ -63,8 +64,27 @@ function ChurnReasons({ reasons }) {
   );
 }
 
+/** M5 segment: who the customer resembles and the one action that goes with it. */
+function Segment({ id, segments }) {
+  const s = segments?.find((x) => x.id === id);
+  if (!id || !s) return null;
+  const rank = Number(id.slice(1, 2));
+  return (
+    <div className="nv-box flat">
+      <div className="d-flex justify-content-between align-items-center mb-2">
+        <h3 className="mb-0">Segment</h3>
+        <span className="nv-seg-tag" style={{ '--c': rank >= 7 ? '#ef5350' : rank >= 5 ? '#ff9100' : rank >= 3 ? '#ffd54f' : '#4caf50' }}>{id.slice(0, 2)} · {s.name}</span>
+      </div>
+      <div className="caption mb-2">{s.who}</div>
+      <div className="nv-kv"><span>Action</span><strong className="text-end">{s.action}</strong></div>
+      <div className="caption mt-1">Segments rank the risk of a technical contact next month (M5); S1 lowest, S8 highest.</div>
+    </div>
+  );
+}
+
 export default function CustomerCard({ customerRef, onClose, onToast }) {
   const q = useApi(`/customers/${encodeURIComponent(customerRef)}`);
+  const { meta } = useFilters();
   const [dialog, setDialog] = useState(false);
 
   return (
@@ -116,6 +136,8 @@ export default function CustomerCard({ customerRef, onClose, onToast }) {
             <div className="nv-kv"><span>Next action</span><strong className="text-end">{c.action}</strong></div>
           </div>
 
+          <Segment id={c.segment} segments={meta?.segments} />
+
           <div className="nv-box flat">
             <h3>Value at risk</h3>
             <div className="nv-kv"><span>Churn probability</span><strong>{prob(c.churn_p)}</strong></div>
@@ -132,7 +154,7 @@ export default function CustomerCard({ customerRef, onClose, onToast }) {
               <table className="nv-table">
                 <thead><tr><th>Date</th><th>Family</th><th>Measurement</th></tr></thead>
                 <tbody>{c.complaints.map((k) => (
-                  <tr key={k.contact_id}><td className="mono">{date(k.creation_date)}</td><td className="text-capitalize">{k.family}</td>
+                  <tr key={k.contact_id}><td className="mono">{date(k.creation_date)}</td><td className="text-capitalize">{k.family === 'unclassified' ? 'not classified yet' : k.family}</td>
                     <td>{k.confirmed === 'confirmed' ? <Tag ok>confirmed</Tag> : k.confirmed === 'not_confirmed' ? <Tag>not confirmed</Tag> : k.confirmed === 'not_measurable' ? <span className="caption">not measurable</span> : <span className="caption">—</span>}</td></tr>
                 ))}</tbody>
               </table>

@@ -1,0 +1,37 @@
+# The 8 segments of task T4. Same names for mobile and Maxbox; sizes and complaint rates are checked per product.
+# Order = rising risk of a technical complaint next month. What separates the segments, measured on the data:
+# how recently and how often the customer contacted us, and (among customers who never did) how active the line is.
+# Site network score and QoE differ little between segments: complaint risk follows the customer's history, not the map.
+segments:
+  S1_silent_line:
+    share: "lowest 50 %"
+    who: "No contact with customer care this year. On mobile, mostly lines with little or no activity."
+    action: "None for care. Mobile: reactivation offers are a marketing matter, not a quality one."
+  S2_stable_no_contact:
+    share: "50 to 70 %"
+    who: "Active, long-standing customers who never contacted us."
+    action: "None. Keep out of care campaigns."
+  S3_stable_first_signs:
+    share: "70 to 82 %"
+    who: "No recent contact, but a usage or activity profile that looks like customers who later called."
+    action: "Watch only: include in the monthly quality survey sample."
+  S4_occasional_caller:
+    share: "82 to 90 %"
+    who: "A few contacted us, typically more than six months ago."
+    action: "No call. Send self-care tips (box placement, app diagnostics) by SMS."
+  S5_past_complainer:
+    share: "90 to 94 %"
+    who: "About one in four contacted us in the last 3 months; last contact about five months ago on average."
+    action: "Proactive line or box check before the next bill; fix silently if a fault is found."
+  S6_recent_complainer:
+    share: "94 to 97 %"
+    who: "About half contacted us in the last 3 months."
+    action: "Follow-up call to confirm the last issue is solved; reopen the case if not."
+  S7_repeat_complainer:
+    share: "97 to 98.5 %"
+    who: "Most contacted us in the last 3 months, two or more times."
+    action: "Assign one case owner; run a remote technical diagnostic within the week."
+  S8_open_case:
+    share: "top 1.5 %"
+    who: "Contacted us several times in the last weeks; the problem is still open."
+    action: "Escalate now: technician visit or box replacement within 48 hours, and a call back when done."

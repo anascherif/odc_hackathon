@@ -59,6 +59,7 @@ class Filters:
     churn_risk: Optional[str] = None   # "high": top 10 % of the churn ranking
     silent: Optional[bool] = None      # silent sufferers (D15)
     max_qoe: Optional[float] = None
+    segment: Optional[str] = None      # M5 segment (S1_silent_line ... S8_open_case)
 
     def __post_init__(self):
         # Filters arrive from query strings and JSON bodies: "" means unset, "true"/"false" are booleans.
@@ -78,7 +79,7 @@ class Filters:
         parts, params = ["1=1"], []
         for col, val in [("product", self.product), ("gov_id", self.gov), ("deleg_id", self.deleg),
                          ("home_site", self.site), ("offer_name", self.offer), ("verdict", self.verdict),
-                         ("state", self.state)]:
+                         ("state", self.state), ("segment", self.segment)]:
             if val:
                 parts.append(f"{col} = ?")
                 params.append(val)

@@ -5,7 +5,7 @@ from ..deps import query, query_one
 from .common import PRESETS, Filters, grid_label
 
 LIST_COLUMNS = """customer_ref, product, offer_name, gouvernorat, ville, home_site, state,
-    global, qoe, qos, behaviour, verdict, owner, action, churn_p, value_month, priority_tnd, is_new"""
+    global, qoe, qos, behaviour, verdict, owner, action, churn_p, value_month, priority_tnd, is_new, segment"""
 
 SORTS = {"priority": "priority_tnd DESC NULLS LAST", "score": "global ASC NULLS LAST",
          "churn": "churn_p DESC NULLS LAST", "value": "value_month DESC NULLS LAST"}
