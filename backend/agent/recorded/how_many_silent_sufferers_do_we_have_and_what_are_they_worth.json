@@ -1,0 +1,78 @@
+{
+  "question": "How many silent sufferers do we have, and what are they worth?",
+  "answer": "We have 1,653 silent sufferers, and they are worth a total of 35,478 Tunisian dinars per year.",
+  "trace": [
+    {
+      "tool": "query_metric",
+      "args": {
+        "metric": "silent_sufferers"
+      },
+      "dropped_args_not_in_question": {
+        "product": "mobile"
+      },
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 27,
+      "error": null
+    },
+    {
+      "tool": "rank_customers",
+      "args": {
+        "silent_sufferers": true
+      },
+      "dropped_args_not_in_question": {
+        "value": "high"
+      },
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 104,
+      "error": null
+    }
+  ],
+  "ui_actions": [
+    {
+      "type": "set_filters",
+      "filters": {
+        "layer": "silent_sufferers"
+      }
+    },
+    {
+      "type": "set_filters",
+      "filters": {
+        "zone": "national",
+        "silent_sufferers": true
+      }
+    },
+    {
+      "type": "open_panel",
+      "panel": "customers"
+    }
+  ],
+  "pending_action": null,
+  "proof": [
+    {
+      "tool": "query_metric",
+      "table": "silent_sufferers",
+      "filters": {
+        "zone": "national"
+      },
+      "formula": "QoE below 65, no contact in 3 months, churn risk in the top third of the product line",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    },
+    {
+      "tool": "rank_customers",
+      "table": "priority_customers",
+      "filters": {
+        "zone": "national",
+        "silent_sufferers": true
+      },
+      "formula": "gravity from QoE: 0 (>=80), 0.5 (65-80), 1 (50-65), 2 (<50); Maxbox value uses an assumed price",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    }
+  ],
+  "provider": "bedrock:amazon.nova-lite-v1:0",
+  "recorded": false,
+  "written_by": "language model",
+  "unsupported_numbers": [],
+  "seconds": 1.1
+}

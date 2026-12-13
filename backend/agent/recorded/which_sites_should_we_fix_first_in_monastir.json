@@ -1,0 +1,42 @@
+{
+  "question": "Which sites should we fix first in Monastir?",
+  "answer": "Sites to fix first in Monastir, by P_site = N x G x (1 + Rec): Z55_0055 (16 customers below 65, probable cause saturation); Z55_0053 (9 customers below 65, probable cause coverage); Z55_0054 (9 customers below 65, probable cause coverage); Z55_0059 (8 customers below 65, probable cause saturation); Z55_0001 (7 customers below 65, probable cause saturation).",
+  "trace": [
+    {
+      "tool": "rank_sites",
+      "args": {
+        "zone": "Monastir",
+        "limit": 10
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 14,
+      "error": null
+    }
+  ],
+  "ui_actions": [
+    {
+      "type": "open_panel",
+      "panel": "priorities",
+      "id": "TN32"
+    }
+  ],
+  "pending_action": null,
+  "proof": [
+    {
+      "tool": "rank_sites",
+      "table": "priority_sites",
+      "filters": {
+        "zone": "Monastir"
+      },
+      "formula": "N = measured customers below 65; G = mean gravity (1 for 50-65, 2 below 50); Rec = degraded weeks in the last 4 / 4",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    }
+  ],
+  "provider": "bedrock:amazon.nova-lite-v1:0",
+  "recorded": false,
+  "written_by": "tool templates",
+  "unsupported_numbers": [],
+  "seconds": 1.9
+}
