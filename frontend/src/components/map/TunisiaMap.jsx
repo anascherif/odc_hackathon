@@ -16,7 +16,11 @@ export const METRICS = [
   { id: 'qos', label: 'QoS', field: 'mean_qos' },
   { id: 'churn', label: 'Churn', field: 'churn_rate', ranked: true, unit: ' %', title: 'Expected churn rate' },
   { id: 'complaints', label: 'Contacts', field: 'complaints_per_1000', ranked: true, unit: '', title: 'Contacts per 1,000 customers, 3 months' },
+  { id: 'silent', label: 'Silent sufferers', field: 'silent_per_1000', ranked: true, unit: '', title: 'Silent sufferers per 1,000 customers' },
+  { id: 'forecast', label: 'Forecast', field: 'forecast_p50', ranked: true, higherIsBetter: true, unit: '', title: 'Forecast network score, next 4 weeks (M8, P50)' },
+  { id: 'tech', label: '5G coverage', field: 'share_5g', ranked: true, higherIsBetter: true, unit: ' %', title: 'Sites with 5G' },
 ];
+const MAIN_METRICS = ['share', 'score', 'qoe', 'qos'];
 const RANK_COLOURS = ['#4caf50', '#ffd54f', '#ff9100', '#ef5350'];
 
 // Churn and contacts have no official grid: zones are coloured by quartile of the zones shown.
@@ -111,7 +115,8 @@ function colourOf(row, metric, scale) {
   if (m.ranked) {
     const v = row?.[m.field];
     if (!isNum(v) || !scale) return CONFIG.COLORS.NO_DATA;
-    return RANK_COLOURS[v <= scale[0] ? 0 : v <= scale[1] ? 1 : v <= scale[2] ? 2 : 3];
+    const q = v <= scale[0] ? 0 : v <= scale[1] ? 1 : v <= scale[2] ? 2 : 3;
+    return RANK_COLOURS[m.higherIsBetter ? 3 - q : q];
   }
   if (!row || !row.measured) return CONFIG.COLORS.NO_DATA;
   if (metric === 'share') return (BUCKETS[row.bucket] || BUCKETS.ne).c;
@@ -519,7 +524,8 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
   const rankScale = mDef.ranked ? quartiles(scope.gov ? delRows : govRows, mDef.field) : null;
   const fmtR = (v) => `${v < 10 ? v.toFixed(1) : Math.round(v)}${mDef.unit || ''}`;
   const zoneLegend = mDef.ranked
-    ? (rankScale ? [[RANK_COLOURS[0], `≤ ${fmtR(rankScale[0])}`], [RANK_COLOURS[1], `${fmtR(rankScale[0])} – ${fmtR(rankScale[1])}`], [RANK_COLOURS[2], `${fmtR(rankScale[1])} – ${fmtR(rankScale[2])}`], [RANK_COLOURS[3], `> ${fmtR(rankScale[2])}`], [CONFIG.COLORS.NO_DATA, 'No data']] : [[CONFIG.COLORS.NO_DATA, 'Not enough zones']])
+    ? (rankScale ? [[`≤ ${fmtR(rankScale[0])}`, 0], [`${fmtR(rankScale[0])} – ${fmtR(rankScale[1])}`, 1], [`${fmtR(rankScale[1])} – ${fmtR(rankScale[2])}`, 2], [`> ${fmtR(rankScale[2])}`, 3]]
+        .map(([l, q]) => [RANK_COLOURS[mDef.higherIsBetter ? 3 - q : q], l]).concat([[CONFIG.COLORS.NO_DATA, 'No data']]) : [[CONFIG.COLORS.NO_DATA, 'Not enough zones']])
     : metric === 'share'
     ? Object.values(BUCKETS).map((b) => [b.c, b.label])
     : [['#4caf50', '≥ 90'], ['#9ccc65', '80–90'], ['#ffd54f', '65–80'], ['#ff9100', '50–65'], ['#ef5350', '< 50'], [CONFIG.COLORS.NO_DATA, 'Not evaluated']];
@@ -533,7 +539,11 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
 
       <div className="nv-map-controls">
         <div className="nv-seg" role="group" aria-label="Colour zones by">
-          {METRICS.map((m) => <button key={m.id} type="button" className={metric === m.id ? 'on' : ''} onClick={() => onMetric(m.id)}>{m.label}</button>)}
+          {METRICS.filter((m) => MAIN_METRICS.includes(m.id)).map((m) => <button key={m.id} type="button" className={metric === m.id ? 'on' : ''} onClick={() => onMetric(m.id)}>{m.label}</button>)}
+          <select className={`nv-more${MAIN_METRICS.includes(metric) ? '' : ' on'}`} value={MAIN_METRICS.includes(metric) ? '' : metric} onChange={(e) => e.target.value && onMetric(e.target.value)} aria-label="More layers">
+            <option value="">More…</option>
+            {METRICS.filter((m) => !MAIN_METRICS.includes(m.id)).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
         </div>
         <div className="d-flex gap-2">
           <div className="nv-seg" role="group" aria-label="Visualization">

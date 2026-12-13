@@ -22,7 +22,7 @@ const TOOL_NAMES = {
 };
 const norm = (s) => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const govOfDeleg = (id) => String(id).slice(0, 4); // TN4255 -> TN42
-const METRIC_LAYERS = { share: 'share', score: 'score', qoe: 'qoe', qos: 'qos', churn: 'churn', complaints: 'complaints' };
+const METRIC_LAYERS = { share: 'share', score: 'score', qoe: 'qoe', qos: 'qos', churn: 'churn', complaints: 'complaints', silent_sufferers: 'silent', forecast: 'forecast', technologies: 'tech' };
 
 /** Agent filters (zone by name, value, churn_risk, silent) -> our filter store and URL query. */
 function translate(filters, meta) {
@@ -75,8 +75,9 @@ function useApplyActions() {
     const unique = [...new Set(done)];
     done.length = 0; done.push(...unique);
     if (target || Object.keys(extra).length) {
-      const t = target || { pathname: '/customers', query: {} };
-      const keep = t.pathname === '/customers' ? extra : (extra.metric ? { metric: extra.metric } : {});
+      const t = target || (extra.metric && Object.keys(extra).length === 1 ? { pathname: '/zones', query: {} } : { pathname: '/customers', query: {} });
+      const { metric, ...listFilters } = extra;
+      const keep = t.pathname === '/customers' ? listFilters : (metric ? { metric } : {});
       router.push({ pathname: t.pathname, query: { ...t.query, ...keep } });
     }
     return done;

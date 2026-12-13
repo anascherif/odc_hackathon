@@ -1,5 +1,6 @@
 {
   "question": "Compare Sfax and Sousse.",
+  "recorded_at": "2026-12-13 20:01",
   "answer": "Sfax: 3.4 % of measured customers below 65 (green), mean QoE 77.8, network score 94.2. Sousse: 5.3 % below 65 (green), mean QoE 78.2, network score 88.8.",
   "trace": [
     {
@@ -11,7 +12,7 @@
       "dropped_args_not_in_question": null,
       "added_args_from_question": null,
       "ok": true,
-      "ms": 27,
+      "ms": 29,
       "error": null
     }
   ],
@@ -42,5 +43,5 @@
   "recorded": false,
   "written_by": "tool templates",
   "unsupported_numbers": [],
-  "seconds": 1.3
+  "seconds": 1.5
 }

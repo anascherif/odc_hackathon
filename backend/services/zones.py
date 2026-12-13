@@ -31,7 +31,26 @@ def list_zones(level, f: Filters):
             p = pos.get(r["id"], {})
             for k in ("ville", "latitude", "longitude", "prb_load", "cqi", "throughput_kbps", "active_users", "band", "tilt"):
                 r[k] = p.get(k)
+    _site_layers(level, rows)
     return [_decorate(r) for r in rows]
+
+
+def _site_layers(level, rows):
+    """Per-zone figures that come from sites, not customers: M8 forecast and 5G coverage (real mode)."""
+    key = {"governorate": "d.gov_id", "delegation": "d.deleg_id", "site": "d.site_code"}[level]
+    extra = {}
+    if "m_forecast_site_day" in available_tables():
+        for r in query(f"""SELECT {key} AS id, round(avg(f.p50), 1) AS forecast_p50, round(min(f.p10), 1) AS forecast_p10_min
+                             FROM m_forecast_site_day f JOIN dim_site d USING (site_code) GROUP BY 1"""):
+            extra.setdefault(r["id"], {}).update(r)
+    if DATA_MODE == "real":
+        for r in query(f"""SELECT {key} AS id, round(100.0 * avg((technos LIKE '%5G%')::INT), 1) AS share_5g
+                             FROM dim_site d GROUP BY 1"""):
+            extra.setdefault(r["id"], {}).update(r)
+    for r in rows:
+        e = extra.get(r["id"], {})
+        for k in ("forecast_p50", "forecast_p10_min", "share_5g"):
+            r[k] = e.get(k)
 
 
 def verdict_split(f: Filters, extra=None, extra_params=()):

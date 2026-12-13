@@ -1,0 +1,117 @@
+{
+  "question": "Simulate adding capacity on the worst site in Kasserine.",
+  "recorded_at": "2026-12-13 20:02",
+  "answer": "Simulation, hypothesis. Add band (carrier) on site Z14_0021 (probable cause: saturation): the network score would go from 82.6 to between 86.7 and 95.5. It would help 12 to 13 of the 14 customers with a QoE below 65, and bring 1 to 2 of them above 65. 1 of the unhappy customers have a probable customer-side or device problem, which a network fix does not solve. Assumed cost of the fix: 120000 TND. Churn avoided is not estimated.",
+  "trace": [
+    {
+      "tool": "rank_sites",
+      "args": {
+        "zone": "Kasserine",
+        "limit": 1
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 15,
+      "error": null
+    },
+    {
+      "tool": "simulate_fix",
+      "args": {
+        "site": "Z14_0021",
+        "fix": "add_band"
+      },
+      "dropped_args_not_in_question": {
+        "fix": "add_sector"
+      },
+      "added_args_from_question": {
+        "fix": "add_band"
+      },
+      "ok": true,
+      "ms": 996,
+      "error": null
+    },
+    {
+      "tool": "simulate_fix",
+      "args": {
+        "site": "Z14_0021",
+        "fix": "add_band"
+      },
+      "dropped_args_not_in_question": {
+        "fix": "add_sector"
+      },
+      "added_args_from_question": {
+        "fix": "add_band"
+      },
+      "ok": true,
+      "ms": 238,
+      "error": null
+    }
+  ],
+  "ui_actions": [
+    {
+      "type": "open_panel",
+      "panel": "priorities",
+      "id": "TN42"
+    },
+    {
+      "type": "map_navigate",
+      "level": "site",
+      "id": "Z14_0021"
+    },
+    {
+      "type": "open_panel",
+      "panel": "twin",
+      "id": "Z14_0021",
+      "fix": "add_band"
+    },
+    {
+      "type": "map_navigate",
+      "level": "site",
+      "id": "Z14_0021"
+    },
+    {
+      "type": "open_panel",
+      "panel": "twin",
+      "id": "Z14_0021",
+      "fix": "add_band"
+    }
+  ],
+  "pending_action": null,
+  "proof": [
+    {
+      "tool": "rank_sites",
+      "table": "priority_sites",
+      "filters": {
+        "zone": "Kass\u00e9rine"
+      },
+      "formula": "N = measured customers below 65; G = mean gravity (1 for 50-65, 2 below 50); Rec = degraded weeks in the last 4 / 4",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    },
+    {
+      "tool": "simulate_fix",
+      "table": "kpi daily (4G), transfer model, customer_scores, triage",
+      "filters": {
+        "site": "Z14_0021",
+        "fix": "add_band"
+      },
+      "formula": "fix -> KPIs (reference recovery rate) -> QoS (engine thresholds) -> QoE (transfer model, 4G sessions) -> customers; range = half to full recovery rate",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    },
+    {
+      "tool": "simulate_fix",
+      "table": "kpi daily (4G), transfer model, customer_scores, triage",
+      "filters": {
+        "site": "Z14_0021",
+        "fix": "add_band"
+      },
+      "formula": "fix -> KPIs (reference recovery rate) -> QoS (engine thresholds) -> QoE (transfer model, 4G sessions) -> customers; range = half to full recovery rate",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    }
+  ],
+  "provider": "bedrock:amazon.nova-lite-v1:0",
+  "recorded": false,
+  "written_by": "tool templates",
+  "unsupported_numbers": [],
+  "seconds": 11.1
+}
