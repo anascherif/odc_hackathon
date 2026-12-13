@@ -32,6 +32,14 @@ export default function Zones() {
   const geo = useGeo();
   const [toast, setToast] = useToast();
   const [pinned, setPinned] = useState(null);
+  // ?pin=ID (from the assistant's "compare"): pin that zone, then the open one is compared with it
+  useEffect(() => {
+    const p = router.query.pin;
+    if (!p) return;
+    setPinned({ level: String(p).length > 4 ? 'delegation' : 'governorate', id: String(p), name: String(p) });
+    nav({ pin: '' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.query.pin]);
 
   const base = { ...filters };
   const govs = useApi(ready ? '/zones' : null, { ...base, level: 'governorate' });

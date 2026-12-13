@@ -1,0 +1,46 @@
+{
+  "question": "Compare Sfax and Sousse.",
+  "answer": "Sfax: 3.4 % of measured customers below 65 (green), mean QoE 77.8, network score 94.2. Sousse: 5.3 % below 65 (green), mean QoE 78.2, network score 88.8.",
+  "trace": [
+    {
+      "tool": "compare",
+      "args": {
+        "zone_a": "Sfax",
+        "zone_b": "Sousse"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 27,
+      "error": null
+    }
+  ],
+  "ui_actions": [
+    {
+      "type": "compare",
+      "a": "TN34",
+      "b": "TN31"
+    }
+  ],
+  "pending_action": null,
+  "proof": [
+    {
+      "tool": "compare",
+      "table": "agg_zone",
+      "filters": {
+        "zones": [
+          "Sfax",
+          "Sousse"
+        ],
+        "product": "all"
+      },
+      "formula": "same formulas for both zones",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    }
+  ],
+  "provider": "bedrock:amazon.nova-lite-v1:0",
+  "recorded": false,
+  "written_by": "tool templates",
+  "unsupported_numbers": [],
+  "seconds": 1.3
+}

@@ -63,6 +63,8 @@ def _real_views(con, d):
                    {'p.priority_tnd' if has('priority_customers') else 'NULL'} AS priority_tnd,
                    {'p.churn_reasons' if has('priority_customers') else 'NULL'} AS churn_reasons,
                    {'p.value_is_assumed' if has('priority_customers') else 'NULL'} AS value_is_assumed,
+                   {'cs.churn_rank_pct' if has('churn_scores') else 'NULL'} AS churn_rank_pct,
+                   {'(ss.msisdn IS NOT NULL)' if has('silent_sufferers') else 'FALSE'} AS is_silent,
                    s.contacts_3::BIGINT AS complaints_3m,
                    NULL::DOUBLE AS promise_gap,
                    (s.is_new = 1) AS is_new,
@@ -71,7 +73,9 @@ def _real_views(con, d):
             LEFT JOIN dim_site d ON d.site_code = s.site_code
             {opt('triage', f"LEFT JOIN {f('triage')} t ON t.msisdn = s.msisdn")}
             {opt('priority_customers', f"LEFT JOIN {f('priority_customers')} p ON p.msisdn = s.msisdn")}
-            {opt('customer_device', f"LEFT JOIN {f('customer_device')} dev ON dev.msisdn = s.msisdn")}""")
+            {opt('customer_device', f"LEFT JOIN {f('customer_device')} dev ON dev.msisdn = s.msisdn")}
+            {opt('churn_scores', f"LEFT JOIN {f('churn_scores')} cs ON cs.msisdn = s.msisdn")}
+            {opt('silent_sufferers', f"LEFT JOIN {f('silent_sufferers')} ss ON ss.msisdn = s.msisdn")}""")
         _present.add("customer_scores")
     if has("complaints_meta"):
         chk = has("complaint_check")
@@ -108,7 +112,12 @@ def _connect():
     for t in TABLES:
         f = DATA_DIR / f"{t}.parquet"
         if f.exists():
-            con.execute(f"CREATE VIEW {t} AS SELECT * FROM read_parquet('{f.as_posix()}')")
+            sql = f"SELECT * FROM read_parquet('{f.as_posix()}')"
+            if t == "customer_scores":  # the agent's filters, computed on the mock rows
+                sql = f"""SELECT *, percent_rank() OVER (ORDER BY churn_p) AS churn_rank_pct,
+                                (qoe < 65 AND complaints_3m = 0 AND churn_p >= quantile_cont(churn_p, 2/3) OVER ()) AS is_silent
+                         FROM read_parquet('{f.as_posix()}')"""
+            con.execute(f"CREATE VIEW {t} AS {sql}")
             _present.add(t)
     return con
 

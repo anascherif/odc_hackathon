@@ -53,15 +53,22 @@ class Filters:
     is_new: Optional[bool] = None
     preset: Optional[str] = None
     q: Optional[str] = None
+    # Same definitions as the agent's population filters (backend/agent/data.py), so an export the
+    # agent previews is the export the user approves.
+    value: Optional[str] = None        # "high": top third of monthly value within the product line
+    churn_risk: Optional[str] = None   # "high": top 10 % of the churn ranking
+    silent: Optional[bool] = None      # silent sufferers (D15)
+    max_qoe: Optional[float] = None
 
     def __post_init__(self):
         # Filters arrive from query strings and JSON bodies: "" means unset, "true"/"false" are booleans.
         for k in self.__dataclass_fields__:
             if getattr(self, k) == "":
                 setattr(self, k, None)
-        if isinstance(self.is_new, str):
-            self.is_new = self.is_new.lower() in ("true", "1", "yes")
-        for k in ("score_min", "score_max"):
+        for k in ("is_new", "silent"):
+            if isinstance(getattr(self, k), str):
+                setattr(self, k, getattr(self, k).lower() in ("true", "1", "yes"))
+        for k in ("score_min", "score_max", "max_qoe"):
             v = getattr(self, k)
             if isinstance(v, str):
                 setattr(self, k, float(v))
@@ -86,6 +93,16 @@ class Filters:
             params.append(self.is_new)
         if self.preset in PRESETS:
             parts.append(f"({PRESETS[self.preset]['sql']})")
+        if self.max_qoe is not None:
+            parts.append("qoe < ?")
+            params.append(self.max_qoe)
+        if self.value == "high":
+            parts.append("""value_month >= (SELECT quantile_cont(v.value_month, 0.6667) FROM customer_scores v
+                             WHERE v.product = customer_scores.product AND v.customer_ref IS NOT NULL)""")
+        if self.churn_risk == "high":
+            parts.append("churn_rank_pct >= 0.9")
+        if self.silent:
+            parts.append("is_silent")
         if self.q:
             parts.append("(customer_ref ILIKE ? OR home_site ILIKE ?)")
             params += [f"%{self.q}%", f"%{self.q}%"]
