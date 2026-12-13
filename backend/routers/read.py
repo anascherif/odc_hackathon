@@ -17,9 +17,11 @@ def filters(product: Optional[str] = None, gov: Optional[str] = None, deleg: Opt
             state: Optional[str] = None, score_min: Optional[float] = None, score_max: Optional[float] = None,
             is_new: Optional[bool] = None, preset: Optional[str] = None, q: Optional[str] = Query(None, max_length=80),
             value: Optional[str] = None, churn_risk: Optional[str] = None, silent: Optional[bool] = None,
-            max_qoe: Optional[float] = None, segment: Optional[str] = None) -> Filters:
+            max_qoe: Optional[float] = None, segment: Optional[str] = None,
+            imada: Optional[str] = Query(None, max_length=40), region: Optional[str] = Query(None, max_length=40),
+            district: Optional[str] = Query(None, max_length=40)) -> Filters:
     return Filters(product, gov, deleg, site, offer, verdict, state, score_min, score_max, is_new, preset, q,
-                   value, churn_risk, silent, max_qoe, segment)
+                   value, churn_risk, silent, max_qoe, segment, imada=imada, region=region, district=district)
 
 
 @router.get("/health")

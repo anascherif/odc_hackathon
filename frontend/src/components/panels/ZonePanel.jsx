@@ -11,7 +11,8 @@ import ActionDialog from '@/components/ui/ActionDialog';
 import ExportDialog from '@/components/ui/ExportDialog';
 import Proof from '@/components/ui/Proof';
 
-const LEVEL_FILTER = { governorate: 'gov', delegation: 'deleg', site: 'site' };
+const LEVEL_FILTER = { region: 'region', district: 'district', governorate: 'gov', delegation: 'deleg', imada: 'imada', site: 'site' };
+const LEVEL_LABEL = { region: 'economic region', district: 'district (2023)', imada: 'imada' };
 
 const CMP = [
   ['Below 65', (z) => z.share_below_65, (v) => pct(v), 'down'],
@@ -60,7 +61,7 @@ export default function ZonePanel({ level, id, onClose, onSite, onToast, pinned,
         <>
           <div className="nv-phead">
             <div>
-              <div className="kind">{level}</div>
+              <div className="kind">{LEVEL_LABEL[level] || level}</div>
               <h2>{z.name}</h2>
               <div className="caption">{z.site ? `${z.site.ville}, ${z.site.gouvernorat}` : `${num(z.customers)} customers`}</div>
             </div>

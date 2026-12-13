@@ -143,6 +143,9 @@ class FiltersIn(BaseModel):
     silent: Optional[bool] = None
     max_qoe: Optional[float] = Field(None, ge=0, le=100)
     segment: Code = None
+    imada: Code = None
+    region: Code = None
+    district: Code = None
 
 
 class ExportIn(BaseModel):

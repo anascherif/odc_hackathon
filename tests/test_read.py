@@ -130,3 +130,18 @@ def test_trust(client):
 def test_timeline(client):
     rows = client.get("/api/timeline").json()["rows"]
     assert rows and all(0 <= r["mean_score"] <= 100 for r in rows)
+
+
+def test_every_division_of_map_tunisia(client):
+    """Regions (7), districts (5) and imadas come from the site's place on the map's own boundaries."""
+    regions = client.get("/api/zones?level=region").json()["rows"]
+    districts = client.get("/api/zones?level=district").json()["rows"]
+    assert regions and len(regions) <= 7 and all(r["id"] and r["name"] for r in regions)
+    assert districts and len(districts) <= 5 and all(r["id"].startswith("district-") for r in districts)
+    deleg = client.get("/api/zones?level=delegation").json()["rows"][0]["id"]
+    imadas = client.get(f"/api/zones?level=imada&deleg={deleg}").json()["rows"]
+    if imadas:  # a mock delegation can fall outside the imadas drawn for it
+        i = imadas[0]["id"]
+        sites = client.get(f"/api/zones?level=site&imada={i}").json()["rows"]
+        assert sites and sum(s["customers"] for s in sites) == imadas[0]["customers"]
+        assert client.get(f"/api/zones/imada/{i}").status_code == 200

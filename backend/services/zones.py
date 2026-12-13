@@ -26,6 +26,8 @@ def list_zones(level, f: Filters):
         SELECT {id_col} AS id, any_value({name_col}) AS name, any_value(gouvernorat) AS gouvernorat, {AGG}
         FROM customer_scores WHERE {where}
         GROUP BY {id_col} ORDER BY share_below_65 DESC NULLS LAST""", params)
+    if level in ("region", "district", "imada"):  # sites with no location have none of these
+        rows = [r for r in rows if r["id"] is not None]
     if level == "site":  # coordinates for the map
         pos = {r["site_code"]: r for r in query("""
             SELECT d.site_code, d.ville, d.latitude, d.longitude, k.prb_load, k.cqi, k.throughput_kbps, k.active_users, k.band, k.tilt
@@ -66,7 +68,8 @@ def site_sectors():
 
 def _site_layers(level, rows):
     """Per-zone figures that come from sites, not customers: M8 forecast and 5G coverage (real mode)."""
-    key = {"governorate": "d.gov_id", "delegation": "d.deleg_id", "site": "d.site_code"}[level]
+    key = {"region": "d.region_id", "district": "d.district_id", "governorate": "d.gov_id",
+           "delegation": "d.deleg_id", "imada": "d.imada_id", "site": "d.site_code"}[level]
     extra = {}
     if "m_forecast_site_day" in available_tables():
         for r in query(f"""SELECT {key} AS id, round(avg(f.p50), 1) AS forecast_p50, round(min(f.p10), 1) AS forecast_p10_min
