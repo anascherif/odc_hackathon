@@ -40,6 +40,9 @@ const CONFIG = {
   },
 };
 const TUNISIA = [[7.4, 30.2], [11.7, 37.6]];
+// What the map may ever show: Tunisia plus a thin margin on every side.
+const VIEW_BOX = [[2.2, 29.6], [16.8, 37.9]];
+const MIN_ZOOM = 5.4;
 const EMPTY = { type: 'FeatureCollection', features: [] };
 
 // ---------- prototype helpers (main.js) ----------
@@ -215,8 +218,11 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
           sources: { basemap: { type: 'raster', tiles: CONFIG.BASEMAPS.satellite.tiles, tileSize: 256, attribution: CONFIG.BASEMAPS.satellite.attribution } },
           layers: [{ id: 'basemap-layer', type: 'raster', source: 'basemap', minzoom: 0, maxzoom: 22 }],
         },
-        center: [9.55, 34.1],
-        zoom: 4.6,
+        bounds: TUNISIA,
+        fitBoundsOptions: { padding: 40 },
+        minZoom: MIN_ZOOM,
+        // The visible area never leaves this box around Tunisia: no Europe, no deep Sahara.
+        maxBounds: VIEW_BOX,
         pitch: 0,
         bearing: 0,
         antialias: false,
@@ -434,26 +440,34 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     // full tilt only on a single site (sectors); zones stay almost flat so they read true
     const pitch = !view3d ? 0 : scope.site ? 45 : scope.deleg ? 38 : 35;
     const bearing = map.getBearing(); // keep the user's rotation
-    const opts = { padding: 60, duration, pitch, bearing, essential: true };
+    // Zoom is computed as if the map were flat, then the tilt is applied: fitting with the tilt on
+    // zooms far out and shows half of Africa.
+    const fit = (bb, maxZoom, p = pitch, pad = 40) => {
+      const cam = map.cameraForBounds(bb, { padding: pad, bearing: 0 });
+      if (!cam) return null;
+      const zoom = Math.min(cam.zoom, maxZoom);
+      map.easeTo({ center: cam.center, zoom, pitch: p, bearing, duration, essential: true });
+      return zoom;
+    };
     if (scope.site) {
       const s = siteByName.get(scope.site);
       if (s) { map.flyTo({ center: s.center, zoom: Math.max(map.getZoom(), 13.5), pitch, bearing, duration, essential: true }); return; }
     }
     if (scope.deleg) {
       const f = delGeo?.features.find((x) => x.properties.deleg_id === scope.deleg);
-      if (f) { map.fitBounds(bounds(f), { ...opts, maxZoom: 11.5 }); return; }
+      if (f && fit(bounds(f), 11.5) != null) return;
     }
     if (scope.gov) {
       const f = govGeo?.features.find((x) => x.properties.gov_id === scope.gov);
-      if (f) { map.fitBounds(bounds(f), { ...opts, maxZoom: 9.5 }); return; }
+      if (f && fit(bounds(f), 9.5) != null) return;
     }
-    map.fitBounds(TUNISIA, { ...opts, pitch: view3d ? 25 : 0 });
+    fit(TUNISIA, 9, view3d ? 25 : 0, 24);
   };
   useEffect(() => {
     if (!ready || dataLoading) return;
     const first = !introDone.current;
     introDone.current = true;
-    frameRef.current(first ? 2000 : 1400);
+    frameRef.current(first ? 1200 : 1400);
   }, [ready, dataLoading, scope.gov, scope.deleg, scope.site, govGeo, delGeo, siteByName]);
 
   // the side panel opening or closing changes the map width: resize, then re-centre
