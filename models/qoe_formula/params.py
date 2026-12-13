@@ -1,0 +1,90 @@
+"""T3, step 1. One row per customer: the QoS and QoE parameters the formula may use.
+
+    python -m models.qoe_formula.params
+
+Sources: SmartCare data sessions (22/11 -> 10/12), SmartCare voice calls (12/11 -> 09/12),
+and the network score and incidents of the customer's home site. No BSS measure enters the
+table except the home site, which is only the join key to the network.
+`sessions` and `dl_kb` are kept to describe the evidence behind a row; the formula does not score them.
+"""
+from __future__ import annotations
+
+import time
+
+from pipeline.common import paths
+from pipeline.common.db import connect, write_log
+
+SPEED_KB = 500      # sessions smaller than this do not measure speed
+VIDEO_KB = 2000
+
+
+def main() -> None:
+    con = connect()
+    t0 = time.time()
+    up = f"read_parquet('{paths.SLIM}/up/*/*.parquet', hive_partitioning = true)"
+    cust = f"'{paths.SLIM}/task_qoe_customers.parquet'"
+    con.execute(f"""
+      CREATE TEMP TABLE d AS
+      SELECT msisdn,
+        count(*) AS sessions, sum(dl_traffic_kb) AS dl_kb, count(DISTINCT start_time::DATE) AS data_days,
+        median(dl_thr_kbps) FILTER (dl_traffic_kb >= {SPEED_KB}) AS thr_med,
+        quantile_cont(dl_thr_kbps, 0.10) FILTER (dl_traffic_kb >= {SPEED_KB}) AS thr_p10,
+        count(*) FILTER (dl_traffic_kb >= {SPEED_KB} AND dl_thr_kbps IS NOT NULL) AS thr_n,
+        median(dl_thr_kbps) FILTER (service_type = 'Browsing' AND dl_traffic_kb >= {SPEED_KB}) AS web_thr_med,
+        median(dl_thr_kbps) FILTER (service_type = 'Video Streaming' AND dl_traffic_kb >= {VIDEO_KB}) AS video_thr_med,
+        count(*) FILTER (service_type = 'Video Streaming' AND dl_traffic_kb >= {VIDEO_KB}) AS video_n,
+        median(dl_rtt_us) / 1000.0 AS rtt_med, quantile_cont(dl_rtt_us, 0.90) / 1000.0 AS rtt_p90, count(dl_rtt_us) AS rtt_n,
+        avg(dl_tcp_retrans_pct) AS retr_mean, quantile_cont(dl_tcp_retrans_pct, 0.90) AS retr_p90,
+        avg(dl_packet_loss_pct) AS loss_mean, count(dl_tcp_retrans_pct) AS rel_n,
+        avg((dl_tcp_retrans_pct > 5)::INT) AS retr_bad_share,
+        avg((dl_rtt_us > 100000)::INT) AS rtt_bad_share,
+        median(dl_jitter_ms) AS jitter_med,
+        median(page_response_delay_ms) AS page_med, quantile_cont(page_response_delay_ms, 0.90) AS page_p90, count(page_response_delay_ms) AS page_n,
+        avg((page_response_delay_ms > 3000)::INT) AS page_slow_share,
+        avg((stall_count > 0)::INT) AS stall_share, median(initial_buffer_delay_ms) AS buffer_med,
+        avg(low_def_duration_ms) AS lowdef_mean,
+        avg((rat = 'NR')::INT) AS share_5g, avg((rat = 'EUTRAN')::INT) AS share_4g,
+        avg((rat IN ('UTRAN', 'GERAN'))::INT) AS share_2g3g,
+        count(DISTINCT cell) AS cells, avg((dl_thr_kbps IS NULL)::INT) AS no_speed_share,
+        avg((dl_traffic_kb < 10)::INT) AS tiny_share
+      FROM {up} WHERE msisdn IN (SELECT msisdn FROM {cust}) GROUP BY 1""")
+    con.execute(f"""
+      CREATE TEMP TABLE v AS
+      SELECT msisdn, count(*) AS calls,
+        avg((connection_status = 'failure')::INT) AS call_fail_rate,
+        avg((connection_status = 'user_failure')::INT) AS call_userfail_rate,
+        avg((wireless_drop_time_ms IS NOT NULL)::INT) FILTER (connection_status = 'success') AS call_drop_rate,
+        median(alerting_time_ms) AS alert_med,
+        avg((alerting_time_ms > 6000)::INT) AS alert_slow_share,
+        avg((initial_access_type = '2G')::INT) AS call_2g_share,
+        avg((last_access_type <> initial_access_type)::INT) AS call_rat_change_share
+      FROM '{paths.SLIM}/voice.parquet' WHERE cdr_status = 'normal' AND msisdn IN (SELECT msisdn FROM {cust}) GROUP BY 1""")
+    # home site: the last one the BSS gives; only used to reach the network tables
+    con.execute(f"""
+      CREATE TEMP TABLE home AS
+      SELECT msisdn, arg_max(site, month) AS home_site FROM '{paths.SLIM}/bss_month.parquet'
+      WHERE site IS NOT NULL GROUP BY 1""")
+    con.execute(f"""
+      CREATE TEMP TABLE s AS
+      SELECT site_code, avg(qos) AS site_qos, avg(availability) AS site_availability, avg(saturation) AS site_saturation,
+             avg(coverage) AS site_coverage, sum(incident_min) AS site_incident_min, sum(incidents) AS site_incidents,
+             avg((qos < 65)::INT) AS site_bad_day_share
+      FROM '{paths.mart("qos_site_day")}' WHERE date >= DATE '2026-11-01' GROUP BY 1""")
+    out = paths.FEATURES / "qoe_params.parquet"
+    con.execute(f"""
+      COPY (
+        SELECT c.msisdn, c.product, h.home_site, d.* EXCLUDE (msisdn), v.* EXCLUDE (msisdn), s.* EXCLUDE (site_code)
+        FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn)
+        LEFT JOIN home h USING (msisdn) LEFT JOIN s ON s.site_code = h.home_site
+      ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)""")
+    cov = con.execute(f"""SELECT product, count(*), avg((sessions IS NOT NULL)::INT), avg((calls IS NOT NULL)::INT),
+                                 avg((sessions IS NOT NULL OR calls IS NOT NULL)::INT), avg((site_qos IS NOT NULL)::INT)
+                          FROM '{out}' GROUP BY 1""").fetchall()
+    write_log("qoe_params", {"coverage_product_rows_data_voice_any_site": cov, "seconds": round(time.time() - t0, 1)})
+    for r in cov:
+        print(f"{r[0]:7s} rows={r[1]:,} data={r[2]:.3f} voice={r[3]:.3f} any={r[4]:.3f} site={r[5]:.3f}")
+    print(f"done {time.time() - t0:,.0f}s")
+
+
+if __name__ == "__main__":
+    main()
