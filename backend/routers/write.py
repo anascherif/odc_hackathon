@@ -79,16 +79,19 @@ def action_list(status: Optional[str] = None):
 
 @router.patch("/actions/{action_id}")
 def action_status(action_id: int, s: StatusIn):
-    rows = store.fetch("SELECT * FROM actions WHERE id = %s", [action_id])
+    rows = store.fetch("SELECT status FROM actions WHERE id = %s", [action_id])
     if not rows:
         raise HTTPException(404, "No such action")
     current = rows[0]["status"]
     if s.status not in store.STATUS_FLOW.get(current, []):
         raise HTTPException(409, f"Cannot move from {current} to {s.status}")
-    row = store.fetch("UPDATE actions SET status = %s, updated_at = now() WHERE id = %s RETURNING *",
-                      [s.status, action_id])[0]
+    # the move only applies if nobody moved the action in between (two people on the same board)
+    moved = store.fetch("UPDATE actions SET status = %s, updated_at = now() WHERE id = %s AND status = %s RETURNING *",
+                        [s.status, action_id, current])
+    if not moved:
+        raise HTTPException(409, "The action changed meanwhile: reload and try again")
     audit.write("action_status", id=action_id, old=current, new=s.status)
-    return row
+    return moved[0]
 
 
 # ---------- exports ----------

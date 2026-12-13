@@ -37,10 +37,38 @@ CREATE TABLE IF NOT EXISTS saved_views (
 STATUS_FLOW = {"to_validate": ["in_progress", "rejected"], "in_progress": ["done"], "done": [], "rejected": []}
 
 
+_pool = None
+
+
+def _get_pool():
+    """One small pool per process: a request borrows a connection instead of opening one (≈ 5–20 ms saved)."""
+    global _pool
+    if _pool is None:
+        try:
+            from psycopg_pool import ConnectionPool
+        except ImportError:  # the pool is optional; plain connections still work
+            return None
+        _pool = ConnectionPool(DATABASE_URL, min_size=1, max_size=8, open=True, timeout=5,
+                               kwargs={"row_factory": dict_row, "autocommit": True})
+    return _pool
+
+
 @contextmanager
 def conn():
-    with psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True) as c:
+    pool = _get_pool()
+    if pool is None:
+        with psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True) as c:
+            yield c
+        return
+    with pool.connection() as c:
         yield c
+
+
+def close():
+    global _pool
+    if _pool is not None:
+        _pool.close()
+        _pool = None
 
 
 def init():
@@ -50,7 +78,7 @@ def init():
 
 def ping():
     try:
-        with conn() as c:
+        with psycopg.connect(DATABASE_URL, connect_timeout=2) as c:  # outside the pool: a health check must not wait on it
             c.execute("SELECT 1")
         return True
     except Exception:
