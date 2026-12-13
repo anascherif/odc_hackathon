@@ -46,8 +46,19 @@ def main() -> None:
         avg((rat = 'NR')::INT) AS share_5g, avg((rat = 'EUTRAN')::INT) AS share_4g,
         avg((rat IN ('UTRAN', 'GERAN'))::INT) AS share_2g3g,
         count(DISTINCT cell) AS cells, avg((dl_thr_kbps IS NULL)::INT) AS no_speed_share,
-        avg((dl_traffic_kb < 10)::INT) AS tiny_share
+        avg((dl_traffic_kb < 10)::INT) AS tiny_share,
+        avg((dl_traffic_kb < 1)::INT) AS empty_share,
+        avg((dl_traffic_kb < 10)::INT) FILTER (service_type = 'Browsing') AS web_tiny_share,
+        avg((coalesce(dl_traffic_kb, 0) < coalesce(ul_traffic_kb, 0))::INT) AS ul_heavier_share,
+        median(epoch(end_time) - epoch(start_time)) AS session_secs_med,
+        count(DISTINCT (start_time::DATE, hour(start_time))) AS data_hours,
+        date_diff('day', min(start_time)::DATE, max(start_time)::DATE) + 1 AS data_span_days,
+        avg((service_type = 'Video Streaming')::INT) AS video_share
       FROM {up} WHERE msisdn IN (SELECT msisdn FROM {cust}) GROUP BY 1""")
+    # days the product line has files at all: the denominator of "days with service"
+    con.execute(f"""
+      CREATE TEMP TABLE win AS
+      SELECT product, count(DISTINCT start_time::DATE) AS window_days FROM {up} GROUP BY 1""")
     con.execute(f"""
       CREATE TEMP TABLE v AS
       SELECT msisdn, count(*) AS calls,
@@ -57,7 +68,14 @@ def main() -> None:
         median(alerting_time_ms) AS alert_med,
         avg((alerting_time_ms > 6000)::INT) AS alert_slow_share,
         avg((initial_access_type = '2G')::INT) AS call_2g_share,
-        avg((last_access_type <> initial_access_type)::INT) AS call_rat_change_share
+        avg((last_access_type <> initial_access_type)::INT) AS call_rat_change_share,
+        count(DISTINCT start_time::DATE) AS call_days,
+        avg((direction = 'MO')::INT) AS call_mo_share,
+        avg((connection_status <> 'success')::INT) FILTER (direction = 'MO') AS call_mo_fail_rate,
+        avg((connection_status <> 'success')::INT) FILTER (direction = 'MT') AS call_mt_fail_rate,
+        avg((release_direction = 'intelligent')::INT) AS call_network_release_share,
+        avg(((end_time_ms - answer_time_ms) < 5000)::INT) FILTER (connection_status = 'success' AND answer_time_ms IS NOT NULL) AS call_short_share,
+        avg((answer_time_ms IS NULL)::INT) FILTER (connection_status = 'success') AS call_unanswered_share
       FROM '{paths.SLIM}/voice.parquet' WHERE cdr_status = 'normal' AND msisdn IN (SELECT msisdn FROM {cust}) GROUP BY 1""")
     # home site: the last one the BSS gives; only used to reach the network tables
     con.execute(f"""
@@ -73,8 +91,11 @@ def main() -> None:
     out = paths.FEATURES / "qoe_params.parquet"
     con.execute(f"""
       COPY (
-        SELECT c.msisdn, c.product, h.home_site, d.* EXCLUDE (msisdn), v.* EXCLUDE (msisdn), s.* EXCLUDE (site_code)
-        FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn)
+        SELECT c.msisdn, c.product, h.home_site, d.* EXCLUDE (msisdn), v.* EXCLUDE (msisdn), s.* EXCLUDE (site_code),
+               d.data_days / w.window_days AS data_day_share, d.data_hours / (24.0 * d.data_days) AS hours_per_day_share,
+               d.data_days / d.data_span_days AS span_day_share, d.cells / d.data_days AS cells_per_day,
+               v.call_days / 28.0 AS call_day_share
+        FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn) LEFT JOIN win w USING (product)
         LEFT JOIN home h USING (msisdn) LEFT JOIN s ON s.site_code = h.home_site
       ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)""")
     cov = con.execute(f"""SELECT product, count(*), avg((sessions IS NOT NULL)::INT), avg((calls IS NOT NULL)::INT),
