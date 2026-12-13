@@ -36,3 +36,46 @@ qoe:
   voice:                    # brief's weights without audio quality, kept in proportion
     weights: {setup: 43, delay: 21, no_drop: 36}
     delay_ms: {good: 3000, degraded: 6000}                 # source: brief
+
+qos:                        # network score per cell and site (plan Part F2). source: team, until the organisers' dictionary arrives
+  family_weights: {availability: 40, saturation: 35, coverage: 25}
+  cause_below: 80           # a family is named as probable cause when its note is under this
+  degraded_below: 65        # a site-day or site-week counts as degraded under this score
+  degraded_days_per_week: 3
+  incident_minutes: {good: 0, degraded: 60}
+  # per technology: [family, column, good, degraded, higher_is_better]
+  kpis:
+    4g:
+      weight: avg_rrc_users
+      rules:
+        - [availability, cssr_pct, 98.5, 95, true]
+        - [availability, integrity_pct, 100, 80, true]
+        - [saturation, dl_prb_load_pct, 50, 70, false]
+        - [saturation, dl_user_thr_mbps, 5, 2, true]
+        - [coverage, avg_cqi, 9, 7, true]
+        - [coverage, drop_rate_pct, 0.5, 1.5, false]
+        - [coverage, intra_ho_sr_pct, 98, 95, true]
+    5g:
+      weight: avg_nsa_users
+      rules:
+        - [availability, sgnb_add_sr_pct, 98.5, 95, true]
+        - [availability, integrity_pct, 100, 80, true]
+        - [saturation, dl_prb_load_pct, 50, 70, false]
+        - [saturation, dl_user_thr_kbps, 20000, 10000, true]
+        - [coverage, avg_cqi, 9, 7, true]
+        - [coverage, drb_drop_rate_pct, 3.4, 8.5, false]      # source: data (about P50 and P85 of cell-days)
+    3g:
+      weight: avg_hsdpa_users
+      rules:
+        - [availability, integrity_pct, 100, 80, true]
+        - [saturation, radio_congestion_pct, 0.5, 2, false]
+        - [saturation, code_congestion_pct, 0.5, 2, false]
+        - [saturation, hsdpa_user_thr_kbps, 1500, 700, true]   # source: data
+    2g:
+      weight: speech_traffic_erl
+      rules:
+        - [availability, cssr_speech_pct, 98.5, 95, true]
+        - [availability, integrity_pct, 100, 80, true]
+        - [saturation, tch_blocking_pct, 0.5, 2, false]
+        - [coverage, drop_rate_speech_pct, 0.5, 1.5, false]
+        - [coverage, ho_sr_pct, 98, 95, true]
