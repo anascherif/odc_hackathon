@@ -111,6 +111,22 @@ def zone_children(zone: dict, product: str = "all", limit: int = 5) -> list[dict
              "share_below_65_pct": r1(100 * o["share_below_65"]), "bucket": o["bucket"]} for o in out]
 
 
+FEATURE_LABELS = {
+    "flag_30": "active in the last 30 days", "flag_facturation": "billed this month", "life_time": "months since activation",
+    "incoming_contacts": "people who called this line", "outgoing_contacts": "people this line called", "total_contacts": "distinct call contacts",
+    "total_in": "incoming call minutes", "usage_voix": "outgoing call minutes", "total_usage_data": "data volume used",
+    "total_usage_data_ratio3": "data use against the last 3 months", "data_vs_max6": "data use against the best of 6 months",
+    "total_recharge": "top-ups", "total_recharge_ratio3": "top-ups against the last 3 months", "revenu_total": "revenue",
+    "contract_status": "contract status", "cs_suspended": "contract suspended", "suspended_months_6": "months suspended in the last 6",
+    "active_months_3": "active months in the last 3", "active_months_6": "active months in the last 6", "churn_events_so_far": "earlier churn events",
+    "months_since_churn": "months since the last churn event", "offer_name": "offer", "type_offre": "offer type", "prgname": "programme",
+    "n_contacts": "contacts with customer care this month", "n_contacts_3": "contacts with customer care in 3 months",
+    "days_since_last_contact": "days since the last contact with customer care", "site_churn_rate_now": "churn rate of customers on the same site",
+    "offer_churn_rate_now": "churn rate of customers on the same offer", "total_option": "options bought", "sos_share": "share of SOS credit in top-ups",
+    "months_observed": "months present in the data", "localisation": "governorate", "entity_type_name": "sales channel",
+}
+
+
 def customer(ref: str) -> dict | None:
     ref = ref.strip().upper()
     m = re.fullmatch(r"C-?(\d{1,6})", ref)
@@ -128,6 +144,7 @@ def customer(ref: str) -> dict | None:
         return None
     c = c[0]
     reasons = json.loads(c["churn_reasons"]) if c.get("churn_reasons") else []
+    reasons = [{"factor": FEATURE_LABELS.get(r["feature"], r["feature"].replace("_", " ")), "value": r["value"], "feature": r["feature"]} for r in reasons]
     return {
         "customer": ref, "product": c["product"], "offer": c["offer_name"], "lifetime_months": r1(c["life_time"], 0),
         "site": c["site_code"], "governorate": c["gov_name"], "delegation": c["deleg_name"],

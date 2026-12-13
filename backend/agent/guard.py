@@ -107,3 +107,25 @@ def ground_args(question: str, args: dict) -> tuple[dict, dict]:
         else:
             dropped[k] = v
     return kept, dropped
+
+
+def complete_args(question: str, tool: str, args: dict) -> tuple[dict, dict]:
+    """Add the filters the question clearly asks for when the model forgot them. Returns (args, added)."""
+    import unicodedata
+    if tool not in ("export_population", "rank_customers"):
+        return args, {}
+    q = unicodedata.normalize("NFKD", question).encode("ascii", "ignore").decode().lower()
+    added = {}
+    for key, rule in GROUNDING.items():
+        if key in args:
+            continue
+        for value, words in rule.items():
+            hit = any(w in q for w in words)
+            if key == "churn_risk":     # "churn" alone is not enough in a question about value; ask for a risk word too
+                hit = any(w in q for w in ("churn risk", "risk of churn", "risque de churn", "at churn risk", "a risque", "at risk", "likely to leave"))
+            if key == "verdict" and value == "network":
+                hit = any(w in q for w in ("network verdict", "network problem", "verdict reseau"))
+            if hit:
+                added[key] = value
+                break
+    return {**args, **added}, added

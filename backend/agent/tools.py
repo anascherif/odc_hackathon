@@ -88,7 +88,7 @@ def explain_churn(customer: str) -> dict:
         say = (f"Customer {c['customer']} cannot churn next month by the organisers' definition: the line is already inactive (mobile) or not billed (Maxbox). "
                "This is a win-back case, not a retention case.")
     else:
-        why = "; ".join(f"{r['feature']} = {r['value']}" for r in ch["top_reasons"][:3]) or "no single dominant factor"
+        why = "; ".join(f"{r['factor']} ({r['value']})" for r in ch["top_reasons"][:3]) or "no single dominant factor"
         say = (f"Customer {c['customer']} has a {ch['probability_pct']} % probability of churning in December 2026, higher than "
                f"{ch['rank_percentile_in_product']:.0f} % of {c['product']} customers. Factors most associated with this risk: {why}. "
                f"On its test month (October) the model's average precision was {data.r1(test.get('average_precision'), 3)}.")

@@ -7,6 +7,7 @@ Response: {answer, trace, ui_actions, pending_action, proof, provider, recorded,
 """
 from __future__ import annotations
 
+import os
 import time
 
 from . import cache, guard, tools
@@ -30,11 +31,12 @@ def ask(question: str, record: bool = False, use_cache_on_failure: bool = True) 
                 for call in turn.calls:
                     s = time.time()
                     call["args"], dropped = guard.ground_args(question, call["args"])
+                    call["args"], added = guard.complete_args(question, call["name"], call["args"])
                     out = tools.call(call["name"], call["args"])
                     res = out.get("result") if "error" not in out else {"error": out["error"]}
                     batch.append((call, res))
                     results.append(res)
-                    trace.append({"tool": call["name"], "args": call["args"], "dropped_args_not_in_question": dropped or None, "ok": "error" not in out,
+                    trace.append({"tool": call["name"], "args": call["args"], "dropped_args_not_in_question": dropped or None, "added_args_from_question": added or None, "ok": "error" not in out,
                                   "ms": int(1000 * (time.time() - s)), "error": out.get("error")})
                     ui_actions += out.get("ui_actions") or []
                     if out.get("proof"):
@@ -56,7 +58,13 @@ def ask(question: str, record: bool = False, use_cache_on_failure: bool = True) 
         # safety net: if the model still gives nothing usable, answer with the sentences the tools wrote themselves
         fallback = False
         # an approval request is always worded by the tool itself, so the preview on screen and the sentence cannot differ
+        style = os.environ.get("NV_AGENT_STYLE", "template")
+        distinct_tools = {t["tool"] for t in trace}
         if pending and says:
+            answer, fallback = says[-1], True
+        elif style == "template" and says and len(distinct_tools) == 1:
+            # default: the tool's own sentence is the answer, the model only chose the tool and its arguments.
+            # Set NV_AGENT_STYLE=model to let a stronger model write the answer (still checked by the number guard).
             answer, fallback = says[-1], True
         elif says and ((not answer) or "blocked by our content filters" in answer or guard.unsupported_numbers(answer, results + says)):
             answer, fallback = " ".join(says), True
