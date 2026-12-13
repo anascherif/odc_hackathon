@@ -46,6 +46,11 @@ LAYOUTS = {
     "6 bands": [0, .60, .80, .90, .95, .98, 1.0],
     "5 bands": [0, .70, .88, .95, .98, 1.0],
 }
+# One layout for both products, so a segment name means the same thing everywhere. 8 bands cost about 0.003 of
+# AUC against 10 (measured with the hub's procedure) and give segments a person can name and act on.
+FINAL_LAYOUT = "8 bands"
+NAMES = ["S1_silent_line", "S2_stable_no_contact", "S3_stable_first_signs", "S4_occasional_caller",
+         "S5_past_complainer", "S6_recent_complainer", "S7_repeat_complainer", "S8_open_case"]
 DROP = {"msisdn", "as_of", "mi", "home_site", "label_next", "ligne_pdt", "label_tech", "label_any", "exact_labels"}
 PARAMS = dict(objective="cross_entropy", learning_rate=0.03, num_leaves=31, min_data_in_leaf=200, feature_fraction=0.7,
               bagging_fraction=0.8, bagging_freq=1, lambda_l2=5.0, max_cat_to_onehot=8, cat_smooth=50,
@@ -196,7 +201,7 @@ def main(argv: list[str]) -> None:
         p = alpha * rank(p_tech) + (1 - alpha) * rank(p_any)
         y = va["label_tech"].values
         layout_auc = {name: float(np.mean([hub_like_auc(bands(p, e), y, s) for s in range(60)])) for name, e in LAYOUTS.items()}
-        best = max(layout_auc, key=layout_auc.get)
+        best = FINAL_LAYOUT
         edges = LAYOUTS[best]
         res = {"validation_customers": int(len(va)), "technical_rate_november": float(y.mean()), "expected_positives": float(y.sum()),
                "auc_score": soft_auc(p, y), "hub_like_auc_by_layout": layout_auc, "layout": best,
@@ -211,10 +216,10 @@ def main(argv: list[str]) -> None:
             risk = alpha * rank(n_tech) + (1 - alpha) * rank(n_any)
         finals = []
         s_now = bands(risk, edges)
-        out.append(pd.DataFrame({"msisdn": now["msisdn"].values, "segment": [f"R{b:02d}" for b in s_now], "risk": risk}))
+        out.append(pd.DataFrame({"msisdn": now["msisdn"].values, "segment": [NAMES[b - 1] for b in s_now], "risk": risk}))
         missing = ids - set(now["msisdn"])
         if missing:  # no November row: lowest band
-            out.append(pd.DataFrame({"msisdn": list(missing), "segment": "R01", "risk": 0.0}))
+            out.append(pd.DataFrame({"msisdn": list(missing), "segment": NAMES[0], "risk": 0.0}))
             res["customers_without_november_row"] = len(missing)
         res["blend_auc_by_weight_of_technical_model"] = {str(k): round(v, 4) for k, v in blends.items()}
         res["blend_weight_used"] = alpha
@@ -224,6 +229,8 @@ def main(argv: list[str]) -> None:
     allseg = pd.concat(out)
     allseg.to_parquet(paths.FEATURES / "segment_risk.parquet", index=False)
     card["mean_auc_hub_like"] = float(np.mean([card["lines"][k]["hub_like_auc_by_layout"][card["lines"][k]["layout"]] for k in LINES]))
+    import yaml
+    card["segments"] = yaml.safe_load((paths.REPO / "models" / "segmentation" / "segments.yaml").read_text())["segments"]
     card["segments_total"] = int(allseg["segment"].nunique())
     print(f"mean hub-like AUC = {card['mean_auc_hub_like']:.4f}  segments in file = {card['segments_total']}")
     # the same names are used for both products (the hub checks sizes and rates per product), at most 10 in total
