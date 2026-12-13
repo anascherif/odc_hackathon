@@ -18,25 +18,27 @@ export default function SortTable({ columns, rows, rowKey, onRow, selected, init
   }, [rows, sort, columns]);
   const click = (c) => setSort((s) => ({ key: c.key, dir: s?.key === c.key && s.dir === 'desc' ? 'asc' : 'desc' }));
   const table = (
+    <div className="nv-tablewrap">
     <table className="nv-table">
-      <thead>
-        <tr>
-          {columns.map((c) => (
-            <th key={c.key} className={`${c.num ? 'num ' : ''}${c.nosort ? '' : 'sortable'}`} onClick={c.nosort ? undefined : () => click(c)}
-              aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
-              {c.label}{sort?.key === c.key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {sorted.map((r) => (
-          <tr key={rowKey(r)} className={`${onRow ? 'click' : ''}${selected === rowKey(r) ? ' selected' : ''}`} onClick={onRow ? () => onRow(r) : undefined}>
-            {columns.map((c) => <td key={c.key} className={c.num ? 'num' : ''}>{c.render ? c.render(r) : r[c.key]}</td>)}
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th key={c.key} className={`${c.num ? 'num ' : ''}${c.nosort ? '' : 'sortable'}`} onClick={c.nosort ? undefined : () => click(c)}
+                aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+                {c.label}{sort?.key === c.key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}
+              </th>
+            ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {sorted.map((r) => (
+            <tr key={rowKey(r)} className={`${onRow ? 'click' : ''}${selected === rowKey(r) ? ' selected' : ''}`} onClick={onRow ? () => onRow(r) : undefined}>
+              {columns.map((c) => <td key={c.key} className={c.num ? 'num' : ''}>{c.render ? c.render(r) : r[c.key]}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
   return scroll ? <div className="nv-scroll">{table}</div> : table;
 }

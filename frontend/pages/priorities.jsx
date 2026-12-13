@@ -88,7 +88,7 @@ export default function Priorities() {
                       ? <>Ranked by <code>{d.rule}</code> · N customers below 65, G mean gravity, Rec recurrence. {d.rec_note}</>
                       : <>Ranked by <code>Σ value over 12 months × churn probability × (1 + gravity)</code> of the site&apos;s customers: the dinars at stake.</>}</span></div>
                     {d.rows.length === 0 ? <Empty>No site has customers below 65 with these filters.</Empty>
-                      : <SortTable columns={columns} rows={d.rows} rowKey={(r) => r.site_code} selected={site} onRow={(r) => setSite(r.site_code)} />}
+                      : <SortTable columns={site ? columns.filter((c) => !['g', 'qos'].includes(c.key)) : columns} rows={d.rows} rowKey={(r) => r.site_code} selected={site} onRow={(r) => setSite(r.site_code)} />}
                     <div className="caption mt-2">Click a site to simulate its fixes in the digital twin.</div>
                   </>
                 )}
