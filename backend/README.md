@@ -47,7 +47,8 @@ workspaces can. To answer live from a laptop:
 
 ```bash
 # on a workspace (once): python scripts/agent_relay.py      # listens on 127.0.0.1:8765 only
-ssh -N -L 8765:127.0.0.1:8765 odc-hackathon-big             # on the laptop, keep it open
+# on the laptop, keep it open; EC2 Instance Connect closes sessions after a while, so reconnect in a loop:
+while true; do ssh -N -o ServerAliveInterval=30 -L 8765:127.0.0.1:8765 odc-hackathon-big; sleep 3; done
 NV_BEDROCK_RELAY=http://127.0.0.1:8765 DATA_MODE=real uvicorn backend.main:app --port 8000
 ```
 
