@@ -61,12 +61,18 @@ function useApplyActions() {
       } else if (a.type === 'open_panel') {
         if (a.panel === 'customer') target = { pathname: '/customers', query: { ref: a.id } };
         else if (a.panel === 'site') target = { pathname: '/zones', query: { s: a.id } };
-        else if (a.panel === 'priorities') target = { pathname: '/priorities', query: {} };
+        else if (a.panel === 'priorities') {
+          // a governorate id (TN34) scopes the list through the shared governorate filter
+          if (a.id && /^TN\d{2}$/.test(a.id)) setFilter('gov', a.id);
+          target = { pathname: '/priorities', query: {} };
+        }
         else if (a.panel === 'customers') target = { pathname: '/customers', query: {} };
         else if (a.panel === 'zone' && !target) target = { pathname: '/zones', query: { g: a.id } };
         if (a.panel !== 'zone') done.push(`Opened ${a.panel}${a.id ? ` ${a.id}` : ''}`);
       }
     });
+    const unique = [...new Set(done)];
+    done.length = 0; done.push(...unique);
     if (target || Object.keys(extra).length) {
       const t = target || { pathname: '/customers', query: {} };
       const keep = t.pathname === '/customers' ? extra : (extra.metric ? { metric: extra.metric } : {});
