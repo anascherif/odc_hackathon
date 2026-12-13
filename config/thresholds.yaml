@@ -88,3 +88,13 @@ behaviour:                  # plan Part F3. Trends compare the last 3 months wit
   multi_complainer_contacts: 3                             # contacts in one month (source: brief)
 value:
   terciles: [0.3333, 0.6667]                               # value segment inside each product line
+
+triage:                     # plan idea 2. source: team
+  bad_qoe: 65               # a customer is triaged when their QoE is under this
+  min_peers: 20             # other customers on the same cells needed for a verdict
+  peers_bad_below: 70       # peers' QoE under this -> the place is the problem
+  qos_bad_below: 80         # customer's network score under this -> network
+  device_min_customers: 50
+  device_min_sites: 10
+  device_shrink: 20         # pseudo-count pulling small device samples towards zero
+  device_effect_below: -6   # shrunk mean gap to same-cell peers, in QoE points
