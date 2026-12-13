@@ -34,6 +34,8 @@ def build_sql() -> str:
     raw_measures = ", ".join(f"TRY_CAST(b.{c} AS DOUBLE) AS {c}" for c in NUM if c not in ("sos_buy", "sos_repay"))
     lag1 = ",\n  ".join(f"max({c}) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING) AS {c}_lag1" for c in TREND)
     mean3 = ",\n  ".join(f"avg({c}) OVER ({w} RANGE BETWEEN 3 PRECEDING AND 1 PRECEDING) AS {c}_mean3" for c in TREND)
+    lag2 = ",\n  ".join(f"max({c}) OVER ({w} RANGE BETWEEN 2 PRECEDING AND 2 PRECEDING) AS {c}_lag2" for c in ("total_usage_data", "total_recharge", "usage_voix", "revenu_total"))
+    mean6 = ",\n  ".join(f"avg({c}) OVER ({w} RANGE BETWEEN 6 PRECEDING AND 1 PRECEDING) AS {c}_mean6" for c in ("total_usage_data", "total_recharge", "usage_voix", "total_in"))
     max6 = ",\n  ".join(f"max({c}) OVER ({w} RANGE BETWEEN 6 PRECEDING AND 1 PRECEDING) AS {c}_max6" for c in ("total_usage_data", "total_recharge", "usage_voix"))
     return f"""
 WITH comp AS (
@@ -75,6 +77,8 @@ SELECT
   {cur},
   {lag1},
   {mean3},
+  {lag2},
+  {mean6},
   {max6},
   max(flag_30) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING) AS flag_30_lag1,
   max(flag_facturation) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING) AS flag_fact_lag1,
@@ -96,6 +100,11 @@ SELECT
   sum(site_incident_min) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS site_incident_min_3,
   (offer_name <> max(offer_name) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING))::INT AS offer_changed,
   (home_site <> max(home_site) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING))::INT AS site_changed,
+  -- what the other customers of the same home site and product line did this month
+  avg(churn) OVER (PARTITION BY home_site, ligne_pdt, mi) AS site_churn_rate_now,
+  count(*) OVER (PARTITION BY home_site, ligne_pdt, mi) AS site_customers,
+  avg(flag_30) OVER (PARTITION BY home_site, ligne_pdt, mi) AS site_active_share,
+  avg(churn) OVER (PARTITION BY offer_name, mi) AS offer_churn_rate_now,
   -- label: churn flag of the next month (NULL when that month is not in the file)
   max(churn) OVER ({w} RANGE BETWEEN 1 FOLLOWING AND 1 FOLLOWING) AS label_next
 FROM base
@@ -110,13 +119,50 @@ def main() -> None:
     dup = con.execute(f"SELECT count(*) - count(DISTINCT (msisdn, month)) FROM '{paths.SLIM}/bss_month.parquet'").fetchone()[0]
     con.execute(f"CREATE TEMP TABLE f AS {build_sql()}")
     ratios = ", ".join(f"{c} / nullif({c}_mean3, 0) AS {c}_ratio3" for c in TREND)
+    fam_file = paths.FEATURES / "contact_family.parquet"
+    fam_join, fam_cols = "", ""
+    if fam_file.exists():
+        # typed contacts: task labels, CRM typology prefix, or the contact-reason model's prediction
+        con.execute(f"""
+          CREATE TEMP TABLE fam AS
+          SELECT contact_id, family FROM '{fam_file}'
+          UNION ALL
+          SELECT contact_id, CASE WHEN typologie LIKE 'RET%' THEN 'technique' WHEN typologie LIKE 'RES%' THEN 'resiliation' ELSE 'commerciale' END
+          FROM '{paths.SLIM}/task_typology_train.parquet' WHERE contact_id NOT IN (SELECT contact_id FROM '{fam_file}')""")
+        con.execute(f"""
+          CREATE TEMP TABLE cm AS
+          SELECT c.msisdn, year(c.creation_date) * 12 + month(c.creation_date) AS mi,
+                 count(f.contact_id) AS c_typed, count(*) FILTER (f.family = 'technique') AS c_tech,
+                 count(*) FILTER (f.family = 'commerciale') AS c_com, count(*) FILTER (f.family = 'resiliation') AS c_res,
+                 count(DISTINCT c.creation_date::DATE) AS c_days
+          FROM '{paths.SLIM}/complaints_meta.parquet' c LEFT JOIN fam f USING (contact_id)
+          WHERE c.creation_date IS NOT NULL GROUP BY 1, 2""")
+        wf = "PARTITION BY f.msisdn ORDER BY f.mi"
+        parts = []
+        for col in ("c_typed", "c_tech", "c_com", "c_res", "c_days"):
+            parts.append(f"coalesce(cm.{col}, 0) AS {col}_now")
+            parts.append(f"sum(coalesce(cm.{col}, 0)) OVER ({wf} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS {col}_3")
+            parts.append(f"sum(coalesce(cm.{col}, 0)) OVER ({wf} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS {col}_ever")
+        parts.append(f"f.mi - max(CASE WHEN cm.c_tech > 0 THEN f.mi END) OVER ({wf} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_since_tech")
+        parts.append(f"f.mi - max(CASE WHEN cm.c_res > 0 THEN f.mi END) OVER ({wf} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_since_res")
+        parts.append(f"f.mi - max(CASE WHEN f.n_contacts > 0 THEN f.mi END) OVER ({wf} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_since_contact")
+        fam_cols = ", " + ", ".join(parts)
+        fam_join = "LEFT JOIN cm ON cm.msisdn = f.msisdn AND cm.mi = f.mi"
+    site_file = paths.FEATURES / "site_month.parquet"
+    site_join, site_cols = "", ""
+    if site_file.exists():
+        site_cols = ", sm.* EXCLUDE (site_code, mi)"
+        site_join = f"LEFT JOIN '{site_file}' sm ON sm.site_code = f.home_site AND sm.mi = f.mi"
     con.execute(
         f"""COPY (
               SELECT f.*, {ratios},
                      sos_buy / nullif(total_recharge, 0) AS sos_share,
                      total_usage_data / nullif(total_usage_data_max6, 0) AS data_vs_max6,
-                     total_recharge / nullif(total_recharge_max6, 0) AS recharge_vs_max6
-              FROM f
+                     total_recharge / nullif(total_recharge_max6, 0) AS recharge_vs_max6,
+                     total_usage_data / nullif(total_usage_data_mean6, 0) AS data_vs_mean6,
+                     total_usage_data - total_usage_data_lag2 AS data_delta2
+                     {fam_cols} {site_cols}
+              FROM f {fam_join} {site_join}
             ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)"""
     )
     rows, months = con.execute(f"SELECT count(*), count(DISTINCT as_of) FROM '{out}'").fetchone()
