@@ -78,6 +78,15 @@ export default function Zones() {
   const sites = useApi(ready && g ? '/zones' : null, { ...base, level: 'site', gov: g, deleg: d || undefined, imada: i || undefined });
   const mapSites = useApi(ready && view === 'map' ? '/zones' : null, { ...base, level: 'site' });
 
+  // a site opened on its own (search, link): open its governorate and delegation too, so the map frames
+  // its zone, the breadcrumb is complete and the zone around it can be shown
+  useEffect(() => {
+    if (!s || (g && d)) return;
+    const row = mapSites.data?.rows.find((x) => String(x.id) === s);
+    if (row?.deleg_id) nav({ g: row.deleg_id.slice(0, 4), d: row.deleg_id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s, g, d, mapSites.data]);
+
   const nav = (patch) => router.replace({ pathname: '/zones', query: Object.fromEntries(Object.entries({ ...router.query, ...patch }).filter(([, v]) => v)) }, undefined, { shallow: true });
   const pickPart = (id) => nav({ r: id, g: '', d: '', i: '', s: '' });
   const pickGov = (id) => nav({ g: id, d: '', i: '', s: '' });
