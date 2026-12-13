@@ -16,11 +16,14 @@ Offline score = our own validation on the training files. Public score = the hub
 
 ## Scoreboard
 
-| Task | Offline | Public | Top public | Uploads used (13 Dec) | File selected as final |
-|---|---|---|---|---|---|
-| T1 churn | 0.494 (October backtest) | 0.5437 | 0.5515 | 1 of 50 | none yet |
-| T2 typology | 0.3755 (5 folds by customer) | 0.3589 | 0.3767 | 1 of 50 | none yet |
-| T3 QoE score | no labels on our side | 0.1183 (a single-parameter probe) | 0.1188 | 31 of 50 | none yet, **must be set by hand** |
+| Task | Offline | Public | Top public | Our rank | Uploads used (13 Dec) | File selected as final |
+|---|---|---|---|---|---|---|
+| T1 churn | 0.494 (October backtest) | 0.5437 | 0.5570 | 9th | 1 of 50 | none yet |
+| T2 typology | 0.3755 (5 folds by customer) | 0.3589 | 0.3767 | 8th | 1 of 50 | none yet |
+| T3 QoE score | no labels on our side | **0.1485 / 0.1463** (formula v1) | ours | 1st | 34 of 50 | none yet, **must be set by hand** |
+
+Overall ranking (mean of T1 and T2 points, 22:00 UTC): 7th with 43.2 points. Points go by rank and the pack is
+tight: T1 ranks 3 to 9 sit within 0.010, T2 ranks 2 to 7 within 0.007. A gain of 0.005 moves several places.
 
 To do before the end: press "Use as final" on the real file of each task. Without it the hub takes the best
 public score, which for T3 is currently a probe and not a formula.
@@ -96,8 +99,24 @@ public score, which for T3 is currently a probe and not a formula.
 - **FACT** Why the chain adds so little: the contacts of one customer share the same customer features, so
   stage 1 already gives them the same answer. Repetition only helps when a label is known, and a test customer
   has none.
-- **LEAD, being measured** The model stops improving after about 65 rounds, a sign that it overfits early.
-  Stronger regularisation (smaller trees, fewer columns per tree) and several seeds.
+- **PROVEN** The first setting overfitted at once (best round about 70). Five settings on the same folds,
+  stage 1 only, one seed:
+
+  | Setting | Raw F1 | Log-loss | Best round |
+  |---|---|---|---|
+  | First (31 leaves, 25 rows per leaf, rate 0.06, half the columns) | 0.3555 | 1.9430 | 70 |
+  | **Regularised (15 leaves, 80 rows per leaf, rate 0.05, 30 % of columns, L2 20)** | **0.3578** | **1.9223** | 180 |
+  | Regularised, without offer / location / programme as categories | 0.3567 | 1.9259 | 170 |
+  | Regularised, extremely randomised splits | 0.3542 | 1.9228 | 320 |
+  | 7 leaves, 150 rows per leaf | stopped, too slow | | |
+
+  The regularised setting is now the default.
+- **PROVEN, small** Forward filter over the customer's earlier contacts (transition table "previous code to
+  code" by time gap, applied to stage-1 predictions, backwards only): raw F1 0.3578 to 0.3623–0.3664,
+  after rescaling 0.3786 against 0.3760, on unseen folds 0.3766 against 0.3740 for the earlier pipeline.
+  It replaces the boosted second stage, which gave +0.001.
+- **LEAD** Blend of the regularised model with the randomised-split one (same log-loss, different errors).
+- **LEAD** A specialist for the three big Maxbox codes (failure, slowness, disconnection: 63 % of Maxbox).
 - **FACT** Weakest large classes: disconnection (F1 0.14, confused with failure and slowness), cancellation
   codes other than "other reason".
 - **DEAD END** Whether the contact was entered on an exact minute (seconds = 0): only 1.5 % of contacts and the
@@ -174,6 +193,22 @@ public score, which for T3 is currently a probe and not a formula.
   70 % of the weight is "does the service work at all", 30 % is "how good is it when it works". On the 109,465
   customers: 50 % are scored from measurements; Maxbox mean 73, mobile mean 61; share under 65 among measured
   customers 14 % (Maxbox) and 22 % (mobile).
+- **PROVEN** Formula v1 on the hub: linear 0.1485, rank 0.1463. First place at the time (next team 0.1333).
+  Three complete formulas uploaded so far:
+
+  | Formula | Linear | Rank |
+  |---|---|---|
+  | v1 (table above, at least 20 sessions or 5 calls) | 0.1485 | 0.1463 |
+  | v2 = v1 + failure shares pulled to the product average on few attempts, evidence from 5 sessions or 3 calls | 0.1458 | 0.1549 |
+  | v2 read like-for-like (position within product and usage band) | 0.1168 | 0.1247 |
+
+- **PROVEN, neutral** Cautious shares (v2): same score within noise, better rank correlation, and no customer is
+  ranked on two calls. Kept.
+- **DEAD END** Like-for-like normalisation inside product and usage band: −0.03 on both measures. The argument
+  (variance between matched groups cannot correlate with churn) is sound, but our bands are not the organisers'
+  groups, and turning the score into a position flattens the bad tail where the churners are.
+- **FACT** Structure matches ETSI TR 103 559 (success ratios carry half of a service's score, timing and quality
+  the rest). Used as the outside justification for putting completion first.
 - **RISK to state in the method note** The weights will have been informed by public leaderboard feedback,
   because no other measurement exists. The private 70 % protects against overfitting; we keep the formula
   short for the same reason.
@@ -203,5 +238,9 @@ public score, which for T3 is currently a probe and not a formula.
 | 21:21–21:30 | T3: 31 single-parameter probes | table above |
 | 21:45 | T1 with contact typology history | no gain, dead end |
 | 21:55 | T2 with neighbour contacts | 0.3754 against 0.3755, dead end |
-| 22:05 | T2 regularisation settings (five configurations) | running |
-| 22:10 | T3 formula v1 built | not uploaded yet |
+| 22:05 | T2 regularisation settings | regularised setting better, adopted |
+| 22:10 | T3 formula v1 uploaded | 0.1485 / 0.1463, first |
+| 22:25 | T2 forward filter over earlier contacts | +0.003 on unseen folds, adopted |
+| 22:35 | T3 formula v2 and like-for-like variant uploaded | 0.1458 / 0.1549 and 0.1168 / 0.1247 |
+| 22:40 | T2 final run (regularised, 3 seeds, filter) | running |
+| 22:40 | T1 check: weight of October rows, month-by-month history | running |
