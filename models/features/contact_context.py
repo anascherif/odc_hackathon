@@ -117,7 +117,7 @@ def main() -> None:
         sd_join = f"LEFT JOIN '{site_day}' sd ON sd.site_code = c2.home_site AND sd.date = c2.ts::DATE - INTERVAL 1 DAY"
     con.execute(f"""
       COPY (
-        SELECT c2.* EXCLUDE (site_mentionne, mois_crm),
+        SELECT c2.* EXCLUDE (site_mentionne, mois_crm, es), c2.es::BIGINT AS es,
                coalesce(ci.inc_started_1d, 0) AS inc_started_1d, coalesce(ci.inc_started_7d, 0) AS inc_started_7d,
                coalesce(ci.inc_started_30d, 0) AS inc_started_30d, coalesce(ci.inc_ongoing, 0) AS inc_ongoing,
                ci.secs_since_last_incident, coalesce(ci.inc_seconds_7d, 0) AS inc_seconds_7d
