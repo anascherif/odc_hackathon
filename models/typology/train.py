@@ -46,7 +46,9 @@ def main(argv: list[str]) -> None:
         ctx = ctx.merge(pd.read_parquet(proba_file).drop(columns=["source"]), on="contact_id", how="left")
     # typologies the same customer was given BEFORE this contact (the lot keeps them for contacts outside the task)
     meta = pd.read_parquet(paths.SLIM / "complaints_meta.parquet", columns=["contact_id", "msisdn", "creation_date", "typologie"])
-    known = meta[meta["typologie"].notna() & ~meta["contact_id"].isin(test["contact_id"])].copy()
+    # only contacts outside the task: a test customer's task contacts have no typology, so a train customer's must not be used either
+    task_ids = set(train["contact_id"]) | set(test["contact_id"])
+    known = meta[meta["typologie"].notna() & ~meta["contact_id"].isin(task_ids)].copy()
     known["prefix"] = known["typologie"].str.extract(r"^([A-Z]+)")[0]
     known["kcode"] = known["typologie"].str.split("-").str[0].str.strip()
     cur = meta[["contact_id", "msisdn", "creation_date"]].merge(
