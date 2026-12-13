@@ -1,4 +1,6 @@
 # Every threshold and weight used by the scores. No number lives in the formula code.
+# Checked on the full files on 13 December 2026: the table `threshold_calibration` shows, for each indicator,
+# the share of events classed good, degraded and bad. Two values were changed after that check (marked "source: data").
 # source: brief = the brief's example; team = the team's proposal (the organisers' dictionary is not in the lot);
 #         data  = set from the distribution measured on the full files.
 
@@ -27,7 +29,9 @@ qoe:
       loss_pct: {good: 1, degraded: 3}                     # source: team
       retrans_pct: {good: 2, degraded: 5}
   video:                    # sessions whose service type is Video Streaming
-    weights: {throughput: 50, no_stall: 20, reliability: 15, latency: 15}
+    # Calibration on the full files: 99.9 % of streaming sessions report no stall, so that dimension separates nobody.
+    # Its weight is kept small and the rest goes to throughput and latency, which do vary.
+    weights: {throughput: 55, no_stall: 10, reliability: 15, latency: 20}
     throughput_kbps: {min_traffic_kb: 2000, good: 5000, degraded: 2500}   # HD / SD (source: team)
     stalls: {good: 0, degraded: 1}                         # stalls in the session (source: team)
   access:                   # Maxbox access proxy (source: brief's weights)
@@ -62,7 +66,7 @@ qos:                        # network score per cell and site (plan Part F2). so
         - [availability, integrity_pct, 100, 80, true]
         - [saturation, dl_prb_load_pct, 50, 70, false]
         - [saturation, dl_user_thr_kbps, 20000, 10000, true]
-        - [coverage, avg_cqi, 9, 7, true]
+        - [coverage, avg_cqi, 11, 10, true]                   # source: data. With the 4G values (9 / 7), 99.3 % of 5G cell-days were good
         - [coverage, drb_drop_rate_pct, 3.4, 8.5, false]      # source: data (about P50 and P85 of cell-days)
     3g:
       weight: avg_hsdpa_users
