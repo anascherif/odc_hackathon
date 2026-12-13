@@ -18,13 +18,19 @@ import time
 from pipeline.common import paths
 from pipeline.common.db import connect, write_log
 
-NUM = [  # monthly BSS measures: current value, lag, 3-month mean and ratio
+NUM = [  # monthly BSS measures: current value, and for those in TREND lag, 3-month mean and ratio
     "usage_voix", "total_in", "total_contacts", "outgoing_contacts", "incoming_contacts",
     "total_usage_data", "total_option", "total_sos", "total_bonus", "total_transfert", "total_forfait",
     "revenu_op_voix", "revenu_op_data", "revenu_op_2en1", "revenu_conso", "revenu_total", "total_recharge",
+    # added 13 December: every remaining BSS measure. On held-out October labels they lift the mobile line
+    # from 0.632 to 0.644 average precision (docs/findings.md).
+    "outgoing_messages", "incoming_messages", "total_others", "rev_data", "total_rev_rbt", "total_rev_api", "total_rev_vas",
+    "montant_achat_sos_data", "montant_achat_sos_voix", "montant_remb_sos_data", "montant_remb_sos_voix",
     "sos_buy", "sos_repay",
 ]
-TREND = ["usage_voix", "total_usage_data", "total_contacts", "total_recharge", "revenu_total", "total_option", "total_in"]
+TREND = ["usage_voix", "total_usage_data", "total_contacts", "total_recharge", "revenu_total", "total_option", "total_in",
+         "incoming_messages", "outgoing_messages", "total_bonus", "rev_data", "revenu_op_voix", "revenu_op_data",
+         "incoming_contacts", "outgoing_contacts"]
 CATS = ["ligne_pdt", "type_offre", "offer_name", "prgname", "entity_type_name", "localisation", "contract_status"]
 
 
@@ -61,7 +67,7 @@ WITH comp AS (
 ), base AS (
   SELECT b.msisdn, b.month AS as_of, (b.month // 100) * 12 + b.month % 100 AS mi,
          b.ligne_pdt, b.type_offre, b.offer_name, b.prgname, b.entity_type_name, b.localisation, b.contract_status,
-         b.site AS home_site,
+         b.site AS home_site, b.entity_name AS pdv,
          -- columns that are empty in one of the two BSS files are read as text there, so cast every measure
          TRY_CAST(b.life_time AS DOUBLE) AS life_time, TRY_CAST(b.flag_30 AS DOUBLE) AS flag_30,
          TRY_CAST(b.flag_facturation AS DOUBLE) AS flag_facturation, TRY_CAST(b.contrat_change AS DOUBLE) AS contrat_change,
@@ -117,6 +123,14 @@ SELECT
   count(*) OVER (PARTITION BY home_site, ligne_pdt, mi) AS site_customers,
   avg(flag_30) OVER (PARTITION BY home_site, ligne_pdt, mi) AS site_active_share,
   avg(churn) OVER (PARTITION BY offer_name, mi) AS offer_churn_rate_now,
+  -- point of sale: what happened to its OTHER customers over the last six months (this month included, never later)
+  count(*) OVER (PARTITION BY pdv, ligne_pdt, mi) AS pdv_customers,
+  (sum(churn) OVER (PARTITION BY pdv, ligne_pdt ORDER BY mi RANGE BETWEEN 5 PRECEDING AND CURRENT ROW)
+     - sum(churn) OVER ({w} RANGE BETWEEN 5 PRECEDING AND CURRENT ROW) + 0.6)
+  / (count(*) OVER (PARTITION BY pdv, ligne_pdt ORDER BY mi RANGE BETWEEN 5 PRECEDING AND CURRENT ROW)
+     - count(*) OVER ({w} RANGE BETWEEN 5 PRECEDING AND CURRENT ROW) + 20) AS pdv_churn_rate_others_6,
+  avg(flag_30) OVER (PARTITION BY pdv, ligne_pdt, mi) AS pdv_active_share,
+  avg((contract_status = 's')::INT) OVER (PARTITION BY pdv, ligne_pdt, mi) AS pdv_suspended_share,
   -- label: churn flag of the next month (NULL when that month is not in the file)
   max(churn) OVER ({w} RANGE BETWEEN 1 FOLLOWING AND 1 FOLLOWING) AS label_next
 FROM base
