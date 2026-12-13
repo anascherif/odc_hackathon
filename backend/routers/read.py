@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api")
 def filters(product: Optional[str] = None, gov: Optional[str] = None, deleg: Optional[str] = None,
             site: Optional[str] = None, offer: Optional[str] = None, verdict: Optional[str] = None,
             state: Optional[str] = None, score_min: Optional[float] = None, score_max: Optional[float] = None,
-            is_new: Optional[bool] = None, preset: Optional[str] = None, q: Optional[str] = None,
+            is_new: Optional[bool] = None, preset: Optional[str] = None, q: Optional[str] = Query(None, max_length=80),
             value: Optional[str] = None, churn_risk: Optional[str] = None, silent: Optional[bool] = None,
             max_qoe: Optional[float] = None, segment: Optional[str] = None) -> Filters:
     return Filters(product, gov, deleg, site, offer, verdict, state, score_min, score_max, is_new, preset, q,
@@ -91,7 +91,7 @@ def zone_panel(level: str, zone_id: str, f: Filters = Depends(filters)):
 
 @router.get("/customers")
 def customer_list(f: Filters = Depends(filters), sort: str = "priority",
-                  limit: int = Query(50, le=500), offset: int = 0):
+                  limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)):
     return customers.list_customers(f, sort, limit, offset)
 
 
@@ -104,7 +104,7 @@ def customer_card(ref: str):
 
 
 @router.get("/priorities/sites")
-def priority_sites(f: Filters = Depends(filters), by: str = "p", limit: int = 20):
+def priority_sites(f: Filters = Depends(filters), by: str = "p", limit: int = Query(20, ge=1, le=500)):
     return insights.priority_sites(f, limit, by)
 
 
@@ -141,5 +141,5 @@ def models():
 
 
 @router.get("/audit")
-def audit_log(limit: int = 100):
+def audit_log(limit: int = Query(100, ge=1, le=1000)):
     return audit.tail(limit)

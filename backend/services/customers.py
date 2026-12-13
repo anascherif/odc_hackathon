@@ -39,7 +39,8 @@ def _peer_mean(sql, params):
 
 
 def card(ref):
-    c = query_one("SELECT * FROM customer_scores WHERE customer_ref = ? OR msisdn = ?", [ref, ref])
+    # customer_ref only: answering for an msisdn hash would let anyone holding a phone number find its card
+    c = query_one("SELECT * FROM customer_scores WHERE customer_ref = ?", [ref])
     if not c:
         return None
     msisdn = c.pop("msisdn")
