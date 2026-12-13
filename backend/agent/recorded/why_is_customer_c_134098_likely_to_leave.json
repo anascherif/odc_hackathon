@@ -1,0 +1,67 @@
+{
+  "question": "Why is customer C-134098 likely to leave?",
+  "recorded_at": "2026-12-13 20:02",
+  "answer": "Customer C-134098 has a 58.94 % probability of churning in December 2026, higher than 99 % of mobile customers. Factors most associated with this risk: active in the last 30 days (1.0); people who called this line (2.0); distinct call contacts (2.0). On its test month (October) the model's average precision was 0.645.",
+  "trace": [
+    {
+      "tool": "diagnose_customer",
+      "args": {
+        "customer": "C-134098"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 92,
+      "error": null
+    },
+    {
+      "tool": "explain_churn",
+      "args": {
+        "customer": "C-134098"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 90,
+      "error": null
+    }
+  ],
+  "ui_actions": [
+    {
+      "type": "open_panel",
+      "panel": "customer",
+      "id": "C-134098"
+    },
+    {
+      "type": "open_panel",
+      "panel": "customer",
+      "id": "C-134098"
+    }
+  ],
+  "pending_action": null,
+  "proof": [
+    {
+      "tool": "diagnose_customer",
+      "table": "triage, device_effects",
+      "filters": {
+        "customer": "C-134098"
+      },
+      "formula": "gap = own QoE - QoE of other customers on the same cells; network if peers are bad or the network score is low; device if the model is flagged across many sites",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    },
+    {
+      "tool": "explain_churn",
+      "table": "churn_scores",
+      "filters": {
+        "customer": "C-134098"
+      },
+      "formula": "LightGBM probability for December 2026; reasons = largest positive contributions",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    }
+  ],
+  "provider": "bedrock:amazon.nova-lite-v1:0",
+  "recorded": false,
+  "written_by": "tool templates",
+  "unsupported_numbers": [],
+  "seconds": 4.2
+}

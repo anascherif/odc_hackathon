@@ -1,9 +1,11 @@
 """Customer scorecard and target lists. The msisdn hash never leaves this module."""
+import json
+
 from ..deps import query, query_one
 from .common import PRESETS, Filters, grid_label
 
 LIST_COLUMNS = """customer_ref, product, offer_name, gouvernorat, ville, home_site, state,
-    global, qoe, qos, behaviour, verdict, owner, action, churn_p, value_month, priority_tnd, is_new"""
+    global, qoe, qos, behaviour, verdict, owner, action, churn_p, value_month, priority_tnd, is_new, segment"""
 
 # customer_ref breaks ties: without it, LIMIT/OFFSET pages can repeat or skip customers with equal values
 SORTS = {"priority": "priority_tnd DESC NULLS LAST, customer_ref", "score": "global ASC NULLS LAST, customer_ref",
@@ -19,7 +21,7 @@ def gravity(qoe):
 
 
 def list_customers(f: Filters, sort="priority", limit=50, offset=0):
-    where, params = f.where()
+    where, params = f.where("customer_ref IS NOT NULL")
     total = query_one(f"SELECT count(*) AS n FROM customer_scores WHERE {where}", params)["n"]
     rows = query(f"""SELECT {LIST_COLUMNS} FROM customer_scores WHERE {where}
                      ORDER BY {SORTS.get(sort, SORTS['priority'])} LIMIT ? OFFSET ?""",
@@ -43,6 +45,11 @@ def card(ref):
     if not c:
         return None
     msisdn = c.pop("msisdn")
+    # Churn model explanation (M2): top features pushing this customer's risk up. Not a cause.
+    try:
+        c["churn_reasons"] = json.loads(c.get("churn_reasons") or "[]")
+    except (TypeError, ValueError):
+        c["churn_reasons"] = []
     # Triage evidence: compare with peers on the same site and with the same device elsewhere
     site_peers = _peer_mean("""SELECT avg(qoe) AS m, count(*) AS n FROM customer_scores
                                WHERE home_site = ? AND msisdn <> ? AND state = 'measured'""",

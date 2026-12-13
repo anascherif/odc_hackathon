@@ -50,6 +50,7 @@ export default function SortTable({ columns, rows, rowKey, onRow, selected, init
   };
 
   const table = (
+    <div className="nv-tablewrap">
     <table className="nv-table" onMouseLeave={onHover ? () => onHover(null) : undefined}>
       <thead>
         <tr>
@@ -82,6 +83,7 @@ export default function SortTable({ columns, rows, rowKey, onRow, selected, init
         })}
       </tbody>
     </table>
+    </div>
   );
   return scroll ? <div className="nv-scroll">{table}</div> : table;
 }

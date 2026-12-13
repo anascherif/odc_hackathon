@@ -18,6 +18,7 @@ ChartJS.defaults.set('plugins.tooltip', {
 
 // Surfaces that catch a soft light under the pointer: one listener for the whole app, CSS does the rest.
 const LIT = '.nv-box, .nv-hero, .nv-stat, .nv-brief, .nv-tablebox, .nv-owner, .nv-list';
+import AgentDrawer from '@/components/layout/AgentDrawer';
 
 export default function App({ Component, pageProps }) {
   useEffect(() => {
@@ -45,6 +46,8 @@ export default function App({ Component, pageProps }) {
       {/* the sidebar lives above the pages, so its marker can glide from one view to the next */}
       <Sidebar />
       <Component {...pageProps} />
+      {/* outside the pages so the conversation survives the navigation the assistant triggers */}
+      <AgentDrawer />
     </FilterProvider>
   );
 }

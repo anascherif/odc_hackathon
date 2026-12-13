@@ -20,9 +20,13 @@ const SCOPE_KEYS = ['gov', 'deleg', 'site', 'q'];
 export default function Customers() {
   const router = useRouter();
   const { filters, meta } = useFilters();
-  const { ref, preset = '', sort = 'priority', page = '0', below = '1', label } = router.query;
+  const { ref, preset = '', sort = 'priority', page = '0', label } = router.query;
+  // filters the assistant can set (same definitions as its population tool)
+  const agentScope = Object.fromEntries(['value', 'churn_risk', 'max_qoe', 'silent'].filter((k) => router.query[k]).map((k) => [k, router.query[k]]));
+  // ready-made lists and the assistant's populations carry their own definition: no extra "below 65" cut by default
+  const below = router.query.below ?? (Object.keys(agentScope).length || preset ? '0' : '1');
   const scope = Object.fromEntries(SCOPE_KEYS.filter((k) => router.query[k]).map((k) => [k, router.query[k]]));
-  const params = { ...filters, ...scope, preset, sort, score_max: below === '1' ? 65 : undefined, limit: PAGE, offset: Number(page) * PAGE };
+  const params = { ...filters, ...scope, ...agentScope, preset, sort, score_max: below === '1' ? 65 : undefined, state: below === '1' && !filters.state ? 'measured' : filters.state || undefined, limit: PAGE, offset: Number(page) * PAGE };
   const q = useApi(router.isReady ? '/customers' : null, params);
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useToast();
@@ -74,8 +78,15 @@ export default function Customers() {
         <Segmented label="Rank by" value={sort} onChange={(v) => nav({ sort: v, page: undefined })} options={SORTS} />
         <label className="form-check mb-0">
           <input className="form-check-input" type="checkbox" checked={below === '1'} onChange={(e) => nav({ below: e.target.checked ? '1' : '0', page: undefined })} />
-          <span>Only scores below 65</span>
+          <span>Only measured customers below 65</span>
         </label>
+        {Object.keys(agentScope).length > 0 && (
+          <span className="nv-chip" style={{ '--c': '#b39ddb' }} title="Set by the assistant">
+            <span className="icon" style={{ fontSize: 15 }}>auto_awesome</span>
+            {[agentScope.value === 'high' && 'high value', agentScope.churn_risk === 'high' && 'high churn risk', agentScope.silent && 'silent sufferers', agentScope.max_qoe && `QoE < ${agentScope.max_qoe}`].filter(Boolean).join(' · ')}
+            <button type="button" aria-label="Remove" className="btn-link btn p-0" style={{ color: 'inherit' }} onClick={() => nav({ value: undefined, churn_risk: undefined, max_qoe: undefined, silent: undefined, page: undefined })}><span className="icon" style={{ fontSize: 15 }}>close</span></button>
+          </span>
+        )}
         {Object.keys(scope).length > 0 && (
           <span className="nv-chip" style={{ '--c': '#ff7900' }}>
             <span className="icon" style={{ fontSize: 15 }}>location_on</span>{label || Object.values(scope).join(' · ')}
@@ -97,7 +108,7 @@ export default function Customers() {
                 Ranked by {sort === 'priority' ? <code>{d.rule}</code> : SORTS.find((s) => s[0] === sort)?.[1].toLowerCase()} · <strong style={{ color: 'var(--text)' }}>{num(d.total)}</strong> customers
               </span>
             </div>
-            {d.rows.length === 0 ? <Empty icon="search_off">No customer matches these filters. Untick "Only scores below 65" or clear a filter.</Empty> : (
+            {d.rows.length === 0 ? <Empty icon="search_off">No customer matches these filters. Untick "Only measured customers below 65" or clear a filter.</Empty> : (
               <div className="nv-tablebox">
                 <div className="nv-scroll">
                   <table className="nv-table">

@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .. import audit, store
 from ..deps import DATA_MODE, available_tables, config, query
-from ..services import customers, insights, proofs, zones
+from ..services import customers, insights, model_cards, proofs, zones
+from ..services import formulas as formulas_svc
 from ..services.common import LEVELS, PRESETS, Filters
 
 router = APIRouter(prefix="/api")
@@ -14,9 +15,11 @@ router = APIRouter(prefix="/api")
 def filters(product: Optional[str] = None, gov: Optional[str] = None, deleg: Optional[str] = None,
             site: Optional[str] = None, offer: Optional[str] = None, verdict: Optional[str] = None,
             state: Optional[str] = None, score_min: Optional[float] = None, score_max: Optional[float] = None,
-            is_new: Optional[bool] = None, preset: Optional[str] = None,
-            q: Optional[str] = Query(None, max_length=80)) -> Filters:
-    return Filters(product, gov, deleg, site, offer, verdict, state, score_min, score_max, is_new, preset, q)
+            is_new: Optional[bool] = None, preset: Optional[str] = None, q: Optional[str] = Query(None, max_length=80),
+            value: Optional[str] = None, churn_risk: Optional[str] = None, silent: Optional[bool] = None,
+            max_qoe: Optional[float] = None, segment: Optional[str] = None) -> Filters:
+    return Filters(product, gov, deleg, site, offer, verdict, state, score_min, score_max, is_new, preset, q,
+                   value, churn_risk, silent, max_qoe, segment)
 
 
 @router.get("/health")
@@ -24,11 +27,22 @@ def health():
     return {"status": "ok", "data_mode": DATA_MODE, "tables": available_tables(), "db": store.ping()}
 
 
+def _segments():
+    """M5 segments with their description and action (config/ai/segments.yaml), when the model has run."""
+    from ..deps import ROOT
+    f = ROOT / "config" / "ai" / "segments.yaml"
+    if DATA_MODE != "real" or not f.exists():
+        return []
+    import yaml
+    segs = yaml.safe_load(f.read_text(encoding="utf-8")).get("segments", {})
+    return [{"id": k, "name": k.split("_", 1)[1].replace("_", " ").capitalize(), **v} for k, v in segs.items()]
+
+
 @router.get("/meta")
 def meta():
     return {
         "data_mode": DATA_MODE,
-        "period": "SmartCare window, 22 Nov – 10 Dec 2026" if DATA_MODE == "real" else "Mock period",
+        "period": "SmartCare 22 Nov – 10 Dec" if DATA_MODE == "real" else "Mock period",
         "products": [{"id": "mobile", "label": "Mobile"}, {"id": "maxbox", "label": "Maxbox"}],
         "offers": [r["offer_name"] for r in query("SELECT DISTINCT offer_name FROM customer_scores ORDER BY 1")],
         "governorates": query("""SELECT DISTINCT gov_id AS id, gouvernorat AS name
@@ -36,12 +50,18 @@ def meta():
         "verdicts": ["network", "device", "customer_side", "undetermined"],
         "presets": [{"id": k, "name": v["name"], "action": v["action"]} for k, v in PRESETS.items()],
         "grid": config("thresholds")["grid"],
+        "segments": _segments(),
     }
 
 
 @router.get("/dashboard")
 def dashboard(f: Filters = Depends(filters)):
     return zones.dashboard(f)
+
+
+@router.get("/predictive")
+def predictive(f: Filters = Depends(filters)):
+    return insights.predictive(f)
 
 
 @router.get("/timeline")
@@ -115,13 +135,14 @@ def quality():
 
 @router.get("/formulas")
 def formulas():
-    return config("thresholds")
+    return formulas_svc.formulas()
 
 
 @router.get("/models")
 def models():
-    # Filled by the AI track (model_cards table). Nothing is shown until a model is trained.
-    return {"models": [], "note": "No model card yet: churn, complaints, contact reason and segmentation are being trained."}
+    """Model cards written by the AI track (data/models/cards/*.json), summarised for the Trust screen."""
+    return {"models": model_cards.summaries(),
+            "note": "Cards are written by the training scripts; figures are on held-out periods or folds, never on training rows."}
 
 
 @router.get("/audit")

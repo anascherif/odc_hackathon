@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import store
+from .agent.router import router as agent_router
 from .routers import read, twin, write
 
 log = logging.getLogger("netvision")
@@ -43,3 +44,4 @@ async def guard(request: Request, call_next):
 app.include_router(read.router)
 app.include_router(write.router)
 app.include_router(twin.router)
+app.include_router(agent_router, prefix="/api")  # B9/B10 agent from the ai branch

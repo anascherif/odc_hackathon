@@ -11,7 +11,8 @@ export default function ExportDialog({ filters, sort, name = 'target_list', onCl
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.post('/exports/preview', { name, filters, sort }).then(setPreview).catch(setError);
+    const clean = Object.fromEntries(Object.entries(filters || {}).filter(([, v]) => v !== '' && v != null));
+    api.post('/exports/preview', { name, filters: clean, sort }).then(setPreview).catch(setError);
   }, [name, filters, sort]);
 
   const download = async () => {

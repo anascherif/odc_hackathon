@@ -27,13 +27,13 @@ PRESETS = {
         "action": "Retention call",
     },
     "bad_start": {
-        "name": "New customers with a bad first month",
-        "sql": "is_new AND global < 65",
+        "name": "New customers with a bad start",
+        "sql": "bad_start",  # M10 detection in real mode (reasons on the card); new and below 65 on mock data
         "action": "Onboarding follow-up",
     },
     "silent": {
         "name": "Silent sufferers: QoE below 65, no complaint in 3 months, high churn risk",
-        "sql": "qoe < 65 AND complaints_3m = 0 AND churn_p >= (SELECT quantile_cont(churn_p, 2/3) FROM customer_scores)",
+        "sql": "is_silent",  # D15 flag in real mode; on mock data the same rule computed in the view
         "action": "Proactive care call before they leave",
     },
 }
@@ -53,15 +53,23 @@ class Filters:
     is_new: Optional[bool] = None
     preset: Optional[str] = None
     q: Optional[str] = None
+    # Same definitions as the agent's population filters (backend/agent/data.py), so an export the
+    # agent previews is the export the user approves.
+    value: Optional[str] = None        # "high": top third of monthly value within the product line
+    churn_risk: Optional[str] = None   # "high": top 10 % of the churn ranking
+    silent: Optional[bool] = None      # silent sufferers (D15)
+    max_qoe: Optional[float] = None
+    segment: Optional[str] = None      # M5 segment (S1_silent_line ... S8_open_case)
 
     def __post_init__(self):
         # Filters arrive from query strings and JSON bodies: "" means unset, "true"/"false" are booleans.
         for k in self.__dataclass_fields__:
             if getattr(self, k) == "":
                 setattr(self, k, None)
-        if isinstance(self.is_new, str):
-            self.is_new = self.is_new.lower() in ("true", "1", "yes")
-        for k in ("score_min", "score_max"):
+        for k in ("is_new", "silent"):
+            if isinstance(getattr(self, k), str):
+                setattr(self, k, getattr(self, k).lower() in ("true", "1", "yes"))
+        for k in ("score_min", "score_max", "max_qoe"):
             v = getattr(self, k)
             if isinstance(v, str):
                 setattr(self, k, float(v))
@@ -71,7 +79,7 @@ class Filters:
         parts, params = ["1=1"], []
         for col, val in [("product", self.product), ("gov_id", self.gov), ("deleg_id", self.deleg),
                          ("home_site", self.site), ("offer_name", self.offer), ("verdict", self.verdict),
-                         ("state", self.state)]:
+                         ("state", self.state), ("segment", self.segment)]:
             if val:
                 parts.append(f"{col} = ?")
                 params.append(val)
@@ -86,6 +94,16 @@ class Filters:
             params.append(self.is_new)
         if self.preset in PRESETS:
             parts.append(f"({PRESETS[self.preset]['sql']})")
+        if self.max_qoe is not None:
+            parts.append("qoe < ?")
+            params.append(self.max_qoe)
+        if self.value == "high":
+            parts.append("""value_month >= (SELECT quantile_cont(v.value_month, 0.6667) FROM customer_scores v
+                             WHERE v.product = customer_scores.product AND v.customer_ref IS NOT NULL)""")
+        if self.churn_risk == "high":
+            parts.append("churn_rank_pct >= 0.9")
+        if self.silent:
+            parts.append("is_silent")
         if self.q:
             parts.append("(customer_ref ILIKE ? OR home_site ILIKE ?)")
             params += [f"%{self.q}%", f"%{self.q}%"]
@@ -129,5 +147,8 @@ AGG = """
     round(avg(behaviour), 1)                                        AS mean_behaviour,
     round(100.0 * count(*) FILTER (WHERE state = 'measured') / nullif(count(*), 0), 1) AS coverage,
     round(sum(churn_p), 1)                                          AS churn_expected,
+    round(100.0 * avg(churn_p), 2)                                  AS churn_rate,
+    round(1000.0 * sum(complaints_3m) / nullif(count(*), 0), 1)     AS complaints_per_1000,
+    round(1000.0 * count(*) FILTER (WHERE is_silent) / nullif(count(*), 0), 1) AS silent_per_1000,
     round(sum(priority_tnd), 0)                                     AS priority_tnd
 """

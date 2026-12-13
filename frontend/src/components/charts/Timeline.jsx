@@ -14,14 +14,14 @@ const fmtWeek = (w) => new Date(w).toLocaleDateString('en-GB', { day: 'numeric',
 const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 
 /** National weekly series: play it, read any week, open an event's before / after. */
-export default function Timeline({ rows }) {
+export default function Timeline({ rows, labels, forecast = [], effects = [] }) {
   const [metric, setMetric] = useState('score');
   const [cursor, setCursor] = useState(rows.length - 1);
   const [playing, setPlaying] = useState(false);
   const [event, setEvent] = useState(null);
   const [hover, setHover] = useState(null); // week under the pointer: read without moving the pinned week
   const timer = useRef(null);
-  const m = METRIC[metric];
+  const m = { ...METRIC[metric], label: labels?.[metric] || METRIC[metric].label };
   const values = rows.map((r) => r[m.key]);
   const events = rows.map((r, i) => (r.event ? { i, label: r.event } : null)).filter(Boolean);
 
@@ -92,15 +92,26 @@ export default function Timeline({ rows }) {
   };
 
   const played = values.map((v, i) => (i <= cursor ? v : null));
+  // M8 forecast: weeks after the last observed one, network score only (dashed P50, band P10-P90)
+  const lastWeek = rows[rows.length - 1]?.week;
+  const fc = metric === 'score' ? (forecast || []).filter((f) => f.week > lastWeek) : [];
+  const pad = (arr) => [...arr, ...fc.map(() => null)];
+  const joinAt = (k) => [...rows.map((_, i) => (i === rows.length - 1 ? values[i] : null)), ...fc.map((f) => f[k])];
+  const fcSets = fc.length ? [
+    { data: joinAt('p90'), borderColor: 'rgba(255,121,0,0)', pointRadius: 0, fill: '+1', backgroundColor: 'rgba(255,121,0,.14)', tension: 0.3 },
+    { data: joinAt('p10'), borderColor: 'rgba(255,121,0,0)', pointRadius: 0, fill: false, tension: 0.3 },
+    { data: joinAt('p50'), borderColor: '#ff7900', borderDash: [6, 5], borderWidth: 2, pointRadius: 0, fill: false, tension: 0.3 },
+  ] : [];
   const data = {
-    labels: rows.map((r) => fmtWeek(r.week)),
-    datasets: [
-      { data: values, borderColor: 'rgba(255,255,255,.14)', borderWidth: 1.5, pointRadius: 0, tension: 0.35 },
-      { data: played, borderColor: m.colour, borderWidth: 2.5, pointRadius: 0, tension: 0.35, fill: 'origin',
+    labels: [...rows.map((r) => fmtWeek(r.week)), ...fc.map((f) => fmtWeek(f.week))],
+    datasets: [...fcSets,
+      { data: pad(values), borderColor: 'rgba(255,255,255,.14)', borderWidth: 1.5, pointRadius: 0, tension: 0.35 },
+      { data: pad(played), borderColor: m.colour, borderWidth: 2.5, pointRadius: 0, tension: 0.35, fill: 'origin',
         backgroundColor: (c) => { const { ctx, chartArea } = c.chart; if (!chartArea) return 'transparent'; const g = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom); g.addColorStop(0, `${m.colour}30`); g.addColorStop(1, `${m.colour}00`); return g; } },
     ],
   };
-  const lo = Math.floor(Math.min(...values) - 1.5); const hi = Math.ceil(Math.max(...values) + 1.5);
+  const span = [...values, ...fc.flatMap((f) => [f.p10, f.p90])].filter(isNum);
+  const lo = Math.floor(Math.min(...span) - 1.5); const hi = Math.ceil(Math.max(...span) + 1.5);
   const options = {
     maintainAspectRatio: false, animation: false,
     interaction: { mode: 'index', intersect: false },
@@ -110,7 +121,7 @@ export default function Timeline({ rows }) {
       setHover(i >= 0 && i < rows.length ? i : null);
     },
     onClick: (_, els, chart) => {
-      const i = els[0]?.index ?? Math.round(chart.scales.x.getValueForPixel(_.x));
+      const i = Math.min(rows.length - 1, els[0]?.index ?? Math.round(chart.scales.x.getValueForPixel(_.x)));
       setPlaying(false); setCursor(i);
       const ev = events.find((e) => Math.abs(e.i - i) <= 1);
       setEvent(ev || null);
@@ -125,7 +136,9 @@ export default function Timeline({ rows }) {
   const at = hover ?? cursor;
   const cur = rows[at];
   const prev = rows[Math.max(0, at - 4)];
-  const ba = event && (() => {
+  // official before / during / after (D16 event_effects) when the event is in that table
+  const official = event && metric === 'score' && effects.find((e) => event.label.split(' · ').includes(e.event));
+  const ba = event && !official && (() => {
     const before = mean(values.slice(Math.max(0, event.i - 4), event.i).filter(isNum));
     const after = mean(values.slice(event.i, event.i + 4).filter(isNum));
     return { before, after };
@@ -143,7 +156,7 @@ export default function Timeline({ rows }) {
           {at >= 4 && <span className="caption">{(cur[m.key] - prev[m.key] >= 0 ? '▲ +' : '▼ ')}{Math.abs(cur[m.key] - prev[m.key]).toFixed(1)} over 4 weeks</span>}
           {cur.event && <span className="nv-evtag"><span className="icon">flag</span>{cur.event}</span>}
         </div>
-        <div className="ms-auto"><Segmented label="Metric" value={metric} onChange={setMetric} options={Object.entries(METRIC).map(([k, v]) => [k, v.label])} /></div>
+        <div className="ms-auto"><Segmented label="Metric" value={metric} onChange={setMetric} options={Object.entries(METRIC).map(([k, v]) => [k, labels?.[k] || v.label])} /></div>
       </div>
       <div className="nv-tl" style={{ height: 210 }} tabIndex={0} role="slider" aria-label="Week" aria-valuemin={0} aria-valuemax={rows.length - 1}
         aria-valuenow={cursor} aria-valuetext={`Week of ${fmtWeek(rows[cursor].week)}: ${m.fmt(values[cursor])}`}
@@ -158,6 +171,16 @@ export default function Timeline({ rows }) {
           </button>
         ))}
       </div>
+      {official && (
+        <div className="nv-beforeafter">
+          <div><span className="caption">Before</span><strong>{official.before ?? '—'}</strong></div>
+          <span className="icon">arrow_forward</span>
+          <div><span className="caption">During</span><strong>{official.during ?? '—'}</strong></div>
+          <span className="icon">arrow_forward</span>
+          <div><span className="caption">After</span><strong>{official.after ?? '—'}</strong></div>
+          <div className="caption ms-auto" style={{ maxWidth: 300 }}>Network score <em>associated with</em> “{official.event}” ({official.date_from} to {official.date_to}){official.days_before < 14 ? `; only ${official.days_before} days of data before it` : ''}. Not a proven cause.</div>
+        </div>
+      )}
       {ba && isNum(ba.before) && isNum(ba.after) && (
         <div className="nv-beforeafter">
           <div><span className="caption">4 weeks before</span><strong>{m.fmt(ba.before)}</strong></div>

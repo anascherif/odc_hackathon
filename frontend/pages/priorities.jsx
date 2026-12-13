@@ -92,7 +92,7 @@ export default function Priorities() {
                     )}
                     {d.rows.length === 0 ? <Empty>No site has customers below 65 with these filters.</Empty> : (() => {
                       const rows = region ? d.rows.filter((r) => quadOf.get(r.site_code) === region) : d.rows;
-                      return rows.length ? <SortTable columns={columns} rows={rows} rowKey={(r) => r.site_code} selected={site} onRow={(r) => setSite(r.site_code)} hot={hot} onHover={setHot} />
+                      return rows.length ? <SortTable columns={site ? columns.filter((c) => !['g', 'qos'].includes(c.key)) : columns} rows={rows} rowKey={(r) => r.site_code} selected={site} onRow={(r) => setSite(r.site_code)} hot={hot} onHover={setHot} />
                         : <Empty>No ranked site sits in “{QUADRANTS[region]}”.</Empty>;
                     })()}
                     <div className="caption mt-2">Click a site to simulate its fixes in the digital twin. <kbd className="nv-kbd">↑</kbd> <kbd className="nv-kbd">↓</kbd> move through the list, <kbd className="nv-kbd">↵</kbd> opens.</div>

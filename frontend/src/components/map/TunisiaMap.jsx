@@ -14,7 +14,22 @@ export const METRICS = [
   { id: 'score', label: 'Score', field: 'mean_score' },
   { id: 'qoe', label: 'QoE', field: 'mean_qoe' },
   { id: 'qos', label: 'QoS', field: 'mean_qos' },
+  { id: 'churn', label: 'Churn', field: 'churn_rate', ranked: true, unit: ' %', title: 'Expected churn rate' },
+  { id: 'complaints', label: 'Contacts', field: 'complaints_per_1000', ranked: true, unit: '', title: 'Contacts per 1,000 customers, 3 months' },
+  { id: 'silent', label: 'Silent sufferers', field: 'silent_per_1000', ranked: true, unit: '', title: 'Silent sufferers per 1,000 customers' },
+  { id: 'forecast', label: 'Forecast', field: 'forecast_p50', ranked: true, higherIsBetter: true, unit: '', title: 'Forecast network score, next 4 weeks (M8, P50)' },
+  { id: 'tech', label: '5G coverage', field: 'share_5g', ranked: true, higherIsBetter: true, unit: ' %', title: 'Sites with 5G' },
 ];
+const MAIN_METRICS = ['share', 'score', 'qoe', 'qos'];
+const RANK_COLOURS = ['#4caf50', '#ffd54f', '#ff9100', '#ef5350'];
+
+// Churn and contacts have no official grid: zones are coloured by quartile of the zones shown.
+function quartiles(rows, field) {
+  const v = (rows || []).map((r) => r[field]).filter(isNum).sort((a, b) => a - b);
+  if (v.length < 4) return null;
+  const q = (p) => v[Math.floor(p * (v.length - 1))];
+  return [q(0.25), q(0.5), q(0.75)];
+}
 
 const CONFIG = {
   DEFAULT_BEAMWIDTH: 60,
@@ -41,6 +56,9 @@ const CONFIG = {
   },
 };
 const TUNISIA = [[7.4, 30.2], [11.7, 37.6]];
+// What the map may ever show: Tunisia plus a thin margin on every side.
+const VIEW_BOX = [[2.2, 29.6], [16.8, 37.9]];
+const MIN_ZOOM = 5.4;
 const EMPTY = { type: 'FeatureCollection', features: [] };
 
 // ---------- prototype helpers (main.js) ----------
@@ -93,7 +111,14 @@ const formatNumber = (v, d = 1) => (isNum(v) ? Number(v).toFixed(d) : 'N/A');
 const formatThroughput = (kbps) => (!isNum(kbps) ? 'N/A' : kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbps` : `${kbps.toFixed(0)} Kbps`);
 
 // ---------- customer layer ----------
-function colourOf(row, metric) {
+function colourOf(row, metric, scale) {
+  const m = METRICS.find((x) => x.id === metric);
+  if (m.ranked) {
+    const v = row?.[m.field];
+    if (!isNum(v) || !scale) return CONFIG.COLORS.NO_DATA;
+    const q = v <= scale[0] ? 0 : v <= scale[1] ? 1 : v <= scale[2] ? 2 : 3;
+    return RANK_COLOURS[m.higherIsBetter ? 3 - q : q];
+  }
   if (!row || !row.measured) return CONFIG.COLORS.NO_DATA;
   if (metric === 'share') return (BUCKETS[row.bucket] || BUCKETS.ne).c;
   const v = row[METRICS.find((m) => m.id === metric).field];
@@ -117,11 +142,13 @@ function alphaOf(row, metric) {
 function decorate(fc, rows, key, metric) {
   if (!fc) return EMPTY;
   const byId = new Map((rows || []).map((r) => [String(r.id), r]));
+  const m = METRICS.find((x) => x.id === metric);
+  const scale = m.ranked ? quartiles(rows, m.field) : null;
   return {
     ...fc,
     features: fc.features.map((f) => {
       const row = byId.get(f.properties[key]);
-      return { ...f, properties: { ...f.properties, color: colourOf(row, metric), alpha: alphaOf(row, metric), share: row?.share_below_65 ?? null, below: row?.below_65 ?? 0, measured: row?.measured ?? 0, score: row?.mean_score ?? null } };
+      return { ...f, properties: { ...f.properties, color: colourOf(row, metric, scale), alpha: alphaOf(row, metric), share: row?.share_below_65 ?? null, churn: row?.churn_rate ?? null, contacts: row?.complaints_per_1000 ?? null, below: row?.below_65 ?? 0, measured: row?.measured ?? 0, score: row?.mean_score ?? null } };
     }),
   };
 }
@@ -247,8 +274,11 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
           sources: { basemap: { type: 'raster', tiles: CONFIG.BASEMAPS.satellite.tiles, tileSize: 256, attribution: CONFIG.BASEMAPS.satellite.attribution } },
           layers: [{ id: 'basemap-layer', type: 'raster', source: 'basemap', minzoom: 0, maxzoom: 22, paint: SAT_PAINT }],
         },
-        center: [9.55, 34.1],
-        zoom: 4.6,
+        bounds: TUNISIA,
+        fitBoundsOptions: { padding: 40 },
+        minZoom: MIN_ZOOM,
+        // The visible area never leaves this box around Tunisia: no Europe, no deep Sahara.
+        maxBounds: VIEW_BOX,
         pitch: 0,
         bearing: 0,
         antialias: false,
@@ -347,7 +377,8 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
         setHover(isDel ? 'del' : 'gov', isDel ? p.deleg_id : p.gov_id);
         popupRef.current.setLngLat(e.lngLat).setDOMContent(popupNode(p.display_name || p.deleg_name || p.gov_name, p.color,
           Number(p.measured) > 0
-            ? [isDel ? `Governorate: ${p.gov_name}` : 'Governorate', `Below 65: ${formatNumber(p.share)} % (${p.below} of ${p.measured})`, `Mean score: ${formatNumber(p.score, 0)}/100`, 'Click to zoom in']
+            ? [isDel ? `Governorate: ${p.gov_name}` : 'Governorate', `Below 65: ${formatNumber(p.share)} % (${p.below} of ${p.measured})`, `Mean score: ${formatNumber(p.score, 0)}/100`,
+              ...(isNum(p.churn) ? [`Expected churn: ${formatNumber(p.churn, 2)} %`] : []), ...(isNum(p.contacts) ? [`Contacts: ${formatNumber(p.contacts, 0)} per 1,000`] : []), 'Click to zoom in']
             : ['Not evaluated: no measured customer'])).addTo(map);
       });
       map.on('mouseout', () => { setHover(null, null); popupRef.current.remove(); });
@@ -471,26 +502,34 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     // full tilt only on a single site (sectors); zones stay almost flat so they read true
     const pitch = !view3d ? 0 : scope.site ? 45 : scope.deleg ? 38 : 35;
     const bearing = map.getBearing(); // keep the user's rotation
-    const opts = { padding: 60, duration, pitch, bearing, essential: true };
+    // Zoom is computed as if the map were flat, then the tilt is applied: fitting with the tilt on
+    // zooms far out and shows half of Africa.
+    const fit = (bb, maxZoom, p = pitch, pad = 40) => {
+      const cam = map.cameraForBounds(bb, { padding: pad, bearing: 0 });
+      if (!cam) return null;
+      const zoom = Math.min(cam.zoom, maxZoom);
+      map.easeTo({ center: cam.center, zoom, pitch: p, bearing, duration, essential: true });
+      return zoom;
+    };
     if (scope.site) {
       const s = siteByName.get(scope.site);
       if (s) { map.flyTo({ center: s.center, zoom: Math.max(map.getZoom(), 13.5), pitch, bearing, duration, essential: true }); return; }
     }
     if (scope.deleg) {
       const f = delGeo?.features.find((x) => x.properties.deleg_id === scope.deleg);
-      if (f) { map.fitBounds(bounds(f), { ...opts, maxZoom: 11.5 }); return; }
+      if (f && fit(bounds(f), 11.5) != null) return;
     }
     if (scope.gov) {
       const f = govGeo?.features.find((x) => x.properties.gov_id === scope.gov);
-      if (f) { map.fitBounds(bounds(f), { ...opts, maxZoom: 9.5 }); return; }
+      if (f && fit(bounds(f), 9.5) != null) return;
     }
-    map.fitBounds(TUNISIA, { ...opts, pitch: view3d ? 25 : 0 });
+    fit(TUNISIA, 9, view3d ? 25 : 0, 24);
   };
   useEffect(() => {
     if (!ready || dataLoading) return;
     const first = !introDone.current;
     introDone.current = true;
-    frameRef.current(first ? 2000 : 1400);
+    frameRef.current(first ? 1200 : 1400);
   }, [ready, dataLoading, scope.gov, scope.deleg, scope.site, govGeo, delGeo, siteByName]);
 
   // the side panel opening or closing changes the map width: resize, then re-centre
@@ -518,7 +557,13 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     return () => { clearTimeout(t); window.removeEventListener('keydown', onKey); };
   }, [full]);
 
-  const zoneLegend = metric === 'share'
+  const mDef = METRICS.find((x) => x.id === metric);
+  const rankScale = mDef.ranked ? quartiles(scope.gov ? delRows : govRows, mDef.field) : null;
+  const fmtR = (v) => `${v < 10 ? v.toFixed(1) : Math.round(v)}${mDef.unit || ''}`;
+  const zoneLegend = mDef.ranked
+    ? (rankScale ? [[`≤ ${fmtR(rankScale[0])}`, 0], [`${fmtR(rankScale[0])} – ${fmtR(rankScale[1])}`, 1], [`${fmtR(rankScale[1])} – ${fmtR(rankScale[2])}`, 2], [`> ${fmtR(rankScale[2])}`, 3]]
+        .map(([l, q]) => [RANK_COLOURS[mDef.higherIsBetter ? 3 - q : q], l]).concat([[CONFIG.COLORS.NO_DATA, 'No data']]) : [[CONFIG.COLORS.NO_DATA, 'Not enough zones']])
+    : metric === 'share'
     ? Object.values(BUCKETS).map((b) => [b.c, b.label])
     : [...GRID.map((g, i) => [g.c, i === 0 ? '≥ 90' : i === GRID.length - 1 ? '< 50' : `${g.min}–${GRID[i - 1].min}`]), [CONFIG.COLORS.NO_DATA, 'Not evaluated']];
   const loading = !error && (!ready || dataLoading || progress < 100);
@@ -531,7 +576,11 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
 
       <div className="nv-map-controls">
         <div className="nv-seg" role="group" aria-label="Colour zones by">
-          {METRICS.map((m) => <button key={m.id} type="button" className={metric === m.id ? 'on' : ''} onClick={() => onMetric(m.id)}>{m.label}</button>)}
+          {METRICS.filter((m) => MAIN_METRICS.includes(m.id)).map((m) => <button key={m.id} type="button" className={metric === m.id ? 'on' : ''} onClick={() => onMetric(m.id)}>{m.label}</button>)}
+          <select className={`nv-more${MAIN_METRICS.includes(metric) ? '' : ' on'}`} value={MAIN_METRICS.includes(metric) ? '' : metric} onChange={(e) => e.target.value && onMetric(e.target.value)} aria-label="More layers">
+            <option value="">More…</option>
+            {METRICS.filter((m) => !MAIN_METRICS.includes(m.id)).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
         </div>
         <div className="d-flex gap-2">
           <div className="nv-seg" role="group" aria-label="Visualization">
@@ -558,7 +607,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
 
       <div className="nv-map-legend">
         <button type="button" className="nv-legend-head" onClick={() => setLegendOpen((v) => !v)}>
-          <span className="caption">{metric === 'share' ? 'Measured customers below 65' : `Mean ${METRICS.find((m) => m.id === metric).label} score`}</span>
+          <span className="caption">{mDef.ranked ? `${mDef.title} · quartiles` : metric === 'share' ? 'Measured customers below 65' : `Mean ${mDef.label} score`}</span>
           <span className="icon" style={{ fontSize: 16 }}>{legendOpen ? 'expand_more' : 'expand_less'}</span>
         </button>
         {legendOpen && (

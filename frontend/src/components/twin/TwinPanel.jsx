@@ -8,7 +8,7 @@ import ActionDialog from '@/components/ui/ActionDialog';
 
 const range = (r, f = num) => (r.low === r.high ? f(r.mid) : `${f(r.low)}–${f(r.high)}`);
 const months = (v) => (v == null ? 'no gain' : v > 120 ? 'over 10 years' : v < 1 ? 'under a month' : `${Math.round(v)} months`);
-const FIX_ICONS = { load_rebalancing: 'swap_horiz', neighbor_optimization: 'hub', tilt: 'settings_input_antenna', add_band: 'add_circle', add_sector: 'cell_tower' };
+const FIX_ICONS = { load_rebalancing: 'swap_horiz', neighbor_optimization: 'hub', neighbour_optimisation: 'hub', tilt: 'settings_input_antenna', add_band: 'add_circle', add_sector: 'cell_tower' };
 
 function KpiRow({ label, before, after, unit = '', better = 'down', digits = 1 }) {
   const delta = after - before;
@@ -44,22 +44,40 @@ function Result({ r: initial, site, onToast }) {
   return (
     <>
       <ErrorAlert error={error} />
-      <h3 className="mt-3">Network, busy hour</h3>
+      <h3 className="mt-3">{r.engine === 'cells' ? 'Network, 4G cells (22 Nov – 10 Dec)' : 'Network, busy hour'}{r.engine === 'cells' && <span className="nv-m7">per cell</span>}</h3>
       <KpiRow label="PRB load" before={n.before.prb_load} after={n.after.prb_load} unit=" %" />
       <KpiRow label="CQI" before={n.before.cqi} after={n.after.cqi} better="up" />
       <KpiRow label="Throughput" before={n.before.throughput_mbps} after={n.after.throughput_mbps} unit=" Mb/s" better="up" />
-      <KpiRow label="Site health" before={n.before.health} after={n.after.health} better="up" />
-      <div className="caption">{n.before.issue} → {n.after.issue} · {n.band}, tilt {n.tilt}° · confidence {Math.round(r.confidence * 100)} %</div>
+      <KpiRow label={n.health_label || 'Site health'} before={n.before.health} after={n.after.health} better="up" />
+      <div className="caption">
+        {n.before.issue} → {n.after.issue}
+        {n.cells && ` · fix applied to ${n.cells.in_scope} of ${n.cells.total} 4G cells`}
+        {n.band && ` · ${n.band}`}{n.tilt != null && `, tilt ${n.tilt}°`}
+        {r.confidence != null && ` · confidence ${Math.round(r.confidence * 100)} %`}
+        {n.ranges && ` · network score after ${n.ranges.network_score_after[0]}–${n.ranges.network_score_after[1]}`}
+      </div>
+
+      {r.transfer?.notes && (
+        <>
+          <h3 className="mt-3">Customer QoE notes <span className="nv-m7">M7 model</span></h3>
+          <KpiRow label="Throughput" before={r.transfer.notes.throughput[0]} after={r.transfer.notes.throughput[1]} better="up" />
+          <KpiRow label="Latency" before={r.transfer.notes.latency[0]} after={r.transfer.notes.latency[1]} better="up" />
+          <KpiRow label="Reliability" before={r.transfer.notes.reliability[0]} after={r.transfer.notes.reliability[1]} better="up" />
+          <div className="caption">Predicted from the site's 4G KPIs before and after the fix; QoE gain {r.transfer.qoe_delta > 0 ? '+' : ''}{r.transfer.qoe_delta} for network-verdict customers. Held-out-site R²: {Object.entries(r.transfer.r2_held_out_sites || {}).map(([k, v]) => `${k} ${v}`).join(', ')}.</div>
+        </>
+      )}
 
       <h3 className="mt-3">Customers</h3>
-      <div className="nv-figs" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginTop: 0 }}>
-        <div><div className="caption">Below 65 now</div><div className="fig">{num(c.below_65_now)}</div><div className="caption">{c.network_below_65} network verdict</div></div>
+      <div className="nv-figs" style={{ gridTemplateColumns: `repeat(${c.improved ? 4 : 3}, 1fr)`, marginTop: 0 }}>
+        <div><div className="caption">{c.basis === 'QoE' ? 'QoE below 65 now' : 'Below 65 now'}</div><div className="fig">{num(c.below_65_now)}</div><div className="caption">{c.network_below_65} network verdict</div></div>
         <div><div className="caption">Below 65 after</div><div className="fig">{range(c.below_65_after)}</div><div className="caption">of {num(c.measured)} measured</div></div>
         <div><div className="caption">Lifted above 65</div><div className="fig">{range(c.helped)}</div><div className="caption">of {c.network_below_65} reachable</div></div>
+        {c.improved && <div><div className="caption">QoE improved</div><div className="fig">{range(c.improved)}</div><div className="caption">+{c.qoe_gain_helped?.[0]}–{c.qoe_gain_helped?.[1]} pts each</div></div>}
       </div>
 
       <h3>Money</h3>
-      <div className="nv-kv"><span>Value protected, 12 months</span><strong>{range(r.value_protected_tnd, tnd)}</strong></div>
+      <div className="nv-kv"><span>{r.value_label || 'Value protected, 12 months'}</span><strong>{range(r.value_protected_tnd, tnd)}</strong></div>
+      {r.value_basis === 'value_lifted' && <div className="caption mb-2"><span className="icon" style={{ fontSize: 14, verticalAlign: -2 }}>info</span> No churn avoided is shown: the churn model found no link with the network (Gate A failed).</div>}
       <div className="nv-kv align-items-center">
         <span>Cost <Tag warn>assumption</Tag></span>
         <span className="d-flex align-items-center gap-2">

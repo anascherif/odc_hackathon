@@ -9,8 +9,56 @@ import HBars from '@/components/charts/HBars';
 import Ticker from '@/components/fx/Ticker';
 import MonthlyBars, { FAMILY_COLOURS } from '@/components/charts/MonthlyBars';
 
-const FAMILY = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing' };
+const FAMILY = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing', unclassified: 'Not classified yet', other: 'Other' };
 const CONFIRMED = { confirmed: ['Confirmed', '#32c832'], not_confirmed: ['Not confirmed', '#cd3c14'], not_measurable: ['Not measurable', '#5d6370'] };
+
+const MONTH = (m) => new Date(`${String(m).slice(0, 4)}-${String(m).slice(4)}-01`).toLocaleDateString('en-GB', { month: 'short' });
+
+/** Journeys (M10): new customers whose start went wrong, and the named usage trajectories. */
+function Journeys({ j }) {
+  const maxP = Math.max(...j.profiles.map((p) => p.n), 1);
+  const maxB = Math.max(...j.breaks.map((b) => b.n), 1);
+  return (
+    <div className="row g-3 mt-0">
+      <div className="col-5">
+        <div className="nv-box h-100 mb-0">
+          <h2><span className="icon">flag</span>Bad starts<Link href="/customers?preset=bad_start" className="ms-auto" style={{ fontSize: 13 }}>See the list</Link></h2>
+          <div className="d-flex align-items-baseline gap-2 mb-2">
+            <strong style={{ fontSize: 28 }}>{num(j.bad_starts)}</strong>
+            <span className="caption">of {num(j.new_customers)} new customers ({pct((100 * j.bad_starts) / Math.max(j.new_customers, 1))}) started badly</span>
+          </div>
+          <div className="caption mb-1">Most frequent reasons</div>
+          <HBars rows={j.reasons.map((r) => ({ label: r.reason, value: r.n }))} format={num} labelWidth={290} />
+          <div className="caption mt-2">Detected from the first three months: usage, top-ups, contacts, line state (M10).</div>
+        </div>
+      </div>
+      <div className="col-7">
+        <div className="nv-box h-100 mb-0">
+          <h2><span className="icon">timeline</span>Trajectories</h2>
+          <table className="nv-table">
+            <thead><tr><th>Profile</th><th>Customers</th><th className="num">Pattern broke</th></tr></thead>
+            <tbody>{j.profiles.map((p) => (
+              <tr key={p.profile}>
+                <td><strong>{p.profile}</strong></td>
+                <td><div className="nv-mini"><i style={{ width: `${(100 * p.n) / maxP}%` }} /><span>{num(p.n)}</span></div></td>
+                <td className="num">{num(p.broke)} <span className="caption">({pct((100 * p.broke) / Math.max(p.n, 1), 0)})</span></td>
+              </tr>
+            ))}</tbody>
+          </table>
+          {j.breaks.length > 0 && (
+            <>
+              <div className="caption mt-3 mb-1">Month the pattern broke</div>
+              <div className="nv-breaks">{j.breaks.map((b) => (
+                <div key={b.month} title={`${num(b.n)} customers`}><i style={{ height: `${(100 * b.n) / maxB}%` }} /><span>{MONTH(b.month)}</span></div>
+              ))}</div>
+            </>
+          )}
+          <div className="caption mt-2">Profiles named from monthly usage, top-ups and SOS credit (M10). A break is the month a customer left their usual pattern.</div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Counter({ value, label, note, href, icon, extra }) {
   return (
@@ -39,7 +87,7 @@ export default function Irritants() {
               <div className="row g-3 mb-3">
                 <div className="col-3"><Counter icon="volume_off" value={d.silent_sufferers} label="Silent sufferers" note="QoE below 65, no contact in 3 months, high churn risk. They will not call: we call them." href="/customers?preset=silent" /></div>
                 <div className="col-3"><Counter icon="sentiment_very_dissatisfied" value={d.unhappy_complainers} label="Unhappy and complaining" note="QoE below 65 and at least one contact." href="/customers?below=1" /></div>
-                <div className="col-3"><Counter icon="fiber_new" value={d.bad_starts} label="Bad starts" note="New customers (under 90 days) below 65." href="/customers?preset=bad_start" /></div>
+                <div className="col-3"><Counter icon="fiber_new" value={d.bad_starts} label="Bad starts" note={d.journeys ? 'New customers whose first three months went wrong (M10).' : 'New customers (under 90 days) below 65.'} href="/customers?preset=bad_start" /></div>
                 <div className="col-3"><Counter icon="repeat" value={d.unresolved} label="Unresolved" note={`Same family again the next month. Repeat callers (3+ contacts of one family in a month): ${num(d.multi_complainers)}.`} /></div>
               </div>
               <div className="row g-3">
@@ -47,7 +95,7 @@ export default function Irritants() {
                   <div className="nv-box h-100">
                     <h2><span className="icon">category</span>Contacts by family</h2>
                     <HBars rows={d.by_family.map((r) => ({ key: r.family, label: FAMILY[r.family] || r.family, value: r.n, colour: FAMILY_COLOURS[r.family] }))} format={num} onPick={setFamily} active={family} />
-                    <div className="caption mt-2">Click a family to follow it month by month. Family from the CRM label, or from the contact-reason model where the CRM has none.</div>
+                    <div className="caption mt-2">Click a family to follow it month by month. Family from the CRM label, or the contact-type model for technical contacts. “Not classified yet”: contacts with no label, until the contact-reason model labels them.</div>
                   </div>
                 </div>
                 <div className="col-4">
@@ -66,6 +114,7 @@ export default function Irritants() {
                   </div>
                 </div>
               </div>
+              {d.journeys && <Journeys j={d.journeys} />}
               <div className="nv-box mt-3">
                 <h2><span className="icon">bar_chart</span>Contacts month by month
                   {family && <span className="nv-fchip ms-2"><span className="nv-dot" style={{ background: FAMILY_COLOURS[family] }} />{FAMILY[family]}<button type="button" aria-label="Show every family" onClick={() => setFamily(null)}><span className="icon">close</span></button></span>}

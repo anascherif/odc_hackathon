@@ -20,6 +20,7 @@ export function BucketChip({ bucket, share }) {
 }
 
 export function VerdictChip({ verdict, probable = false }) {
+  if (!verdict) return <span className="caption" title="No verdict: QoE not measured or above 65">—</span>;
   const v = VERDICTS[verdict] || VERDICTS.undetermined;
   return (
     <span className="nv-chip" style={{ '--c': v.c }} title={verdict === 'undetermined' ? 'Not enough evidence' : `Probable ${v.label.toLowerCase()} issue`}>

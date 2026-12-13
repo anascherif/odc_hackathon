@@ -72,7 +72,7 @@ export default function ZonePanel({ level, id, onClose, onSite, onToast, pinned,
             <div>
               <div className="mb-1"><Proof metric="share_below_65" scope={scope}><BucketChip bucket={z.bucket} share={z.share_below_65} /></Proof></div>
               <div style={{ color: 'var(--text-2)' }}>of measured customers below 65</div>
-              <div className="mono" style={{ color: z.trend < 0 ? 'var(--bad)' : 'var(--good)', fontWeight: 600 }}>{trend(z.trend)} vs previous</div>
+              {z.trend != null && <div className="mono" style={{ color: z.trend < 0 ? 'var(--bad)' : 'var(--good)', fontWeight: 600 }}>{trend(z.trend)} vs previous</div>}
             </div>
           </div>
 

@@ -1,0 +1,48 @@
+{
+  "question": "What is the network forecast for the next four weeks?",
+  "recorded_at": "2026-12-13 20:02",
+  "answer": "Forecast for Tunisia, 2026-12-11 to 2027-01-07: mean network score around 92.3; 8 of 2631 sites have at least one day whose low range goes under 65. The weakest: Z17_0028 (low range 36.5), Z50_0276 (low range 56.4), Z38_0037 (low range 57.4). A forecast, not a certainty: mean error on the test weeks was 1.54 to 1.67 points, and 87.1 % of real values fell inside the range.",
+  "trace": [
+    {
+      "tool": "get_forecast",
+      "args": {
+        "zone": "national"
+      },
+      "dropped_args_not_in_question": null,
+      "added_args_from_question": null,
+      "ok": true,
+      "ms": 39,
+      "error": null
+    }
+  ],
+  "ui_actions": [
+    {
+      "type": "map_navigate",
+      "level": "national",
+      "id": "TN"
+    },
+    {
+      "type": "set_filters",
+      "filters": {
+        "layer": "forecast"
+      }
+    }
+  ],
+  "pending_action": null,
+  "proof": [
+    {
+      "tool": "get_forecast",
+      "table": "forecast_site_day, model card forecast",
+      "filters": {
+        "zone": "Tunisia"
+      },
+      "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
+      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+    }
+  ],
+  "provider": "bedrock:amazon.nova-lite-v1:0",
+  "recorded": false,
+  "written_by": "tool templates",
+  "unsupported_numbers": [],
+  "seconds": 7.7
+}

@@ -18,17 +18,137 @@ AUDIT_FILE = ROOT / "data" / "audit" / "audit.jsonl"
 
 # Tables the app reads. Missing ones are reported by /api/health, not fatal.
 TABLES = ["customer_scores", "dim_site", "kpi_site", "complaints", "timeline_national"]
+# Real marts (docs/data_tables.md, ai branch) the real-mode adapter also exposes as m_<name>.
+REAL_EXTRA = ["priority_sites", "site_quadrant", "silent_sufferers", "complaint_check", "device_effects",
+              "qos_site_week", "qos_site_day", "churn_scores", "forecast_site_day", "quality_report",
+              "complaint_flags", "complaint_kpi_month", "event_effects", "trajectories", "bad_starts", "timeline_national", "cx_kpi_pred"]
 
 _con = None
 _lock = threading.Lock()
+_present = set()
+
+OWNER_ACTION = """
+    CASE t.verdict WHEN 'network' THEN 'Radio team' WHEN 'device' THEN 'Commercial'
+                   WHEN 'customer_side' THEN 'Customer care' END AS owner,
+    CASE t.verdict WHEN 'network' THEN 'Curative fix on the site (simulate in the twin)'
+                   WHEN 'device' THEN 'Device or box replacement offer'
+                   WHEN 'customer_side' THEN 'Call back with an adapted plan or top-up'
+                   WHEN 'undetermined' THEN 'None proposed: not enough data' END AS action"""
+
+
+def _has_col(src, col, con):
+    return col in [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {src}").fetchall()]
+
+
+def _real_views(con, d):
+    """Build the views the API reads (same names and columns as the mock) from the real marts."""
+    f = lambda t: f"read_parquet('{(d / f'{t}.parquet').as_posix()}')"
+    has = lambda t: (d / f"{t}.parquet").exists()
+    for t in REAL_EXTRA:
+        if has(t):
+            con.execute(f"CREATE VIEW m_{t} AS SELECT * FROM {f(t)}")
+            _present.add(f"m_{t}")
+    if has("dim_site"):
+        con.execute(f"""CREATE TABLE dim_site AS
+            SELECT site_code, gov_name AS gouvernorat, gov_id, deleg_name AS ville, deleg_id,
+                   coalesce(map_lat, latitude) AS latitude, coalesce(map_lon, longitude) AS longitude, technos
+            FROM {f('dim_site')}""")
+        _present.add("dim_site")
+    if has("customer_scores") and has("dim_site"):
+        opt = lambda t, sql: sql if has(t) else ""
+        con.execute(f"""CREATE TABLE customer_scores AS
+            SELECT s.customer_ref, s.msisdn, s.product, s.site_code AS home_site,
+                   d.gouvernorat, d.gov_id, d.ville, d.deleg_id,
+                   s.offer_name, {'dev.device_model' if has('customer_device') else 'NULL'} AS device_model,
+                   s.life_time, s.qos, s.qoe, s.behaviour, s.state, s.global,
+                   NULL::DOUBLE AS global_prev,
+                   {'t.verdict' if has('triage') else 'NULL'} AS verdict, {OWNER_ACTION if has('triage') else 'NULL AS owner, NULL AS action'},
+                   {'p.churn_p' if has('priority_customers') else 'NULL'} AS churn_p,
+                   {'coalesce(p.value_month_tnd, s.value_month)' if has('priority_customers') else 's.value_month'} AS value_month,
+                   {'p.priority_tnd' if has('priority_customers') else 'NULL'} AS priority_tnd,
+                   {'p.churn_reasons' if has('priority_customers') else 'NULL'} AS churn_reasons,
+                   {'p.value_is_assumed' if has('priority_customers') else 'NULL'} AS value_is_assumed,
+                   {'cs.churn_rank_pct' if has('churn_scores') else 'NULL'} AS churn_rank_pct,
+                   {'(ss.msisdn IS NOT NULL)' if has('silent_sufferers') else 'FALSE'} AS is_silent,
+                   {'sg.segment' if has('segment_risk') else 'NULL::VARCHAR'} AS segment,
+                   {'coalesce(bs.bad_start = 1, FALSE)' if has('bad_starts') else '(s.is_new = 1 AND s.global < 65)'} AS bad_start,
+                   {'tr.profile' if has('trajectories') else 'NULL::VARCHAR'} AS trajectory,
+                   {'tr.break_month' if has('trajectories') else 'NULL::BIGINT'} AS break_month,
+                   {'bs.reasons' if has('bad_starts') else 'NULL::VARCHAR'} AS bad_start_reasons,
+                   s.contacts_3::BIGINT AS complaints_3m,
+                   {'s.promise_gap' if _has_col(f('customer_scores'), 'promise_gap', con) else 'NULL::DOUBLE'} AS promise_gap,
+                   (s.is_new = 1) AS is_new,
+                   s.qoe_voice, s.qoe_data, s.qoe_video, s.qoe_access, s.grid_label AS grid_label_raw
+            FROM {f('customer_scores')} s
+            LEFT JOIN dim_site d ON d.site_code = s.site_code
+            {opt('triage', f"LEFT JOIN {f('triage')} t ON t.msisdn = s.msisdn")}
+            {opt('priority_customers', f"LEFT JOIN {f('priority_customers')} p ON p.msisdn = s.msisdn")}
+            {opt('customer_device', f"LEFT JOIN {f('customer_device')} dev ON dev.msisdn = s.msisdn")}
+            {opt('churn_scores', f"LEFT JOIN {f('churn_scores')} cs ON cs.msisdn = s.msisdn")}
+            {opt('silent_sufferers', f"LEFT JOIN {f('silent_sufferers')} ss ON ss.msisdn = s.msisdn")}
+            {opt('segment_risk', f"LEFT JOIN {f('segment_risk')} sg ON sg.msisdn = s.msisdn")}
+            {opt('bad_starts', f"LEFT JOIN {f('bad_starts')} bs ON bs.msisdn = s.msisdn")}
+            {opt('trajectories', f"LEFT JOIN {f('trajectories')} tr ON tr.msisdn = s.msisdn")}""")
+        _present.add("customer_scores")
+    if has("complaints"):  # D11: one row per contact, family and its source (organisers / model / CRM)
+        con.execute(f"""CREATE TABLE complaints AS
+            SELECT contact_id, msisdn, creation_date,
+                   CASE family WHEN 'technique' THEN 'technical' WHEN 'commerciale' THEN 'commercial'
+                               WHEN 'resiliation' THEN 'termination' WHEN 'autre' THEN 'other' ELSE 'unclassified' END AS family,
+                   family_source AS label_source,
+                   CASE check_result WHEN 'confirmed by measurement' THEN 'confirmed' WHEN 'not confirmed' THEN 'not_confirmed'
+                                     WHEN 'not measurable' THEN 'not_measurable' END AS confirmed
+            FROM {f('complaints')}""")
+        _present.add("complaints")
+    elif has("complaints_meta"):
+        chk = has("complaint_check")
+        con.execute(f"""CREATE TABLE complaints AS
+            SELECT k.contact_id, k.msisdn, k.creation_date,
+                   CASE WHEN {'c.contact_id IS NOT NULL' if chk else 'FALSE'} OR k.type_reclamation = 'Réclamation technique' THEN 'technical'
+                        WHEN k.type_reclamation = 'Réclamation commerciale' THEN 'commercial'
+                        WHEN k.type_reclamation = 'Résiliation' THEN 'termination'
+                        ELSE 'unclassified' END AS family,
+                   CASE WHEN k.typologie IS NOT NULL THEN 'crm' {"WHEN c.family_source IS NOT NULL THEN c.family_source" if chk else ""} ELSE NULL END AS label_source,
+                   {"CASE c.check_result WHEN 'confirmed by measurement' THEN 'confirmed' WHEN 'not confirmed' THEN 'not_confirmed' WHEN 'not measurable' THEN 'not_measurable' END" if chk else 'NULL'} AS confirmed
+            FROM {f('complaints_meta')} k {f"LEFT JOIN {f('complaint_check')} c ON c.contact_id = k.contact_id" if chk else ''}""")
+        _present.add("complaints")
+    if has("kpi_site"):
+        con.execute(f"""CREATE VIEW kpi_site AS
+            SELECT * EXCLUDE (bande), TRY_CAST(bande AS INTEGER) AS band
+            FROM {f('kpi_site')} WHERE prb_load IS NOT NULL""")
+        _present.add("kpi_site")
+    if has("timeline_national"):  # D16: daily national network score, events and forecast, read weekly
+        con.execute(f"""CREATE VIEW timeline_national AS
+            SELECT date_trunc('week', date)::DATE AS week, 'all' AS product, round(avg(qos), 1) AS mean_score,
+                   round(avg(share_sites_below_65), 1) AS share_below_65, max(sites) AS measured, NULL AS event
+            FROM {f('timeline_national')} WHERE NOT is_forecast GROUP BY 1""")
+        _present.add("timeline_national")
+    elif has("qos_site_week"):
+        # The year in real data is the network: customer QoE exists only for the SmartCare window.
+        # mean_score = mean weekly site network score; share_below_65 = % of sites under 80 that week.
+        con.execute(f"""CREATE VIEW timeline_national AS
+            SELECT week, 'all' AS product, round(avg(qos), 1) AS mean_score,
+                   round(100.0 * avg((qos < 80)::INT), 1) AS share_below_65, count(*) AS measured, NULL AS event
+            FROM {f('qos_site_week')} GROUP BY week""")
+        _present.add("timeline_national")
 
 
 def _connect():
     con = duckdb.connect()
+    if DATA_MODE == "real":
+        _real_views(con, DATA_DIR)
+        return con
     for t in TABLES:
         f = DATA_DIR / f"{t}.parquet"
         if f.exists():
-            con.execute(f"CREATE VIEW {t} AS SELECT * FROM read_parquet('{f.as_posix()}')")
+            sql = f"SELECT * FROM read_parquet('{f.as_posix()}')"
+            if t == "customer_scores":  # the agent's filters, computed on the mock rows
+                sql = f"""SELECT *, NULL::VARCHAR AS segment, (is_new AND global < 65) AS bad_start,
+                                NULL::VARCHAR AS trajectory, NULL::BIGINT AS break_month, NULL::VARCHAR AS bad_start_reasons, percent_rank() OVER (ORDER BY churn_p) AS churn_rank_pct,
+                                (qoe < 65 AND complaints_3m = 0 AND churn_p >= quantile_cont(churn_p, 2/3) OVER ()) AS is_silent
+                         FROM read_parquet('{f.as_posix()}')"""
+            con.execute(f"CREATE VIEW {t} AS {sql}")
+            _present.add(t)
     return con
 
 
@@ -42,7 +162,8 @@ def cursor():
 
 
 def available_tables():
-    return [t for t in TABLES if (DATA_DIR / f"{t}.parquet").exists()]
+    cursor()  # make sure the views exist
+    return [t for t in TABLES if t in _present] + sorted(t for t in _present if t.startswith("m_"))
 
 
 def query(sql, params=None):

@@ -33,6 +33,14 @@ export default function Zones() {
   const geo = useGeo();
   const [toast, setToast] = useToast();
   const [pinned, setPinned] = useState(null);
+  // ?pin=ID (from the assistant's "compare"): pin that zone, then the open one is compared with it
+  useEffect(() => {
+    const p = router.query.pin;
+    if (!p) return;
+    setPinned({ level: String(p).length > 4 ? 'delegation' : 'governorate', id: String(p), name: String(p) });
+    nav({ pin: '' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.query.pin]);
 
   const base = { ...filters };
   const govs = useApi(ready ? '/zones' : null, { ...base, level: 'governorate' });
@@ -65,6 +73,8 @@ export default function Zones() {
     { key: 'mean_qoe', label: 'QoE', num: true, render: (r) => <ScoreChip value={r.mean_qoe} /> },
     { key: 'mean_qos', label: 'QoS', num: true, render: (r) => <ScoreChip value={r.mean_qos} /> },
     { key: 'coverage', label: 'Coverage', num: true, render: (r) => pct(r.coverage, 0) },
+    { key: 'churn_rate', label: 'Churn', num: true, render: (r) => (r.churn_rate == null ? '—' : `${r.churn_rate.toFixed(1)} %`) },
+    { key: 'complaints_per_1000', label: 'Contacts / 1,000', num: true, render: (r) => num(r.complaints_per_1000) },
     { key: 'priority_tnd', label: 'Value at risk', num: true, render: (r) => tnd(r.priority_tnd) },
   ];
 
@@ -92,7 +102,7 @@ export default function Zones() {
         <Async q={tableQ} lines={14}>
           {(data) => (data.rows.length === 0
             ? <Empty>No zone matches these filters. Clear a filter to see more.</Empty>
-            : <div className="nv-tablebox"><SortTable columns={columns} rows={data.rows} rowKey={(r) => String(r.id)} selected={level === 'site' ? s : level === 'delegation' ? d : g} onRow={onRow} /></div>)}
+            : <div className="nv-tablebox"><SortTable columns={columns.filter((c) => c.key !== 'trend' || data.rows.some((r) => r.trend != null))} rows={data.rows} rowKey={(r) => String(r.id)} selected={level === 'site' ? s : level === 'delegation' ? d : g} onRow={onRow} /></div>)}
         </Async>
       )}
       {view === 'table' && <div className="nv-legend">{Object.values(BUCKETS).map((b) => <span key={b.label}><span className="nv-dot" style={{ background: b.c }} />{b.label}</span>)}</div>}

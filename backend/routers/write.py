@@ -8,7 +8,7 @@ from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .. import audit, store
 from ..deps import query
@@ -118,6 +118,13 @@ Code = Annotated[Optional[str], Field(max_length=80)]
 class FiltersIn(BaseModel):
     """The same filters as the read endpoints, typed: a list or an object where a code is expected is a 422, not a 500."""
     model_config = ConfigDict(extra="ignore")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _empty_is_unset(cls, v):
+        # the screens send "" for a filter left on "All", as the read endpoints accept: it means unset
+        return {k: (None if x == "" else x) for k, x in v.items()} if isinstance(v, dict) else v
+
     product: Code = None
     gov: Code = None
     deleg: Code = None
@@ -130,6 +137,12 @@ class FiltersIn(BaseModel):
     is_new: Optional[bool] = None
     preset: Code = None
     q: Code = None
+    # the assistant's population filters (same definitions as backend/agent/data.py)
+    value: Optional[Literal["high"]] = None
+    churn_risk: Optional[Literal["high"]] = None
+    silent: Optional[bool] = None
+    max_qoe: Optional[float] = Field(None, ge=0, le=100)
+    segment: Code = None
 
 
 class ExportIn(BaseModel):
@@ -141,7 +154,7 @@ class ExportIn(BaseModel):
 
 def _export_query(e: ExportIn):
     f = Filters(**e.filters.model_dump())
-    where, params = f.where()
+    where, params = f.where("customer_ref IS NOT NULL")
     order = SORTS[e.sort]
     return f"SELECT {', '.join(EXPORT_COLUMNS)} FROM customer_scores WHERE {where} ORDER BY {order}", params
 

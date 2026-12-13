@@ -22,6 +22,7 @@ const NEXT_STEP = {
   network: ['Simulate a fix in the digital twin', 'science'],
   device: ['Device or box replacement offer', 'devices'],
   customer_side: ['Call back with an adapted plan', 'support_agent'],
+  low_usage: ['Good experience, little-used line: reactivation or a better-suited offer', 'trending_down'],
   undetermined: ['None proposed: data missing', 'help'],
 };
 
@@ -148,6 +149,38 @@ function briefing(d, router, openVerdict) {
   return out;
 }
 
+const PERIOD = (p) => new Date(`${p}-01`).toLocaleDateString('en-GB', { month: 'long' });
+
+/** Predictive CX KPIs (M9): next month with its range, beside the last check against what happened. */
+function Predictive({ d }) {
+  return (
+    <div className="nv-box mb-3">
+      <h2><span className="icon">online_prediction</span>Next month, predicted<span className="caption ms-auto">{d.scope === 'governorate' ? 'Selected governorate' : 'National'} · weighted by customers · M9</span></h2>
+      <div className="nv-pred">
+        {d.kpis.map((k) => (
+          <div key={k.kpi} className="nv-pred-tile">
+            <div className="caption text-uppercase fw-semibold" style={{ letterSpacing: '.08em' }}>{k.label}</div>
+            {k.forecast && (
+              <div className="d-flex align-items-baseline gap-2 mt-1">
+                <strong className="big">{k.forecast.value}</strong><span className="caption">{k.unit} in {PERIOD(k.forecast.period)}</span>
+              </div>
+            )}
+            {k.forecast?.low != null && <div className="caption">range {k.forecast.low} – {k.forecast.high} {k.unit}</div>}
+            {k.backtest && (
+              <div className="nv-pred-check">
+                <span className="icon">fact_check</span>
+                <span>Checked on {PERIOD(k.backtest.period)}: predicted <b>{k.backtest.predicted}</b>, observed <b>{k.backtest.observed}</b>
+                  {k.backtest.inside_range_pct != null && <> · {k.backtest.inside_range_pct} % of zones inside the range</>}</span>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="caption mt-2">{d.note} A prediction, not a promise: the check shows how far it was last time.</div>
+    </div>
+  );
+}
+
 /** Product line × usage: QoE per cell; "n.e." where the usage is not observed for that line. */
 function UsageMatrix({ usages, matrix }) {
   const row = (p) => matrix.find((m) => m.product === p) || {};
@@ -198,10 +231,12 @@ export default function Executive() {
   const q = useApi('/dashboard', filters);
   const openVerdict = (v) => {
     if (v === 'network') { router.push('/priorities'); return; }
+    if (v === 'low_usage') { router.push('/zones'); return; }
     setFilter('verdict', v); router.push('/customers');
   };
   const tl = useApi('/timeline', { product: filters.product });
   const [hotVerdict, setHotVerdict] = useState(null);
+  const pred = useApi('/predictive', { product: filters.product, gov: filters.gov });
 
   return (
     <Layout title="Executive overview">
@@ -216,8 +251,9 @@ export default function Executive() {
             <div className="nv-box">
               <h2><span className="icon">timeline</span>The year, week by week<span className="caption ms-auto">National · {filters.product ? (filters.product === 'maxbox' ? 'Maxbox' : 'Mobile') : 'all product lines'} · measured customers</span></h2>
               <Async q={tl} lines={6}>
-                {(t) => (t.rows.length ? <Timeline key={filters.product || 'all'} rows={t.rows} /> : <Empty icon="timeline">The weekly series appears when timeline_national is built.</Empty>)}
+                {(t) => (t.rows.length ? <Timeline key={filters.product || 'all'} rows={t.rows} labels={t.labels} forecast={t.forecast} effects={t.events} /> : <Empty icon="timeline">The weekly series appears when timeline_national is built.</Empty>)}
               </Async>
+              {tl.data?.note && <div className="caption mt-2">{tl.data.note}</div>}
               {tl.data?.forecast_note && <div className="caption mt-2"><span className="icon" style={{ fontSize: 14, verticalAlign: -2 }}>schedule</span> {tl.data.forecast_note}</div>}
             </div>
 
@@ -226,7 +262,7 @@ export default function Executive() {
                 <div className="nv-box">
                   <h2><span className="icon">location_on</span>Governorates to look at first<Link href="/zones" className="ms-auto" style={{ fontSize: 13 }}>Open the map →</Link></h2>
                   <table className="nv-table">
-                    <thead><tr><th>Governorate</th><th className="num">Below 65</th><th className="num">Impacted</th><th className="num">Score</th><th className="num">Trend</th><th className="num">Value at risk</th></tr></thead>
+                    <thead><tr><th>Governorate</th><th className="num">Below 65</th><th className="num">Impacted</th><th className="num">Score</th>{d.top_zones.some((z) => z.trend != null) && <th className="num">Trend</th>}<th className="num">Value at risk</th></tr></thead>
                     <tbody>
                       {d.top_zones.map((z) => (
                         <tr key={z.id} className="click" onClick={() => router.push(`/zones?g=${z.id}`)}>
@@ -234,7 +270,7 @@ export default function Executive() {
                           <td className="num"><BucketChip bucket={z.bucket} share={z.share_below_65} /></td>
                           <td className="num">{num(z.below_65)}</td>
                           <td className="num"><ScoreChip value={z.mean_score} /></td>
-                          <td className="num mono" style={{ color: z.trend < 0 ? 'var(--bad)' : 'var(--good)' }}>{trend(z.trend)}</td>
+                          {d.top_zones.some((x) => x.trend != null) && <td className="num mono" style={{ color: z.trend < 0 ? 'var(--bad)' : 'var(--good)' }}>{trend(z.trend)}</td>}
                           <td className="num">{tnd(z.priority_tnd)}</td>
                         </tr>
                       ))}

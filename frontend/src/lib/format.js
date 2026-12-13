@@ -30,6 +30,8 @@ export const VERDICTS = {
   network: { label: 'Network', c: '#338ced', owner: 'Radio team', icon: 'cell_tower' },
   device: { label: 'Device', c: '#e24d8b', owner: 'Commercial', icon: 'devices' },
   customer_side: { label: 'Customer side', c: '#d28e05', owner: 'Customer care', icon: 'person' },
+  // olive: the only 4th hue that passes the colour-blind check next to blue, pink and amber without reading as a status colour
+  low_usage: { label: 'Low usage', c: '#627127', owner: 'Marketing', icon: 'trending_down' },
   undetermined: { label: 'Undetermined', c: '#5d6370', owner: '—', icon: 'help' },
 };
 

@@ -5,8 +5,8 @@ import { Bar } from 'react-chartjs-2';
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
 // technical contacts are the ones the network can fix: they take the accent; the other families stay neutral steps
-export const FAMILY_COLOURS = { technical: '#ff7900', commercial: '#a3abbd', termination: '#6b7385', billing: '#d5d9e1' };
-const NAMES = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing' };
+export const FAMILY_COLOURS = { technical: '#ff7900', commercial: '#a3abbd', termination: '#6b7385', billing: '#d5d9e1', unclassified: '#3f444d', other: '#8a909c' };
+const NAMES = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing', unclassified: 'Not classified yet', other: 'Other' };
 const FADED = 'rgba(255,255,255,.075)'; // the families not followed step back to one neutral, not a muddy tint
 
 /**

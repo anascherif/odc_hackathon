@@ -28,6 +28,8 @@ BAND_PARAMETERS = {
     38: {"name": "TDD2600", "bw_mhz": 20, "max_prb": 100, "capacity_mbps": 150},
     40: {"name": "TDD2300", "bw_mhz": 20, "max_prb": 100, "capacity_mbps": 140},
     41: {"name": "TDD2500", "bw_mhz": 20, "max_prb": 100, "capacity_mbps": 150},
+    8: {"name": "L900", "bw_mhz": 10, "max_prb": 50, "capacity_mbps": 75},  # bands seen in dim_cell
+    42: {"name": "TDD3500", "bw_mhz": 20, "max_prb": 100, "capacity_mbps": 150},
 }
 DEFAULT_BAND_PARAMS = {"name": "Unknown", "bw_mhz": 10, "max_prb": 50, "capacity_mbps": 100}
 

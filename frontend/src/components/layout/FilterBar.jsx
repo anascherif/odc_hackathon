@@ -37,9 +37,11 @@ export default function FilterBar() {
   const fields = [
     ['offer', 'Offer', m.offers.map((o) => [o, o])],
     ['gov', 'Governorate', m.governorates.map((g) => [g.id, g.name])],
-    ['verdict', 'Verdict', Object.entries(VERDICTS).map(([k, v]) => [k, v.label])],
+    // "low usage" is a reading of the score, not a verdict stored on the customer: it cannot filter
+    ['verdict', 'Verdict', Object.entries(VERDICTS).filter(([k]) => k !== 'low_usage').map(([k, v]) => [k, v.label])],
     ['state', 'Evaluation', [['measured', 'Measured'], ['partial', 'Partial']]],
     ['is_new', 'Tenure', [['true', 'New (< 90 days)'], ['false', 'Established']]],
+    ...(m.segments?.length ? [['segment', 'Segment', m.segments.map((x) => [x.id, `${x.id.slice(0, 2)} ${x.name}`])]] : []),
   ];
   const chips = fields.filter(([k]) => filters[k]).map(([k, label, opts]) => [k, label, opts.find(([v]) => v === filters[k])?.[1] || filters[k]]);
 
