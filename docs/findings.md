@@ -84,14 +84,20 @@ public score, which for T3 is currently a probe and not a formula.
 - **LEAD, weak so far** Chain over the customer's earlier contacts using stage-1 predictions: +0.001 only
   (0.3744 to 0.3755). A test customer has no labels, so the chain can only carry predictions, and those are
   right about one time in three. Needs a better idea to exploit the 52 %.
-- **LEAD, being measured** What other customers called about just before: on the same site within three days,
+- **DEAD END** What other customers called about just before (same site over 1, 3, 7, 30 days and since
+  January; same product nationally over 1, 3, 7 days; training labels of other customers dated before the
+  contact only): 0.3754 with, 0.3755 without. The raw association exists (on the same site within three days,
   neighbours of a "connection failure" contact are 36 % connection failures against 25 % for neighbours of a
-  "slowness" contact. Built in `models/typology/crowd.py`, uses training labels of other customers dated before
-  the contact only.
-- **LEAD** The code mix moves a lot from month to month (for Maxbox, connection failure 24 % to 39 %, slowness
-  20 % to 38 %). A short national window of recent labels should follow it better than the month number.
-- **FACT** Offline 0.3755 against public 0.3589. Either the class rescaling does not transfer fully, or the
-  public sample is harder. The trainer now reports the rescaling gain measured on folds it was not tuned on.
+  "slowness" contact) but the model already gets it from the day, the hour and the call volumes. Code kept in
+  `models/typology/crowd.py`, off by default.
+- **PROVEN** The class rescaling transfers: tuned on four folds and applied to the fifth it gives 0.3740
+  against 0.3615 without rescaling (+0.0125). So the gap between offline 0.3755 and public 0.3589 is the public
+  sample, not an artefact of the rescaling.
+- **FACT** Why the chain adds so little: the contacts of one customer share the same customer features, so
+  stage 1 already gives them the same answer. Repetition only helps when a label is known, and a test customer
+  has none.
+- **LEAD, being measured** The model stops improving after about 65 rounds, a sign that it overfits early.
+  Stronger regularisation (smaller trees, fewer columns per tree) and several seeds.
 - **FACT** Weakest large classes: disconnection (F1 0.14, confused with failure and slowness), cancellation
   codes other than "other reason".
 - **DEAD END** Whether the contact was entered on an exact minute (seconds = 0): only 1.5 % of contacts and the
@@ -150,9 +156,24 @@ public score, which for T3 is currently a probe and not a formula.
 - **FACT** With a public sample this small, a difference of ±0.05 between two probes is probably noise. Only
   the two ends of the table are informative.
 - **DECISION** No more probes. T3 uploads are for complete formulas only, announced before sending.
-- **LEAD** Formula built on completion: call completion (mobile), session completion (both), then the
-  standard quality dimensions with the official thresholds at a small weight, so the score still reads as a
-  QoE score. Weights to be justified parameter by parameter.
+- **LEAD, built, not uploaded** Formula v1 in `config/qoe_formula.yaml`, applied by `models/qoe_formula/score.py`.
+  Note of a parameter = 100 at the good value, 0 at the bad value, straight line between;
+  QoE = weighted mean of the notes of the parameters measured for the customer; nothing measured = 50.
+
+  | Parameter | Weight | Good | Bad | Source of thresholds |
+  |---|---|---|---|---|
+  | Outgoing calls that connect (share failed) | 30 | 5 % | 60 % | data |
+  | Data sessions that deliver something (share under 10 KB) | 20 | 10 % | 60 % | data |
+  | Requests that get an answer (share sending more than received) | 20 | 5 % | 50 % | data |
+  | Packet loss | 8 | 0.02 % | 0.30 % | data |
+  | Download speed (median, kbit/s) | 6 | 5 000 | 1 000 | dictionary |
+  | Round-trip time (median, ms) | 6 | 50 | 150 | brief |
+  | Calls not cut | 5 | 1.5 % | 3 % | dictionary |
+  | Time to ring (ms) | 5 | 4 500 | 5 000 | dictionary |
+
+  70 % of the weight is "does the service work at all", 30 % is "how good is it when it works". On the 109,465
+  customers: 50 % are scored from measurements; Maxbox mean 73, mobile mean 61; share under 65 among measured
+  customers 14 % (Maxbox) and 22 % (mobile).
 - **RISK to state in the method note** The weights will have been informed by public leaderboard feedback,
   because no other measurement exists. The private 70 % protects against overfitting; we keep the formula
   short for the same reason.
@@ -181,4 +202,6 @@ public score, which for T3 is currently a probe and not a formula.
 | 21:20 | T2 first model, two stages | offline 0.3755, public 0.3589 |
 | 21:21–21:30 | T3: 31 single-parameter probes | table above |
 | 21:45 | T1 with contact typology history | no gain, dead end |
-| 21:55 | T2 with neighbour contacts | running |
+| 21:55 | T2 with neighbour contacts | 0.3754 against 0.3755, dead end |
+| 22:05 | T2 regularisation settings (five configurations) | running |
+| 22:10 | T3 formula v1 built | not uploaded yet |
