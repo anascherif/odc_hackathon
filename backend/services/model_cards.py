@@ -65,7 +65,22 @@ def _forecast(d):
             "note": d.get("events_note")}
 
 
-BUILDERS = {"churn": _churn, "forecast": _forecast, "contact_reason": _contact, "typology": _typology, "segmentation": _segmentation}
+def _cx_kpi(d):
+    ch, tc, rp = d.get("churn_october", {}), d.get("technical_complaints_november", {}), d.get("repeat_rate_november", {})
+    return {"name": "Predictive CX KPIs (M9)", "task": "Churn rate, technical complaints per 1,000 and repeat contacts per governorate, next month",
+            "validation": "Each KPI predicted for a past month from earlier data, then compared with what happened, zone by zone",
+            "gate": None, "features": None, "top_features": [],
+            "metrics": [{"label": "Churn, national predicted vs observed (October)", "value": f"{r3(ch.get('national_predicted_pct'))} vs {r3(ch.get('national_observed_pct'))}"},
+                        {"label": "Churn, mean zone error (points)", "value": r3(ch.get("mean_abs_error_points"))},
+                        {"label": "Churn, zones inside the range", "value": f"{round(ch.get('share_of_zones_inside_range_pct', 0))} %"},
+                        {"label": "Technical complaints per 1,000, national predicted vs observed (November)",
+                         "value": f"{r3(tc.get('national_predicted_per_1000'))} vs {r3(tc.get('national_observed_per_1000'))}"},
+                        {"label": "Technical complaints, zones inside the range", "value": f"{round(tc.get('share_of_zones_inside_range_pct', 0))} %"},
+                        {"label": "Repeat contacts, mean zone error (points)", "value": r3(rp.get("mean_abs_error_points"))}],
+            "note": tc.get("note")}
+
+
+BUILDERS = {"churn": _churn, "forecast": _forecast, "cx_kpi": _cx_kpi, "contact_reason": _contact, "typology": _typology, "segmentation": _segmentation}
 
 
 def summaries():

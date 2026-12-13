@@ -581,3 +581,8 @@ div.nv-proofable { display: block; border-radius: var(--r-lg); }
 .nv-breaks > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
 .nv-breaks i { width: 100%; max-width: 34px; background: #4fc3f7; border-radius: 3px 3px 0 0; min-height: 2px; }
 .nv-breaks span { font-size: 10.5px; color: var(--muted); }
+.nv-pred { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.nv-pred-tile { padding: 14px; border-radius: var(--r-md); background: var(--card-2); border: 1px solid var(--line); }
+.nv-pred-tile .big { font-size: 26px; font-variant-numeric: tabular-nums; }
+.nv-pred-check { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-2); }
+.nv-pred-check .icon { font-size: 15px; color: #81d4fa; }

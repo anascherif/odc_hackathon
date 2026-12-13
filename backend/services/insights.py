@@ -176,3 +176,46 @@ def quality():
     for c in checks:
         c["rate"] = round(100 * c["value"] / c["of"], 1) if c["of"] else None
     return {"tables": tables, "checks": checks}
+
+
+PRED_KPIS = {
+    "churn_rate_pct": {"label": "Churn rate", "unit": "%", "digits": 2},
+    "technical_complaints_per_1000": {"label": "Technical complaints", "unit": "per 1,000", "digits": 1},
+    "repeat_rate_pct": {"label": "Repeat contacts", "unit": "%", "digits": 1},
+}
+
+
+def predictive(f: Filters):
+    """Predictive CX KPIs (M9, cx_kpi_pred): December forecast with its range, next to the last
+    period the model was checked on (predicted against observed). Weighted by customers per zone."""
+    if "m_cx_kpi_pred" not in available_tables():
+        return {"kpis": [], "note": "Predictive KPIs arrive with the M9 model."}
+    where, params = ["1=1"], []
+    if f.product:
+        where.append("product = ?"); params.append(f.product)
+    if f.gov:
+        name = query_one("SELECT any_value(gouvernorat) AS n FROM customer_scores WHERE gov_id = ?", [f.gov])
+        where.append("zone = ?"); params.append(name["n"] if name else f.gov)
+    w = " AND ".join(where)
+    rows = query(f"""
+        SELECT kpi, period, kind LIKE 'forecast%' AS is_forecast, sum(customers) AS customers,
+               sum(predicted_value * customers) / sum(customers) AS predicted,
+               sum(observed_value * customers) / nullif(sum(customers) FILTER (WHERE observed_value IS NOT NULL), 0) AS observed,
+               sum(range_low * customers) / sum(customers) AS low, sum(range_high * customers) / sum(customers) AS high,
+               avg(abs(predicted_value - observed_value)) AS mae_zone,
+               avg(CASE WHEN observed_value BETWEEN range_low AND range_high THEN 1.0 ELSE 0.0 END)
+                   FILTER (WHERE observed_value IS NOT NULL AND range_low IS NOT NULL) AS inside
+        FROM m_cx_kpi_pred WHERE {w} GROUP BY 1, 2, 3 ORDER BY 1, 2""", params)
+    out = []
+    for k, meta in PRED_KPIS.items():
+        fc = next((r for r in rows if r["kpi"] == k and r["is_forecast"]), None)
+        bt = next((r for r in rows if r["kpi"] == k and not r["is_forecast"]), None)
+        if not fc and not bt:
+            continue
+        rd = lambda v: None if v is None else round(v, meta["digits"])
+        out.append({"kpi": k, **meta,
+                    "forecast": fc and {"period": fc["period"], "value": rd(fc["predicted"]), "low": rd(fc["low"]), "high": rd(fc["high"])},
+                    "backtest": bt and {"period": bt["period"], "predicted": rd(bt["predicted"]), "observed": rd(bt["observed"]),
+                                        "zone_error": rd(bt["mae_zone"]), "inside_range_pct": round(100 * bt["inside"]) if bt["inside"] is not None else None}})
+    return {"kpis": out, "scope": "governorate" if f.gov else "national",
+            "note": "Forecast for the next month with its range; the check is the last month the model could be compared with what happened."}

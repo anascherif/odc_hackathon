@@ -59,6 +59,11 @@ def dashboard(f: Filters = Depends(filters)):
     return zones.dashboard(f)
 
 
+@router.get("/predictive")
+def predictive(f: Filters = Depends(filters)):
+    return insights.predictive(f)
+
+
 @router.get("/timeline")
 def national_timeline(product: Optional[str] = None):
     return zones.timeline(product)

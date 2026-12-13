@@ -12,7 +12,7 @@ FILES=""
 for t in agg_zone behaviour_month churn_scores complaint_check customer_device customer_scores customer_qoe \
          device_effects dim_cell dim_customer dim_site priority_customers priority_sites qos_site_day \
          qos_site_week rca_site_day silent_sufferers site_quadrant triage qoe_refs customer_cell_rat quality_report \
-         complaints complaint_flags complaint_kpi_month timeline_national event_effects trajectories bad_starts; do
+         complaints complaint_flags complaint_kpi_month timeline_national event_effects trajectories bad_starts cx_kpi_pred; do
   FILES="$FILES odc-data:$M/$t.parquet"
 done
 scp -q -l 200000 $FILES data/marts/

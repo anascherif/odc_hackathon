@@ -21,7 +21,7 @@ TABLES = ["customer_scores", "dim_site", "kpi_site", "complaints", "timeline_nat
 # Real marts (docs/data_tables.md, ai branch) the real-mode adapter also exposes as m_<name>.
 REAL_EXTRA = ["priority_sites", "site_quadrant", "silent_sufferers", "complaint_check", "device_effects",
               "qos_site_week", "qos_site_day", "churn_scores", "forecast_site_day", "quality_report",
-              "complaint_flags", "complaint_kpi_month", "event_effects", "trajectories", "bad_starts", "timeline_national"]
+              "complaint_flags", "complaint_kpi_month", "event_effects", "trajectories", "bad_starts", "timeline_national", "cx_kpi_pred"]
 
 _con = None
 _lock = threading.Lock()
@@ -34,6 +34,10 @@ OWNER_ACTION = """
                    WHEN 'device' THEN 'Device or box replacement offer'
                    WHEN 'customer_side' THEN 'Call back with an adapted plan or top-up'
                    WHEN 'undetermined' THEN 'None proposed: not enough data' END AS action"""
+
+
+def _has_col(src, col, con):
+    return col in [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {src}").fetchall()]
 
 
 def _real_views(con, d):
@@ -72,7 +76,7 @@ def _real_views(con, d):
                    {'tr.break_month' if has('trajectories') else 'NULL::BIGINT'} AS break_month,
                    {'bs.reasons' if has('bad_starts') else 'NULL::VARCHAR'} AS bad_start_reasons,
                    s.contacts_3::BIGINT AS complaints_3m,
-                   NULL::DOUBLE AS promise_gap,
+                   {'s.promise_gap' if _has_col(f('customer_scores'), 'promise_gap', con) else 'NULL::DOUBLE'} AS promise_gap,
                    (s.is_new = 1) AS is_new,
                    s.qoe_voice, s.qoe_data, s.qoe_video, s.qoe_access, s.grid_label AS grid_label_raw
             FROM {f('customer_scores')} s

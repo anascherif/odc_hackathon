@@ -40,6 +40,38 @@ function Stat({ icon, label, value, sub, link, metric }) {
   );
 }
 
+const PERIOD = (p) => new Date(`${p}-01`).toLocaleDateString('en-GB', { month: 'long' });
+
+/** Predictive CX KPIs (M9): next month with its range, beside the last check against what happened. */
+function Predictive({ d }) {
+  return (
+    <div className="nv-box mb-3">
+      <h2><span className="icon">online_prediction</span>Next month, predicted<span className="caption ms-auto">{d.scope === 'governorate' ? 'Selected governorate' : 'National'} · weighted by customers · M9</span></h2>
+      <div className="nv-pred">
+        {d.kpis.map((k) => (
+          <div key={k.kpi} className="nv-pred-tile">
+            <div className="caption text-uppercase fw-semibold" style={{ letterSpacing: '.08em' }}>{k.label}</div>
+            {k.forecast && (
+              <div className="d-flex align-items-baseline gap-2 mt-1">
+                <strong className="big">{k.forecast.value}</strong><span className="caption">{k.unit} in {PERIOD(k.forecast.period)}</span>
+              </div>
+            )}
+            {k.forecast?.low != null && <div className="caption">range {k.forecast.low} – {k.forecast.high} {k.unit}</div>}
+            {k.backtest && (
+              <div className="nv-pred-check">
+                <span className="icon">fact_check</span>
+                <span>Checked on {PERIOD(k.backtest.period)}: predicted <b>{k.backtest.predicted}</b>, observed <b>{k.backtest.observed}</b>
+                  {k.backtest.inside_range_pct != null && <> · {k.backtest.inside_range_pct} % of zones inside the range</>}</span>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="caption mt-2">{d.note} A prediction, not a promise: the check shows how far it was last time.</div>
+    </div>
+  );
+}
+
 /** Product line × usage: QoE per cell; "n.e." where the usage is not observed for that line. */
 function UsageMatrix({ usages, matrix }) {
   const row = (p) => matrix.find((m) => m.product === p) || {};
@@ -92,6 +124,7 @@ export default function Executive() {
     setFilter('verdict', v); router.push('/customers');
   };
   const tl = useApi('/timeline', { product: filters.product });
+  const pred = useApi('/predictive', { product: filters.product, gov: filters.gov });
 
   return (
     <Layout title="Executive overview">
@@ -134,6 +167,8 @@ export default function Executive() {
                 </div>
               </div>
             </div>
+
+            {pred.data?.kpis?.length > 0 && <Predictive d={pred.data} />}
 
             <div className="row g-3 mb-3">
               <div className="col-7">
