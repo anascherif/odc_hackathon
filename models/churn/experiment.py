@@ -45,12 +45,9 @@ def main() -> None:
     lab = df[df["label_next"].notna()]
     variants = {
         "base": g["base"],
-        "+long_lags": g["base"] + g["long_lags"],
-        "+families": g["base"] + g["families"],
-        "+site_context": g["base"] + g["site_context"],
-        "+network (Gate A)": g["base"] + g["network"],
         "all": cols,
-        "all - network": [c for c in cols if c not in g["network"]],
+        "all - network (Gate A)": [c for c in cols if c not in g["network"]],
+        "all - families": [c for c in cols if c not in g["families"]],
     }
     out = {}
     keep = {}
@@ -64,24 +61,21 @@ def main() -> None:
             ap_a, _, _ = run(a_tr, a_te, feats)
             out[key][name] = {"B_oct": round(ap_b, 4), "A_sep": round(ap_a, 4), "rounds": it, "n_features": len(feats)}
             keep[(key, name)] = (b_te["label_next"].values, p)
-            print(f"[{key}] {name:20s} B(Oct)={ap_b:.4f} A(Sep)={ap_a:.4f} feats={len(feats)} rounds={it}", flush=True)
+            print(f"[{key}] {name:24s} B(Oct)={ap_b:.4f} A(Sep)={ap_a:.4f} feats={len(feats)} rounds={it}", flush=True)
         # training also on the panel after the target month (train customers have October and November rows)
         fut = df[(df["ligne_pdt"] == line) & (df["as_of"] == 202609) & df["label_next"].notna()]
         ap, _, _ = run(pd.concat([a_tr, fut]), a_te, cols)
         out[key]["all + later panel (test on Sep)"] = {"A_sep": round(ap, 4)}
-        print(f"[{key}] all + later panel     A(Sep)={ap:.4f}", flush=True)
-        # a few model sizes on the full feature set
-        for tag, over in {"leaves31_min400": dict(num_leaves=31, min_data_in_leaf=400),
-                          "leaves127_min100": dict(num_leaves=127, min_data_in_leaf=100),
-                          "lr0.02": dict(learning_rate=0.02),
-                          "feat0.5": dict(feature_fraction=0.5)}.items():
+        print(f"[{key}] all + later panel        A(Sep)={ap:.4f}", flush=True)
+        for tag, over in {"leaves127_min100": dict(num_leaves=127, min_data_in_leaf=100),
+                          "leaves15_min400": dict(num_leaves=15, min_data_in_leaf=400)}.items():
             ap_b, _, it = run(b_tr, b_te, cols, {**PARAMS, **over})
             out[key][f"all | {tag}"] = {"B_oct": round(ap_b, 4), "rounds": it}
-            print(f"[{key}] all | {tag:16s} B(Oct)={ap_b:.4f} rounds={it}", flush=True)
-        ap5, p5, _ = run(b_tr, b_te, cols, seeds=(7, 11, 23, 42, 99))
-        out[key]["all | 5 seeds"] = {"B_oct": round(ap5, 4)}
+            print(f"[{key}] all | {tag:19s} B(Oct)={ap_b:.4f} rounds={it}", flush=True)
+        ap5, p5, _ = run(b_tr, b_te, cols, seeds=(7, 11, 23))
+        out[key]["all | 3 seeds"] = {"B_oct": round(ap5, 4)}
         keep[(key, "all5")] = (b_te["label_next"].values, p5)
-        print(f"[{key}] all | 5 seeds          B(Oct)={ap5:.4f}", flush=True)
+        print(f"[{key}] all | 3 seeds            B(Oct)={ap5:.4f}", flush=True)
     for name in ("base", "all", "all5"):
         y = np.concatenate([keep[(k, name)][0] for k in LINES]); p = np.concatenate([keep[(k, name)][1] for k in LINES])
         out[f"both_lines_{name}"] = round(float(average_precision_score(y, p)), 4)
