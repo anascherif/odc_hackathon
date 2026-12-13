@@ -40,7 +40,7 @@ export default function ExportDialog({ filters, sort, name = 'target_list', onCl
       {!preview && !error && <Loading lines={3} />}
       {preview && (
         <>
-          <p><strong>{preview.rows.toLocaleString('en-US')}</strong> customers will be exported. Customers are identified by reference only; no phone number or hash leaves the app. The export is logged.</p>
+          <p><strong>{preview.rows.toLocaleString('en-US')}</strong> customers will be exported{preview.capped ? ` (the first ${preview.rows.toLocaleString('en-US')} by priority, out of ${preview.matching.toLocaleString('en-US')} matching: narrow the filters to get the rest)` : ''}. Customers are identified by reference only; no phone number or hash leaves the app. The export is logged.</p>
           <p className="caption mb-1">Filters: {Object.entries(preview.filters).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `${k} = ${v}`).join(' · ') || 'none'}</p>
           <p className="caption">Columns: {preview.columns.join(', ')}</p>
           <table className="nv-table">

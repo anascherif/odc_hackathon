@@ -1,13 +1,14 @@
 """Everything that changes state or leaves the app goes in two steps: preview, then confirm."""
 import csv
 import io
+import json
 import secrets
 import time
-from typing import Optional
+from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .. import audit, store
 from ..deps import query
@@ -18,6 +19,8 @@ router = APIRouter(prefix="/api")
 
 _pending = {}  # token -> (expiry, kind, payload)
 TOKEN_TTL = 600
+MAX_PENDING = 1000        # previews nobody confirms must not grow the dict without end
+EXPORT_MAX_ROWS = 50_000  # one export is a target list, not a copy of the base
 EXPORT_COLUMNS = ["customer_ref", "product", "offer_name", "gouvernorat", "ville", "home_site", "state",
                   "global", "qoe", "qos", "behaviour", "verdict", "owner", "action", "churn_p",
                   "value_month", "priority_tnd"]
@@ -27,6 +30,8 @@ def _issue(kind, payload):
     now = time.time()
     for t in [t for t, (exp, *_) in _pending.items() if exp < now]:
         _pending.pop(t)
+    while len(_pending) >= MAX_PENDING:  # dicts keep insertion order: drop the oldest preview
+        _pending.pop(next(iter(_pending)))
     token = secrets.token_urlsafe(16)
     _pending[token] = (now + TOKEN_TTL, kind, payload)
     return token
@@ -39,22 +44,33 @@ def _redeem(token, kind):
     return item[2]
 
 
+def _small_json(v, limit):
+    if len(json.dumps(v, default=str)) > limit:
+        raise ValueError(f"must be under {limit} bytes of JSON")
+    return v
+
+
 # ---------- actions ----------
 
 class ActionIn(BaseModel):
-    kind: str            # customer | site | zone
-    target: str
-    title: str
-    owner: Optional[str] = None
+    kind: Literal["customer", "site", "zone"]
+    target: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=200)
+    owner: Optional[str] = Field(None, max_length=80)
     detail: dict = {}
+
+    @field_validator("detail")
+    @classmethod
+    def _detail_size(cls, v):
+        return _small_json(v, 4096)
 
 
 class TokenIn(BaseModel):
-    token: str
+    token: str = Field(max_length=64)
 
 
 class StatusIn(BaseModel):
-    status: str
+    status: Literal["to_validate", "in_progress", "done", "rejected"]
 
 
 @router.post("/actions/preview")
@@ -96,16 +112,37 @@ def action_status(action_id: int, s: StatusIn):
 
 # ---------- exports ----------
 
+Code = Annotated[Optional[str], Field(max_length=80)]
+
+
+class FiltersIn(BaseModel):
+    """The same filters as the read endpoints, typed: a list or an object where a code is expected is a 422, not a 500."""
+    model_config = ConfigDict(extra="ignore")
+    product: Code = None
+    gov: Code = None
+    deleg: Code = None
+    site: Code = None
+    offer: Code = None
+    verdict: Code = None
+    state: Code = None
+    score_min: Optional[float] = Field(None, ge=0, le=100)
+    score_max: Optional[float] = Field(None, ge=0, le=100)
+    is_new: Optional[bool] = None
+    preset: Code = None
+    q: Code = None
+
+
 class ExportIn(BaseModel):
-    name: str = "target_list"
-    filters: dict = {}
-    sort: str = "priority"
+    # the name becomes the file name in Content-Disposition: no quotes, slashes or line breaks
+    name: str = Field("target_list", pattern=r"^[\w .-]{1,80}$")
+    filters: FiltersIn = FiltersIn()
+    sort: Literal["priority", "score", "churn", "value"] = "priority"
 
 
 def _export_query(e: ExportIn):
-    f = Filters(**{k: v for k, v in e.filters.items() if k in Filters.__dataclass_fields__})
+    f = Filters(**e.filters.model_dump())
     where, params = f.where()
-    order = SORTS.get(e.sort, SORTS["priority"])
+    order = SORTS[e.sort]
     return f"SELECT {', '.join(EXPORT_COLUMNS)} FROM customer_scores WHERE {where} ORDER BY {order}", params
 
 
@@ -114,17 +151,19 @@ def export_preview(e: ExportIn):
     sql, params = _export_query(e)
     n = query(f"SELECT count(*) AS n FROM ({sql})", params)[0]["n"]
     sample = query(sql + " LIMIT 5", params)
-    return {"token": _issue("export", e.model_dump()), "rows": n, "columns": EXPORT_COLUMNS,
-            "sample": sample, "filters": e.filters}
+    return {"token": _issue("export", e.model_dump()), "rows": min(n, EXPORT_MAX_ROWS), "matching": n,
+            "capped": n > EXPORT_MAX_ROWS, "columns": EXPORT_COLUMNS, "sample": sample,
+            "filters": e.filters.model_dump(exclude_none=True)}
 
 
 @router.post("/exports/confirm")
 def export_confirm(t: TokenIn):
     e = ExportIn(**_redeem(t.token, "export"))
     sql, params = _export_query(e)
-    rows = query(sql, params)
-    store.insert("exports", name=e.name, filters=e.filters, row_count=len(rows))
-    audit.write("export", name=e.name, filters=e.filters, rows=len(rows))
+    rows = query(sql + " LIMIT ?", params + [EXPORT_MAX_ROWS])
+    filters = e.filters.model_dump(exclude_none=True)
+    store.insert("exports", name=e.name, filters=filters, row_count=len(rows))
+    audit.write("export", name=e.name, filters=filters, rows=len(rows))
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=EXPORT_COLUMNS)
     w.writeheader()
@@ -137,8 +176,13 @@ def export_confirm(t: TokenIn):
 # ---------- saved views ----------
 
 class ViewIn(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=80)
     state: dict
+
+    @field_validator("state")
+    @classmethod
+    def _state_size(cls, v):
+        return _small_json(v, 16384)
 
 
 @router.get("/views")

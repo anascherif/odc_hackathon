@@ -1,0 +1,102 @@
+"""Regression tests for the defects found in the security review (Cloudflare security-audit attack classes).
+
+Each test names the input that used to break the API and what it did before the fix.
+"""
+import pytest
+
+from backend.routers import write
+from tests.conftest import needs_db
+
+
+@pytest.mark.parametrize("params", [{"offset": -1}, {"limit": -1}, {"limit": 0}, {"limit": 501}])
+def test_customer_paging_is_bounded(client, params):
+    # was: 500 from DuckDB on a negative LIMIT/OFFSET
+    assert client.get("/api/customers", params=params).status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/api/audit?limit=-1", "/api/audit?limit=100000", "/api/priorities/sites?limit=-1"])
+def test_list_limits_are_bounded(client, path):
+    # was: limit=-1 sliced [-(-1):], returning the whole log but its first line
+    assert client.get(path).status_code == 422
+
+
+def test_search_text_is_bounded(client):
+    assert client.get("/api/customers", params={"q": "x" * 200}).status_code == 422
+
+
+def test_card_does_not_answer_for_an_msisdn(client):
+    # was: /customers/{msisdn hash} returned the card, an oracle for anyone holding a phone number
+    from backend.deps import query_one
+    row = query_one("SELECT customer_ref, msisdn FROM customer_scores LIMIT 1")
+    assert client.get(f"/api/customers/{row['customer_ref']}").status_code == 200
+    assert client.get(f"/api/customers/{row['msisdn']}").status_code == 404
+
+
+@pytest.mark.parametrize("filters", [{"score_min": "abc"}, {"product": ["mobile"]}, {"gov": {"x": 1}},
+                                     {"score_max": 1000}])
+def test_export_filters_are_typed(client, filters):
+    # was: 500 (float("abc"), or a list bound as a DuckDB parameter)
+    assert client.post("/api/exports/preview", json={"filters": filters}).status_code == 422
+
+
+@pytest.mark.parametrize("name", ['a"b', "a\r\nX-Evil: 1", "../etc", ""])
+def test_export_name_cannot_break_the_header(client, name):
+    # was: the name went raw into Content-Disposition; CRLF dropped the connection after the audit line was written
+    assert client.post("/api/exports/preview", json={"name": name}).status_code == 422
+
+
+def test_export_ignores_unknown_filter_keys(client):
+    r = client.post("/api/exports/preview", json={"filters": {"product": "mobile", "level": "governorate"}})
+    assert r.status_code == 200
+    assert r.json()["filters"] == {"product": "mobile"}
+
+
+@needs_db
+def test_export_is_capped(client, monkeypatch):
+    monkeypatch.setattr(write, "EXPORT_MAX_ROWS", 7)
+    p = client.post("/api/exports/preview", json={"name": "capped"}).json()
+    assert p["capped"] and p["rows"] == 7 and p["matching"] > 7
+    csv = client.post("/api/exports/confirm", json={"token": p["token"]}).text
+    assert len(csv.strip().splitlines()) == 1 + 7
+
+
+@pytest.mark.parametrize("body", [
+    {"kind": "bogus", "target": "x", "title": "y"},
+    {"kind": "site", "target": "", "title": "y"},
+    {"kind": "site", "target": "x", "title": "y" * 201},
+    {"kind": "site", "target": "x", "title": "y", "detail": {"blob": "z" * 5000}},
+])
+def test_action_preview_is_validated(client, body):
+    assert client.post("/api/actions/preview", json=body).status_code == 422
+
+
+def test_unknown_status_is_422(client):
+    assert client.patch("/api/actions/1", json={"status": "anything"}).status_code == 422
+
+
+def test_pending_previews_are_capped(client, monkeypatch):
+    monkeypatch.setattr(write, "MAX_PENDING", 5)
+    monkeypatch.setattr(write, "_pending", {})
+    for _ in range(12):
+        client.post("/api/actions/preview", json={"kind": "site", "target": "x", "title": "y"})
+    assert len(write._pending) <= 5
+
+
+@pytest.mark.parametrize("ctype", [None, "text/plain", "application/x-www-form-urlencoded"])
+def test_writes_need_json_content_type(client, ctype):
+    # was: a cross-site fetch with a Blob body (no Content-Type, no preflight) was parsed as JSON
+    headers = {"content-type": ctype} if ctype else {}
+    r = client.post("/api/views", content=b'{"name":"x","state":{}}', headers=headers)
+    assert r.status_code == 415
+
+
+def test_twin_cost_must_be_finite_and_positive(client):
+    for cost in [-5, 1e12]:
+        r = client.post("/api/twin/simulate", json={"site": "S", "fix": "load_rebalancing", "cost_tnd": cost})
+        assert r.status_code == 422
+
+
+def test_responses_are_not_cached_or_sniffed(client):
+    r = client.get("/api/meta")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["cache-control"] == "no-store"

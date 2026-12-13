@@ -2,7 +2,7 @@
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from simulation import twin
 
@@ -10,9 +10,9 @@ router = APIRouter(prefix="/api/twin")
 
 
 class SimulateIn(BaseModel):
-    site: str
-    fix: str
-    cost_tnd: Optional[float] = None
+    site: str = Field(max_length=64)
+    fix: str = Field(max_length=64)
+    cost_tnd: Optional[float] = Field(None, ge=0, le=1e9)  # finite: inf would break the JSON answer
 
 
 @router.get("/{site_code}")

@@ -40,3 +40,25 @@ python -m pytest -q tests
 ```
 
 The read tests need only the mock Parquet tables, which are generated if missing. The write tests run when `TEST_DATABASE_URL` is reachable and skip otherwise.
+
+## Input limits (security review, Dec 2026)
+
+Found with the attack classes of Cloudflare's security-audit skill; each one has a test in `tests/test_security.py`.
+
+| Input | Limit | Before |
+|---|---|---|
+| `limit`, `offset` on lists | `customers` 1–500 and ≥ 0, `priorities/sites` 1–500, `audit` 1–1000 | negative values gave a 500, or the whole audit log |
+| `q` | 80 characters | unbounded |
+| Export filters | typed (`FiltersIn`), unknown keys ignored | a list or `"abc"` gave a 500 |
+| Export name | `[\w .-]{1,80}` | went raw into `Content-Disposition`; a line break dropped the download after the audit line was written |
+| Export size | 50 000 rows, the preview says when it is capped | the whole base |
+| Actions | `kind` customer, site or zone; target 64, title 200; `detail` 4 KB; known statuses only | any string, any size |
+| Saved views | name 80, state 16 KB | any size |
+| Pending previews | 1000, oldest dropped | grew without end |
+| Twin cost | 0 to 1e9 | negative or infinite |
+| Writes | must send `Content-Type: application/json` (else 415) | a cross-site `fetch` with a Blob body and no type was read as JSON |
+| `/customers/{ref}` | `customer_ref` only | also answered for an msisdn hash |
+
+Every response carries `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`; the Next app adds `X-Frame-Options: DENY`, a referrer policy and a permissions policy.
+
+**Not done, by choice:** the API has no login. It listens on 127.0.0.1 and is reached through the Next proxy, so anyone who can open the Next app can create actions and export target lists. Put it behind the team's SSO or a VPN before it leaves the demo machine.
