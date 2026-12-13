@@ -21,7 +21,8 @@ TABLES = ["customer_scores", "dim_site", "kpi_site", "complaints", "timeline_nat
 # Real marts (docs/data_tables.md, ai branch) the real-mode adapter also exposes as m_<name>.
 REAL_EXTRA = ["priority_sites", "site_quadrant", "silent_sufferers", "complaint_check", "device_effects",
               "qos_site_week", "qos_site_day", "churn_scores", "forecast_site_day", "quality_report",
-              "complaint_flags", "complaint_kpi_month", "event_effects", "trajectories", "bad_starts", "timeline_national", "cx_kpi_pred"]
+              "complaint_flags", "complaint_kpi_month", "event_effects", "trajectories", "bad_starts", "timeline_national", "cx_kpi_pred",
+              "inv_cells", "incidents", "incidents_sites"]
 
 _con = None
 _lock = threading.Lock()
@@ -92,7 +93,7 @@ def _real_views(con, d):
         _present.add("customer_scores")
     if has("complaints"):  # D11: one row per contact, family and its source (organisers / model / CRM)
         con.execute(f"""CREATE TABLE complaints AS
-            SELECT contact_id, msisdn, creation_date,
+            SELECT contact_id, msisdn, creation_date, typology,
                    CASE family WHEN 'technique' THEN 'technical' WHEN 'commerciale' THEN 'commercial'
                                WHEN 'resiliation' THEN 'termination' WHEN 'autre' THEN 'other' ELSE 'unclassified' END AS family,
                    family_source AS label_source,
@@ -114,8 +115,11 @@ def _real_views(con, d):
         _present.add("complaints")
     if has("kpi_site"):
         con.execute(f"""CREATE VIEW kpi_site AS
-            SELECT * EXCLUDE (bande), TRY_CAST(bande AS INTEGER) AS band
-            FROM {f('kpi_site')} WHERE prb_load IS NOT NULL""")
+            SELECT k.* EXCLUDE (bande, tilt), TRY_CAST(k.bande AS INTEGER) AS band,
+                   {'t.tilt' if has('inv_cells') else 'k.tilt'} AS tilt
+            FROM {f('kpi_site')} k
+            {f"LEFT JOIN (SELECT site_code, round(avg(tilt_elec))::BIGINT AS tilt FROM {f('inv_cells')} WHERE techno = '4G' GROUP BY 1) t USING (site_code)" if has('inv_cells') else ''}
+            WHERE k.prb_load IS NOT NULL""")
         _present.add("kpi_site")
     if has("timeline_national"):  # D16: daily national network score, events and forecast, read weekly
         con.execute(f"""CREATE VIEW timeline_national AS
@@ -142,6 +146,8 @@ def _connect():
         f = DATA_DIR / f"{t}.parquet"
         if f.exists():
             sql = f"SELECT * FROM read_parquet('{f.as_posix()}')"
+            if t == "complaints":  # mock contacts carry no CRM typology
+                sql = f"SELECT *, NULL::VARCHAR AS typology FROM read_parquet('{f.as_posix()}')"
             if t == "customer_scores":  # the agent's filters, computed on the mock rows
                 sql = f"""SELECT *, NULL::VARCHAR AS segment, (is_new AND global < 65) AS bad_start,
                                 NULL::VARCHAR AS trajectory, NULL::BIGINT AS break_month, NULL::VARCHAR AS bad_start_reasons, percent_rank() OVER (ORDER BY churn_p) AS churn_rank_pct,

@@ -8,6 +8,12 @@ import Link from 'next/link';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { BUCKETS, grid, isNum } from '@/lib/format';
+import { api } from '@/lib/api';
+
+// Kept for the life of the tab, so leaving the map and coming back costs nothing:
+// the last camera (and the selection it framed), and the 4G sectors from the inventory (~1.6 MB).
+let lastCam = null;
+const sectorsMemo = { map: null, p: null };
 
 export const METRICS = [
   { id: 'share', label: 'Below 65', field: 'share_below_65' },
@@ -19,6 +25,8 @@ export const METRICS = [
   { id: 'silent', label: 'Silent sufferers', field: 'silent_per_1000', ranked: true, unit: '', title: 'Silent sufferers per 1,000 customers' },
   { id: 'forecast', label: 'Forecast', field: 'forecast_p50', ranked: true, higherIsBetter: true, unit: '', title: 'Forecast network score, next 4 weeks (M8, P50)' },
   { id: 'tech', label: '5G coverage', field: 'share_5g', ranked: true, higherIsBetter: true, unit: ' %', title: 'Sites with 5G' },
+  { id: 'typology', label: 'Contact types (T2)', field: 'technical_share', ranked: true, unit: ' %', title: 'Technical share of typed contacts' },
+  { id: 'incidents', label: 'Incidents', field: 'incidents_per_site', ranked: true, unit: '', title: 'Network incidents per site, 2026' },
 ];
 const MAIN_METRICS = ['share', 'score', 'qoe', 'qos'];
 const RANK_COLOURS = ['#4caf50', '#ffd54f', '#ff9100', '#ef5350'];
@@ -38,7 +46,9 @@ const CONFIG = {
   MAX_RADIUS: 2000,
   SECTOR_MIN_ZOOM: 9.5,
   SECTOR_ARC_STEPS: 16,
-  CQI_THRESHOLD: 8,
+  CQI_THRESHOLD: 7,          // Orange dictionary, 4G: CQI bad below 7
+  PRB_DEGRADED: 78,          // PRB load: good up to 78 %, degraded to 80 %, bad above 80 %
+  PRB_BAD: 80,
   HEATMAP_OPACITY: 0.8,
   // The data has no antenna azimuth: every site is drawn as the usual three sectors.
   SECTOR_AZIMUTHS: [0, 120, 240],
@@ -90,17 +100,17 @@ function getLoadColor(load, isCongested, cqi) {
   if (load === 0) return C.IDLE;
   if (load < 30) return C.HEALTHY;
   if (load < 50) return C.LOW_LOAD;
-  if (load < 70) return C.MEDIUM_LOAD;
-  if (load < 85) return C.HIGH_LOAD;
+  if (load <= CONFIG.PRB_DEGRADED) return C.MEDIUM_LOAD;
+  if (load <= CONFIG.PRB_BAD) return C.HIGH_LOAD;
   return C.CONGESTED;
 }
 
 function getCellStatus(r) {
   if (!isNum(r.prb_load)) return 'no-data';
-  if (r.prb_load >= 85) return 'congested';
+  if (r.prb_load > CONFIG.PRB_BAD) return 'congested';
   if (isNum(r.cqi) && r.cqi < CONFIG.CQI_THRESHOLD) return 'poor-cqi';
   if (r.prb_load === 0) return 'idle';
-  if (r.prb_load >= 70) return 'high-load';
+  if (r.prb_load > CONFIG.PRB_DEGRADED) return 'high-load';
   return 'normal';
 }
 
@@ -140,7 +150,8 @@ function decorate(fc, rows, key, metric) {
     ...fc,
     features: fc.features.map((f) => {
       const row = byId.get(f.properties[key]);
-      return { ...f, properties: { ...f.properties, color: colourOf(row, metric, scale), share: row?.share_below_65 ?? null, churn: row?.churn_rate ?? null, contacts: row?.complaints_per_1000 ?? null, below: row?.below_65 ?? 0, measured: row?.measured ?? 0, score: row?.mean_score ?? null } };
+      return { ...f, properties: { ...f.properties, color: colourOf(row, metric, scale), share: row?.share_below_65 ?? null, churn: row?.churn_rate ?? null, contacts: row?.complaints_per_1000 ?? null,
+        tech_share: row?.technical_share ?? null, top_typology: row?.top_typology ?? null, incidents: row?.incidents ?? null, incidents_major: row?.incidents_major ?? null, below: row?.below_65 ?? 0, measured: row?.measured ?? 0, score: row?.mean_score ?? null } };
     }),
   };
 }
@@ -174,15 +185,18 @@ function pointsFc(sites) {
   };
 }
 
-function sectorsFc(sites, scale = 1) {
+// The inventory's 4G sectors of a site (azimuth, band, tilt); the default three when the site has none.
+const sectorsOf = (s, real) => real?.get(String(s.id)) || CONFIG.SECTOR_AZIMUTHS.map((az) => ({ azimuth: az, band: s.band, assumed: true }));
+
+function sectorsFc(sites, scale = 1, real = null) {
   const features = [];
   sites.forEach((s) => {
-    const radius = calculateCellRadius(s.band) * Math.max(scale, 0.02);
-    CONFIG.SECTOR_AZIMUTHS.forEach((az, k) => {
+    sectorsOf(s, real).forEach((sec, k) => {
+      const radius = calculateCellRadius(sec.band ?? s.band) * Math.max(scale, 0.02);
       features.push({
         type: 'Feature', id: features.length,
-        geometry: { type: 'Polygon', coordinates: createSectorPolygon(s.center, radius, az, CONFIG.DEFAULT_BEAMWIDTH) },
-        properties: { site_name: String(s.id), sector: k + 1, azimuth: az, band: s.band, status: s.status, color: s.color, opacity: s.status === 'no-data' ? 0.25 : 0.45 },
+        geometry: { type: 'Polygon', coordinates: createSectorPolygon(s.center, radius, sec.azimuth, CONFIG.DEFAULT_BEAMWIDTH) },
+        properties: { site_name: String(s.id), sector: k + 1, azimuth: sec.azimuth, band: sec.band ?? s.band, status: s.status, color: s.color, opacity: s.status === 'no-data' ? 0.25 : 0.45 },
       });
     });
   });
@@ -211,6 +225,8 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
   const handlers = useRef({});
   const hoverRef = useRef({ src: null, id: null });
   const introDone = useRef(false);
+  const scopeKey = useRef('');
+  scopeKey.current = `${scope.gov || ''}|${scope.deleg || ''}|${scope.site || ''}`;
   const [ready, setReady] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState(null);
@@ -223,6 +239,20 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
   handlers.current = { onGov, onDeleg, onSite };
 
   const sites = useMemo(() => buildSites(siteRows), [siteRows]);
+  // real 4G sectors from the inventory (azimuth, band, tilt), loaded once
+  const [realSectors, setRealSectors] = useState(sectorsMemo.map);
+  useEffect(() => {
+    if (sectorsMemo.map) return;
+    sectorsMemo.p = sectorsMemo.p || api.get('/sites/sectors').then((d) => {
+      const m = new Map();
+      (d.rows || []).forEach((x) => { if (!m.has(x.site_code)) m.set(x.site_code, []); m.get(x.site_code).push(x); });
+      sectorsMemo.map = m.size ? m : null;
+      return sectorsMemo.map;
+    }).catch(() => { sectorsMemo.p = null; return null; });
+    let live = true;
+    sectorsMemo.p.then((m) => live && setRealSectors(m));
+    return () => { live = false; };
+  }, []);
   const siteByName = useMemo(() => new Map(sites.map((s) => [String(s.id), s])), [sites]);
   const govSrc = useMemo(() => decorate(govGeo, govRows, 'gov_id', metric), [govGeo, govRows, metric]);
   const delSrc = useMemo(() => decorate(delGeo, delRows, 'deleg_id', metric), [delGeo, delRows, metric]);
@@ -242,13 +272,13 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
           sources: { basemap: { type: 'raster', tiles: CONFIG.BASEMAPS.satellite.tiles, tileSize: 256, attribution: CONFIG.BASEMAPS.satellite.attribution } },
           layers: [{ id: 'basemap-layer', type: 'raster', source: 'basemap', minzoom: 0, maxzoom: 22 }],
         },
-        bounds: TUNISIA,
-        fitBoundsOptions: { padding: 40 },
+        // back on the page: open where the user left the camera, with no opening flight
+        ...(lastCam
+          ? { center: lastCam.center, zoom: lastCam.zoom, pitch: lastCam.pitch, bearing: lastCam.bearing }
+          : { bounds: TUNISIA, fitBoundsOptions: { padding: 40 }, pitch: 0, bearing: 0 }),
         minZoom: MIN_ZOOM,
         // The visible area never leaves this box around Tunisia: no Europe, no deep Sahara.
         maxBounds: VIEW_BOX,
-        pitch: 0,
-        bearing: 0,
         antialias: false,
       });
     } catch (e) {
@@ -259,6 +289,10 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
     mapRef.current = map;
     window.__netvisionMap = map;
+    map.on('moveend', () => {
+      const c = map.getCenter();
+      lastCam = { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), scope: scopeKey.current };
+    });
     popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 15 });
     setProgress(20);
 
@@ -346,7 +380,9 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
         popupRef.current.setLngLat(e.lngLat).setDOMContent(popupNode(p.display_name || p.deleg_name || p.gov_name, p.color,
           Number(p.measured) > 0
             ? [isDel ? `Governorate: ${p.gov_name}` : 'Governorate', `Below 65: ${formatNumber(p.share)} % (${p.below} of ${p.measured})`, `Mean score: ${formatNumber(p.score, 0)}/100`,
-              ...(isNum(p.churn) ? [`Expected churn: ${formatNumber(p.churn, 2)} %`] : []), ...(isNum(p.contacts) ? [`Contacts: ${formatNumber(p.contacts, 0)} per 1,000`] : []), 'Click to zoom in']
+              ...(isNum(p.churn) ? [`Expected churn: ${formatNumber(p.churn, 2)} %`] : []), ...(isNum(p.contacts) ? [`Contacts: ${formatNumber(p.contacts, 0)} per 1,000`] : []),
+              ...(isNum(p.tech_share) ? [`Technical contacts: ${formatNumber(p.tech_share, 0)} % of typed`] : []), ...(p.top_typology && p.top_typology !== 'null' ? [`Top typology: ${p.top_typology}`] : []),
+              ...(isNum(p.incidents) ? [`Incidents 2026: ${p.incidents} (${p.incidents_major} major or critical)`] : []), 'Click to zoom in']
             : ['Not evaluated: no measured customer'])).addTo(map);
       });
       map.on('mouseout', () => { setHover(null, null); popupRef.current.remove(); });
@@ -373,12 +409,12 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     let raf; const t0 = performance.now(); const dur = 900;
     const step = (now) => {
       const t = Math.min(1, (now - t0) / dur);
-      map.getSource('sectors').setData(sectorsFc(sites, easeOutCubic(t)));
+      map.getSource('sectors').setData(sectorsFc(sites, easeOutCubic(t), realSectors));
       if (t < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [ready, sites]);
+  }, [ready, sites, realSectors]);
 
   // pulse of the customer hotspots (and nothing else moves on its own)
   useEffect(() => {
@@ -492,6 +528,8 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     if (!ready || dataLoading) return;
     const first = !introDone.current;
     introDone.current = true;
+    // the camera was restored for this same selection: stay put
+    if (first && lastCam && lastCam.scope === scopeKey.current) return;
     frameRef.current(first ? 1200 : 1400);
   }, [ready, dataLoading, scope.gov, scope.deleg, scope.site, govGeo, delGeo, siteByName]);
 
@@ -579,8 +617,10 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
             <div className="caption mt-2 mb-1">Sites: network load</div>
             <div className="nv-load-bar" />
             <div className="nv-load-labels"><span>0 %</span><span>50 %</span><span>100 %</span></div>
-            <span><i className="nv-congested" />Congested (load ≥ 85 %)</span>
-            <span><i style={{ background: CONFIG.COLORS.CQI_POOR }} />Poor CQI (&lt; 8)</span>
+            <span><i className="nv-congested" />Congested (PRB load &gt; 80 %)</span>
+            <span><i style={{ background: CONFIG.COLORS.HIGH_LOAD }} />Degraded load (78–80 %)</span>
+            <span><i style={{ background: CONFIG.COLORS.CQI_POOR }} />Poor CQI (&lt; 7)</span>
+            <span className="caption">Thresholds: Orange KPI dictionary (4G)</span>
             <span><i className="nv-hotspot" />Site ≥ 35 % below 65</span>
           </>
         )}
@@ -595,7 +635,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
             </div>
             <div className="cell-info-status-bar">
               <span className={`cell-status ${STATUS_CLASS[st]}`}>{STATUS_TEXT[st]}</span>
-              <span className="cell-health">Sectors: {CONFIG.SECTOR_AZIMUTHS.length}</span>
+              <span className="cell-health">4G sectors: {sectorsOf(selected, realSectors).length}{sectorsOf(selected, realSectors)[0]?.assumed ? ' (assumed)' : ''}</span>
             </div>
             <div className="cell-info-body">
               <div className="site-info-section">
@@ -610,14 +650,15 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
               <div className="site-info-section">
                 <div className="site-info-row"><span>Customers below 65</span><span className={selected.hotspot ? 'text-danger' : ''}>{selected.measured ? `${selected.below_65} of ${selected.measured}` : 'n.e.'}</span></div>
                 <div className="site-info-row"><span>Mean score</span><span>{formatNumber(selected.mean_score, 0)}/100</span></div>
+                {isNum(selected.incidents) && <div className="site-info-row"><span>Incidents 2026</span><span className={selected.incidents_major ? 'text-danger' : ''}>{selected.incidents} · {selected.incidents_major} major</span></div>}
               </div>
               <div className="site-antennas">
-                {CONFIG.SECTOR_AZIMUTHS.map((az, k) => (
-                  <div key={az} className="antenna-header">
+                {sectorsOf(selected, realSectors).map((sec, k) => (
+                  <div key={`${sec.azimuth}-${sec.band}-${k}`} className="antenna-header">
                     <span className="material-symbols-outlined">cell_tower</span>
                     <div className="antenna-title">
-                      <div>S{k + 1} • Band {selected.band ?? '–'}</div>
-                      <div className="antenna-sub">Azimuth {az} deg · {calculateCellRadius(selected.band)} m</div>
+                      <div>S{k + 1} • Band {sec.band ?? '–'}{sec.cells > 1 ? ` · ${sec.cells} cells` : ''}</div>
+                      <div className="antenna-sub">Azimuth {sec.azimuth}°{sec.tilt != null ? ` · tilt ${sec.tilt}°` : ''} · {calculateCellRadius(sec.band)} m{sec.assumed ? ' · assumed' : ''}</div>
                     </div>
                   </div>
                 ))}

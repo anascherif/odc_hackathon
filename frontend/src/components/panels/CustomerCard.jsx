@@ -95,6 +95,8 @@ export default function CustomerCard({ customerRef, onClose, onToast }) {
             <div>
               <div className="kind">Customer {c.is_new && <Tag warn>new</Tag>}</div>
               <h2>{c.customer_ref}</h2>
+              {c.token && <div className="nv-token" title="Customer token of the lot (pseudonym)"><span className="mono">{c.token}</span>
+                <button type="button" className="btn-link btn p-0" aria-label="Copy the token" onClick={() => navigator.clipboard?.writeText(c.token)}><span className="icon" style={{ fontSize: 14 }}>content_copy</span></button></div>}
               <div className="caption">{c.product === 'maxbox' ? 'Maxbox' : 'Mobile'} · {c.offer_name} · {c.life_time} months</div>
             </div>
             <button type="button" className="btn-close" aria-label="Close panel" onClick={onClose} />

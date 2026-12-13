@@ -24,12 +24,16 @@ def test_search_text_is_bounded(client):
     assert client.get("/api/customers", params={"q": "x" * 200}).status_code == 422
 
 
-def test_card_does_not_answer_for_an_msisdn(client):
-    # was: /customers/{msisdn hash} returned the card, an oracle for anyone holding a phone number
+def test_card_opens_from_the_lot_token(client):
+    # The organisers' T4 brief: "a customer view for one customer token" and "show tokens (MSI_…)".
+    # In this lot the msisdn is already a pseudonymous token, not a phone number, so it is not an oracle.
     from backend.deps import query_one
-    row = query_one("SELECT customer_ref, msisdn FROM customer_scores LIMIT 1")
-    assert client.get(f"/api/customers/{row['customer_ref']}").status_code == 200
-    assert client.get(f"/api/customers/{row['msisdn']}").status_code == 404
+    row = query_one("SELECT customer_ref, msisdn FROM customer_scores WHERE customer_ref IS NOT NULL LIMIT 1")
+    by_ref = client.get(f"/api/customers/{row['customer_ref']}")
+    by_token = client.get(f"/api/customers/{row['msisdn']}")
+    assert by_ref.status_code == 200 and by_token.status_code == 200
+    assert by_token.json()["customer_ref"] == row["customer_ref"] and by_token.json()["token"] == row["msisdn"]
+    assert client.get("/api/customers/MSI_DOES_NOT_EXIST").status_code == 404
 
 
 @pytest.mark.parametrize("filters", [{"score_min": "abc"}, {"product": ["mobile"]}, {"gov": {"x": 1}},

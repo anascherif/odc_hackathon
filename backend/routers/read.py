@@ -59,6 +59,11 @@ def dashboard(f: Filters = Depends(filters)):
     return zones.dashboard(f)
 
 
+@router.get("/sites/sectors")
+def site_sectors():
+    return {"rows": zones.site_sectors()}
+
+
 @router.get("/predictive")
 def predictive(f: Filters = Depends(filters)):
     return insights.predictive(f)

@@ -36,7 +36,10 @@ export default function TopBar({ title }) {
     e.preventDefault();
     const ref = q.trim().toUpperCase();
     if (!ref) return;
-    router.push(/^C-\d+$/.test(ref) ? `/customers?ref=${ref}` : `/customers?q=${encodeURIComponent(q.trim())}&below=0`);
+    if (/^C-\d+$/.test(ref)) router.push(`/customers?ref=${ref}`);
+    else if (/^MSI_?[A-Z0-9]{20,}$/.test(ref)) router.push(`/customers?ref=${encodeURIComponent(q.trim())}`);
+    else if (/^Z\d{2}_\d{4}$/.test(ref)) router.push(`/zones?s=${ref}`);
+    else router.push(`/customers?q=${encodeURIComponent(q.trim())}&below=0`);
   };
   return (
     <header className="nv-header">
@@ -49,7 +52,7 @@ export default function TopBar({ title }) {
       {meta?.error && <span className="nv-mock err">API unreachable</span>}
       <form onSubmit={go} role="search" className="nv-search">
         <span className="icon">search</span>
-        <input placeholder="Search C-000183 or a site" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search a customer or site" />
+        <input placeholder="Customer, MSI token or site" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search a customer or site" />
       </form>
     </header>
   );
