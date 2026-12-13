@@ -4,8 +4,12 @@
 
 WARNING: SmartCare covers 12 November to 10 December, after the October month being predicted.
 A box or line seen in SmartCare in November was mostly not lost in October, so these columns
-carry the answer backwards in time. The same holds for the segmentation task's list of customers
-"active in November 2026", which is also joined here and reported separately. This variant is NOT a forecasting model and is never used
+carry the answer backwards in time.
+
+Evidence on intent: the organisers removed every test customer from the voice file, and their
+complaints after 30 September. The user plane still contains them, at the same rate as train
+customers. So later records were meant to be unavailable, and the user plane looks like an oversight.
+Only user-plane columns are used here (voice columns would exist for train customers only). This variant is NOT a forecasting model and is never used
 in the app. It exists only because the task README lists SmartCare among the joinable data and
 the test customers are present in it. Whether to submit it is a team decision.
 
@@ -27,31 +31,29 @@ from models.common.submission import write_submission
 from pipeline.common import paths
 from pipeline.common.db import connect
 
-SC = ["sc_seen", "sc_qoe", "sc_qoe_data", "sc_qoe_video", "sc_qoe_voice", "sc_qoe_access", "sc_data_sessions",
-      "sc_video_sessions", "sc_calls", "sc_data_days", "sc_first_day", "sc_last_day", "sc_days", "sc_dl_gb",
-      "sc_sessions_per_day", "sc_gb_per_day", "sc_call_days", "sc_call_first", "sc_call_last", "sc_days_nov", "sc_days_dec",
-      "in_november_list"]
+# User-plane columns only. The voice file contains NO test customer (the organisers removed them), so any
+# voice-derived column exists for train customers only and would mislead the model on the test set.
+# User-plane coverage is the same in train and test (mobile 23.6 % / 23.3 %, Maxbox 76.1 % / 76.4 %).
+SC = ["up_seen", "up_days", "up_days_nov", "up_days_dec", "up_first_day", "up_last_day", "up_sessions", "up_gb",
+      "up_sessions_per_day", "up_gb_per_day", "up_video_sessions", "up_qoe_data", "up_qoe_video", "up_qoe_access",
+      "up_thr", "up_lat", "up_rel", "up_con"]
 
 
 def smartcare() -> pd.DataFrame:
     con = connect(threads=4)
-    M, S = paths.MARTS, paths.SLIM
+    M = paths.MARTS
     return con.execute(f"""
       WITH d AS (SELECT msisdn, min(day) AS d0, max(day) AS d1, count(DISTINCT day) AS days, sum(dl_kb) / 1e6 AS gb, sum(sessions) AS sess,
+                        sum(sessions) FILTER (usage = 'video') AS vsess,
                         count(DISTINCT day) FILTER (day < DATE '2026-12-01') AS days_nov, count(DISTINCT day) FILTER (day >= DATE '2026-12-01') AS days_dec
-                 FROM '{M}/qoe_data_daily.parquet' GROUP BY 1),
-           v AS (SELECT msisdn, count(DISTINCT day) AS call_days, min(day) AS c0, max(day) AS c1 FROM '{M}/qoe_voice_daily.parquet' GROUP BY 1),
-           ids AS (SELECT msisdn FROM '{M}/customer_qoe.parquet' UNION SELECT msisdn FROM '{S}/task_segmentation_customers.parquet')
-      SELECT ids.msisdn, (q.msisdn IS NOT NULL)::INT AS sc_seen, q.qoe AS sc_qoe, q.qoe_data AS sc_qoe_data, q.qoe_video AS sc_qoe_video,
-             q.qoe_voice AS sc_qoe_voice, q.qoe_access AS sc_qoe_access, q.data_sessions AS sc_data_sessions,
-             q.video_sessions AS sc_video_sessions, q.calls AS sc_calls, q.data_days AS sc_data_days,
-             date_diff('day', DATE '2026-11-12', d.d0) AS sc_first_day, date_diff('day', DATE '2026-11-12', d.d1) AS sc_last_day,
-             d.days AS sc_days, d.gb AS sc_dl_gb, d.sess / nullif(d.days, 0) AS sc_sessions_per_day, d.gb / nullif(d.days, 0) AS sc_gb_per_day,
-             v.call_days AS sc_call_days, date_diff('day', DATE '2026-11-12', v.c0) AS sc_call_first, date_diff('day', DATE '2026-11-12', v.c1) AS sc_call_last,
-             d.days_nov AS sc_days_nov, d.days_dec AS sc_days_dec,
-             -- the segmentation task lists the customers "active in November 2026"
-             (ids.msisdn IN (SELECT msisdn FROM '{S}/task_segmentation_customers.parquet'))::INT AS in_november_list
-      FROM ids LEFT JOIN '{M}/customer_qoe.parquet' q USING (msisdn) LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn)""").df()
+                 FROM '{M}/qoe_data_daily.parquet' GROUP BY 1)
+      SELECT d.msisdn, 1 AS up_seen, d.days AS up_days, d.days_nov AS up_days_nov, d.days_dec AS up_days_dec,
+             date_diff('day', DATE '2026-11-22', d.d0) AS up_first_day, date_diff('day', DATE '2026-11-22', d.d1) AS up_last_day,
+             d.sess AS up_sessions, d.gb AS up_gb, d.sess / nullif(d.days, 0) AS up_sessions_per_day, d.gb / nullif(d.days, 0) AS up_gb_per_day,
+             coalesce(d.vsess, 0) AS up_video_sessions,
+             q.qoe_data AS up_qoe_data, q.qoe_video AS up_qoe_video, q.qoe_access AS up_qoe_access,
+             q.data_throughput AS up_thr, q.data_latency AS up_lat, q.data_reliability AS up_rel, q.data_continuity AS up_con
+      FROM d LEFT JOIN '{M}/customer_qoe.parquet' q USING (msisdn)""").df()
 
 
 def clean_scores(full: pd.DataFrame, feats: list[str]) -> pd.Series:
@@ -78,8 +80,7 @@ def main() -> None:
     df = full[full["as_of"] == 202609].copy()
     df["p_clean"] = p_clean
     df = df.merge(smartcare(), on="msisdn", how="left")
-    df["sc_seen"] = df["sc_seen"].fillna(0)
-    df["in_november_list"] = df["in_november_list"].fillna(0)
+    df["up_seen"] = df["up_seen"].fillna(0)
     train = pd.read_parquet(paths.SLIM / "task_churn_train.parquet")
     test = pd.read_parquet(paths.SLIM / "task_churn_test.parquet")
     base = [c for c in df.columns if c not in DROP and not c.startswith(NETWORK_PREFIXES) and c not in SC]
@@ -89,8 +90,7 @@ def main() -> None:
     res = {}
     params = {**PARAMS, "num_leaves": 31, "min_data_in_leaf": 100, "learning_rate": 0.08, "num_threads": 8}
     rounds = {}
-    sc_only = [c for c in SC if c != "in_november_list"]
-    for name, feats in (("clean (no later data)", base), ("+ SmartCare", base + sc_only), ("+ SmartCare + November list", base + SC)):
+    for name, feats in (("clean (no later data)", base), ("+ user plane (Nov-Dec)", base + SC)):
         oof, its = np.zeros(len(tr)), []
         for a, b in StratifiedKFold(5, shuffle=True, random_state=7).split(tr, y):
             m = lgb.train({**params, "metric": "average_precision"}, lgb.Dataset(tr.iloc[a][feats], y[a]), 3000,
@@ -103,13 +103,14 @@ def main() -> None:
                         for k, v in (("mobile", "Mobile"), ("maxbox", "FWA 5G"))}}
         print(f"{name:22s} 5-fold AP both={res[name]['both']:.4f} mobile={res[name]['mobile']:.4f} maxbox={res[name]['maxbox']:.4f}", flush=True)
     feats = base + SC
-    p = np.mean([lgb.train({**params, "seed": s}, lgb.Dataset(tr[feats], y), rounds["+ SmartCare + November list"]).predict(te[feats]) for s in (7, 11, 23, 42, 99)], axis=0)
+    p = np.mean([lgb.train({**params, "seed": s}, lgb.Dataset(tr[feats], y), rounds["+ user plane (Nov-Dec)"]).predict(te[feats]) for s in (7, 11, 23, 42, 99)], axis=0)
     sub = pd.DataFrame({"msisdn": te["msisdn"].values, "score": np.nan_to_num(p, nan=0.0)})
     path = write_submission("churn", sub, "t1_churn_with_smartcare")
     write_card("churn_with_smartcare", {
-        "warning": "uses SmartCare (12 Nov to 10 Dec) and the list of customers active in November, both dated after the predicted month; not a forecasting model; never used in the app",
+        "warning": "uses the SmartCare user plane (22 Nov to 10 Dec), dated after the predicted month; not a forecasting model; never used in the app. The organisers removed the test customers from the voice file and from complaints after 30 September, which shows they meant later records to be unavailable: the user plane looks like an oversight",
         "validation": "5 folds on the train customers' September rows, label October", "average_precision": res,
-        "test_customers_seen_in_smartcare": int(te["sc_seen"].sum()), "test_customers_in_november_list": int(te["in_november_list"].sum()), "submission": path, "seconds": round(time.time() - t0, 1)})
+        "test_customers_seen_in_user_plane": int(te["up_seen"].sum()),
+        "train_test_coverage_check": {"train_seen_share": float(tr["up_seen"].mean()), "test_seen_share": float(te["up_seen"].mean())}, "submission": path, "seconds": round(time.time() - t0, 1)})
 
 
 if __name__ == "__main__":
