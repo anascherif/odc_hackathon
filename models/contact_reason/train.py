@@ -4,10 +4,8 @@
 
 Validation is grouped by customer, because a customer is in train or in test, never both.
 
-Neighbour signal: what other customers of the same home site (and of the same product) called
-about shortly before. A burst of technical calls on a site points to an outage. These features
-use labels, so they are rebuilt inside every fold from the training part only; a validation
-contact never sees a label from its own fold, exactly as a test contact never sees a test label.
+Two stages. Stage 1 scores a contact from its own context. Stage 2 adds what stage 1 said about
+the same customer's earlier contacts, because a customer's contacts usually belong to one case.
 
 The metric is macro-F1, so class scores are rescaled after training; the scaling is chosen on
 out-of-fold predictions only.
@@ -18,7 +16,6 @@ import itertools
 import sys
 import time
 
-import duckdb
 import joblib
 import lightgbm as lgb
 import numpy as np
@@ -36,7 +33,6 @@ DROP = {"contact_id", "msisdn", "ts", "mi", "home_site", "in_task", "es"}
 PARAMS = dict(objective="multiclass", num_class=3, learning_rate=0.03, num_leaves=31, min_data_in_leaf=40,
               feature_fraction=0.6, bagging_fraction=0.8, bagging_freq=1, lambda_l2=5.0,
               max_cat_to_onehot=8, cat_smooth=30, verbose=-1, num_threads=8, seed=7)
-WINDOWS = {"1d": 86400, "3d": 259200, "14d": 1209600}
 
 
 def load_context() -> pd.DataFrame:
@@ -44,38 +40,6 @@ def load_context() -> pd.DataFrame:
     for c in CONTACT_CATS:
         df[c] = df[c].astype("category")
     return df
-
-
-def neighbour_features(rows: pd.DataFrame, labelled: pd.DataFrame) -> pd.DataFrame:
-    """For each row: labelled contacts of OTHER customers before it, on the same site and in the same product."""
-    con = duckdb.connect()
-    con.register("r", rows[["contact_id", "msisdn", "home_site", "product", "es"]])
-    con.register("l", labelled[["msisdn", "home_site", "product", "es", "y"]])
-    site = ", ".join(
-        f"count(*) FILTER (l.es >= r.es - {s}) AS nb_site_n_{k}, "
-        f"count(*) FILTER (l.es >= r.es - {s} AND l.y = 0) AS nb_site_tech_{k}, "
-        f"count(*) FILTER (l.es >= r.es - {s} AND l.y = 2) AS nb_site_res_{k}"
-        for k, s in WINDOWS.items())
-    a = con.execute(f"""
-      SELECT r.contact_id, {site}, min(r.es - l.es) FILTER (l.y = 0) AS nb_site_secs_since_tech
-      FROM r JOIN l ON l.home_site = r.home_site AND l.msisdn <> r.msisdn AND l.es < r.es AND l.es >= r.es - 1209600
-      GROUP BY 1""").df()
-    b = con.execute("""
-      SELECT r.contact_id, count(*) AS nb_prod_n_6h, avg((l.y = 0)::INT) AS nb_prod_tech_share_6h,
-             avg((l.y = 2)::INT) AS nb_prod_res_share_6h
-      FROM r JOIN l ON l.product = r.product AND l.msisdn <> r.msisdn AND l.es < r.es AND l.es >= r.es - 21600
-      GROUP BY 1""").df()
-    c = con.execute("""
-      SELECT r.contact_id, count(*) AS nb_prod_n_3d, avg((l.y = 0)::INT) AS nb_prod_tech_share_3d,
-             avg((l.y = 1)::INT) AS nb_prod_com_share_3d
-      FROM r JOIN l ON l.product = r.product AND l.msisdn <> r.msisdn AND l.es < r.es AND l.es >= r.es - 259200
-      GROUP BY 1""").df()
-    out = rows[["contact_id"]].merge(a, on="contact_id", how="left").merge(b, on="contact_id", how="left").merge(c, on="contact_id", how="left")
-    count_cols = [x for x in out.columns if "_n_" in x or "_tech_1d" in x or "_tech_3d" in x or "_tech_14d" in x or "_res_" in x and "share" not in x]
-    out[count_cols] = out[count_cols].fillna(0)
-    for k in WINDOWS:
-        out[f"nb_site_tech_share_{k}"] = out[f"nb_site_tech_{k}"] / out[f"nb_site_n_{k}"].replace(0, np.nan)
-    return out.drop(columns=["contact_id"])
 
 
 def best_scaling(proba: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, float]:
@@ -89,22 +53,34 @@ def best_scaling(proba: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, float]:
     return best_w, float(best)
 
 
-def oof_run(tr: pd.DataFrame, y: np.ndarray, base_feats: list[str], use_nb: bool, seeds=(7,)) -> tuple[np.ndarray, int, list[str]]:
-    oof = np.zeros((len(tr), 3))
-    rounds, feats = [], base_feats
-    for a, b in GroupKFold(n_splits=5).split(tr, y, tr["msisdn"]):
-        xa, xb = tr.iloc[a].reset_index(drop=True), tr.iloc[b].reset_index(drop=True)
-        if use_nb:
-            lab = xa.assign(y=y[a])
-            xa = pd.concat([xa, neighbour_features(xa, lab)], axis=1)
-            xb = pd.concat([xb, neighbour_features(xb, lab)], axis=1)
-            feats = base_feats + [c for c in xa.columns if c.startswith("nb_")]
-        for s in seeds:
-            m = lgb.train({**PARAMS, "seed": s}, lgb.Dataset(xa[feats], y[a]), 2500,
-                          valid_sets=[lgb.Dataset(xb[feats], y[b])], callbacks=[lgb.early_stopping(120, verbose=False)])
-            oof[b] += m.predict(xb[feats]) / len(seeds)
-            rounds.append(m.best_iteration)
-    return oof, int(np.mean(rounds)), feats
+def chain_features(frame: pd.DataFrame, proba: np.ndarray) -> pd.DataFrame:
+    """What the model already said about the same customer's EARLIER contacts.
+
+    In the training data, a customer's consecutive contacts have the same type about 9 times in 10.
+    A test customer has no labels, so the chain carries predictions, never labels, and only from
+    contacts dated before the current one.
+    """
+    d = frame[["contact_id", "msisdn", "es"]].copy()
+    for i, c in enumerate(CLASSES):
+        d[f"p_{c}"] = proba[:, i]
+    d = d.sort_values(["msisdn", "es"])
+    g = d.groupby("msisdn", sort=False)
+    out = d[["contact_id"]].copy()
+    for c in CLASSES:
+        col = f"p_{c}"
+        out[f"own_{col}"] = d[col].values
+        out[f"prev_{col}"] = g[col].shift(1).values
+        csum = g[col].cumsum() - d[col]
+        n = g.cumcount()
+        out[f"mean_prev_{col}"] = (csum / n.replace(0, np.nan)).values
+        out[f"mean_prev3_{col}"] = g[col].transform(lambda x: x.shift(1).rolling(3, min_periods=1).mean()).values
+    out["n_prev_typed"] = g.cumcount().values
+    out["secs_since_prev_typed"] = (d["es"] - g["es"].shift(1)).values
+    return frame[["contact_id"]].merge(out, on="contact_id", how="left").drop(columns=["contact_id"])
+
+
+STAGE2 = dict(objective="multiclass", num_class=3, learning_rate=0.03, num_leaves=15, min_data_in_leaf=60,
+              feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=10.0, verbose=-1, num_threads=8, seed=7)
 
 
 def main(argv: list[str]) -> None:
@@ -113,57 +89,74 @@ def main(argv: list[str]) -> None:
     train = pd.read_parquet(paths.SLIM / "task_contact_reason_train.parquet")
     test = pd.read_parquet(paths.SLIM / "task_contact_reason_test.parquet")
     base_feats = [c for c in ctx.columns if c not in DROP]
-    tr = train[["contact_id", "type_reclamation", "label_source"]].merge(ctx, on="contact_id", how="left")
-    te = test[["contact_id"]].merge(ctx, on="contact_id", how="left")
+    tr = train[["contact_id", "type_reclamation", "label_source"]].merge(ctx, on="contact_id", how="left").reset_index(drop=True)
+    te = test[["contact_id"]].merge(ctx, on="contact_id", how="left").reset_index(drop=True)
     y = tr["type_reclamation"].map({c: i for i, c in enumerate(CLASSES)}).values
+    folds = list(GroupKFold(n_splits=5).split(tr, y, tr["msisdn"]))
+    seeds = (7, 11, 23)
 
-    variants = {}
-    for name, use_nb in (("context only", False), ("context + neighbours", True)):
-        oof, rounds, feats = oof_run(tr, y, base_feats, use_nb)
-        w, tuned = best_scaling(oof, y)
-        variants[name] = dict(oof=oof, rounds=rounds, feats=feats, w=w, tuned=tuned,
-                              raw=float(f1_score(y, oof.argmax(1), average="macro")), use_nb=use_nb)
-        print(f"{name:22s} OOF macro-F1 raw={variants[name]['raw']:.4f} tuned={tuned:.4f} rounds={rounds} weights={w.tolist()}", flush=True)
-    name = max(variants, key=lambda k: variants[k]["tuned"])
-    v = variants[name]
-    oof3, rounds3, _ = oof_run(tr, y, base_feats, v["use_nb"], seeds=(7, 11, 23))
-    w3, tuned3 = best_scaling(oof3, y)
-    print(f"chosen: {name}; with 3 seeds tuned={tuned3:.4f}")
-    pred = (oof3 * w3).argmax(1)
+    # stage 1: the contact alone, from its context
+    oof1 = np.zeros((len(tr), 3))
+    rounds1 = []
+    for a, b in folds:
+        for s in seeds:
+            m = lgb.train({**PARAMS, "seed": s}, lgb.Dataset(tr.iloc[a][base_feats], y[a]), 2500,
+                          valid_sets=[lgb.Dataset(tr.iloc[b][base_feats], y[b])], callbacks=[lgb.early_stopping(120, verbose=False)])
+            oof1[b] += m.predict(tr.iloc[b][base_feats]) / len(seeds)
+            rounds1.append(m.best_iteration)
+    w1, f1_stage1 = best_scaling(oof1, y)
+    print(f"stage 1 (context)          OOF macro-F1 raw={f1_score(y, oof1.argmax(1), average='macro'):.4f} tuned={f1_stage1:.4f}", flush=True)
+    n1 = int(np.mean(rounds1) * 1.1) + 1
+    models1 = [lgb.train({**PARAMS, "seed": s}, lgb.Dataset(tr[base_feats], y), n1) for s in seeds]
+    p1_te = np.mean([m.predict(te[base_feats]) for m in models1], axis=0)
+
+    # stage 2: add what stage 1 said about the same customer's earlier contacts
+    ch_tr, ch_te = chain_features(tr, oof1), chain_features(te, p1_te)
+    extra = ["product", "hour", "prior_contacts", "prior_in_task", "secs_since_prev", "month_index"]
+    x2_tr = pd.concat([ch_tr, tr[extra]], axis=1)
+    x2_te = pd.concat([ch_te, te[extra]], axis=1)
+    feats2 = list(x2_tr.columns)
+    oof2 = np.zeros((len(tr), 3))
+    rounds2 = []
+    for a, b in folds:
+        for s in seeds:
+            m = lgb.train({**STAGE2, "seed": s}, lgb.Dataset(x2_tr.iloc[a], y[a]), 2000,
+                          valid_sets=[lgb.Dataset(x2_tr.iloc[b], y[b])], callbacks=[lgb.early_stopping(100, verbose=False)])
+            oof2[b] += m.predict(x2_tr.iloc[b]) / len(seeds)
+            rounds2.append(m.best_iteration)
+    w2, f1_stage2 = best_scaling(oof2, y)
+    print(f"stage 2 (+ earlier calls)  OOF macro-F1 raw={f1_score(y, oof2.argmax(1), average='macro'):.4f} tuned={f1_stage2:.4f}", flush=True)
+
+    use2 = f1_stage2 > f1_stage1
+    oof, w = (oof2, w2) if use2 else (oof1, w1)
+    if use2:
+        n2 = int(np.mean(rounds2) * 1.1) + 1
+        models2 = [lgb.train({**STAGE2, "seed": s}, lgb.Dataset(x2_tr, y), n2) for s in seeds]
+        p_te = np.mean([m.predict(x2_te) for m in models2], axis=0)
+    else:
+        models2, p_te = [], p1_te
+    pred = (oof * w).argmax(1)
     per_class = dict(zip(CLASSES, f1_score(y, pred, average=None).round(4).tolist()))
     by_product = {p: float(f1_score(y[(tr["product"] == p).values], pred[(tr["product"] == p).values], average="macro")) for p in ("mobile", "maxbox")}
     crm = (tr["label_source"] == "crm").values
     majority = float(f1_score(y, np.zeros_like(y), average="macro"))
-    print(f"per class {per_class}  by product {by_product}")
+    print(f"chosen: {'stage 2' if use2 else 'stage 1'}  per class {per_class}  by product {by_product}")
 
-    # final fit on every training contact; test contacts see the labels of all training customers
-    xtr, xte = tr.reset_index(drop=True), te.reset_index(drop=True)
-    feats = base_feats
-    if v["use_nb"]:
-        lab = xtr.assign(y=y)
-        xtr = pd.concat([xtr, neighbour_features(xtr, lab)], axis=1)
-        xte = pd.concat([xte, neighbour_features(xte, lab)], axis=1)
-        feats = base_feats + [c for c in xtr.columns if c.startswith("nb_")]
-    n_rounds = int(rounds3 * 1.1) + 1
-    p_te = np.zeros((len(xte), 3))
-    models = []
-    for s in (7, 11, 23):
-        m = lgb.train({**PARAMS, "seed": s}, lgb.Dataset(xtr[feats], y), n_rounds)
-        p_te += m.predict(xte[feats]) / 3
-        models.append(m)
     (paths.MODELS / "contact_reason").mkdir(parents=True, exist_ok=True)
-    joblib.dump({"models": models, "features": feats, "classes": CLASSES, "class_weights": w3.tolist()},
-                paths.MODELS / "contact_reason" / "contact_reason.joblib")
-    sub = pd.DataFrame({"contact_id": xte["contact_id"].values, "type_reclamation": [CLASSES[i] for i in (p_te * w3).argmax(1)]})
-    imp = pd.Series(models[0].feature_importance("gain"), index=feats).sort_values(ascending=False)
+    joblib.dump({"stage1": models1, "stage2": models2, "features": base_feats, "features2": feats2,
+                 "classes": CLASSES, "class_weights": w.tolist()}, paths.MODELS / "contact_reason" / "contact_reason.joblib")
+    sub = pd.DataFrame({"contact_id": te["contact_id"].values, "type_reclamation": [CLASSES[i] for i in (p_te * w).argmax(1)]})
+    imp = pd.Series(models1[0].feature_importance("gain"), index=base_feats).sort_values(ascending=False)
     card = {
-        "task": "T3 contact reason", "classes": CLASSES, "validation": "5 folds grouped by customer; neighbour-label features rebuilt inside each fold",
-        "train_rows": int(len(tr)), "variants_oof_macro_f1": {k: {"raw": d["raw"], "tuned": d["tuned"]} for k, d in variants.items()},
-        "chosen": name, "oof_macro_f1_tuned_3_seeds": tuned3, "always_technique_macro_f1": majority,
-        "class_weights": w3.tolist(), "per_class_f1": per_class, "macro_f1_by_product": by_product,
+        "task": "T3 contact reason", "classes": CLASSES, "validation": "5 folds grouped by customer",
+        "train_rows": int(len(tr)), "oof_macro_f1_stage1": f1_stage1, "oof_macro_f1_stage2": f1_stage2,
+        "chosen": "stage 2" if use2 else "stage 1", "always_technique_macro_f1": majority,
+        "class_weights": w.tolist(), "per_class_f1": per_class, "macro_f1_by_product": by_product,
         "macro_f1_on_crm_labels": float(f1_score(y[crm], pred[crm], average="macro")) if crm.sum() else None,
-        "crm_labelled_rows": int(crm.sum()), "rounds": n_rounds, "n_features": len(feats),
-        "top_features_by_gain": [{"feature": f, "gain_share": round(float(g / imp.sum()), 4)} for f, g in imp.head(20).items()],
+        "crm_labelled_rows": int(crm.sum()), "n_features_stage1": len(base_feats),
+        "tested_without_gain": ["what neighbours on the same site called about in the days before (rebuilt per fold)"],
+        "note": "stage 2 uses stage-1 predictions for the same customer's earlier contacts; no label and no later contact is used",
+        "top_features_stage1_by_gain": [{"feature": f, "gain_share": round(float(g / imp.sum()), 4)} for f, g in imp.head(20).items()],
         "predicted_test_distribution": sub["type_reclamation"].value_counts().to_dict(),
         "seconds": round(time.time() - t0, 1),
     }
