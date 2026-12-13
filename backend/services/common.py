@@ -33,7 +33,7 @@ PRESETS = {
     },
     "silent": {
         "name": "Silent sufferers: QoE below 65, no complaint in 3 months, high churn risk",
-        "sql": "qoe < 65 AND complaints_3m = 0 AND churn_p >= (SELECT quantile_cont(churn_p, 2/3) FROM customer_scores)",
+        "sql": "is_silent",  # D15 flag in real mode; on mock data the same rule computed in the view
         "action": "Proactive care call before they leave",
     },
 }

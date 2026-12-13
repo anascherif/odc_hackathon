@@ -8,7 +8,7 @@ from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .. import audit, store
 from ..deps import query
@@ -118,6 +118,13 @@ Code = Annotated[Optional[str], Field(max_length=80)]
 class FiltersIn(BaseModel):
     """The same filters as the read endpoints, typed: a list or an object where a code is expected is a 422, not a 500."""
     model_config = ConfigDict(extra="ignore")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _empty_is_unset(cls, v):
+        # the screens send "" for a filter left on "All", as the read endpoints accept: it means unset
+        return {k: (None if x == "" else x) for k, x in v.items()} if isinstance(v, dict) else v
+
     product: Code = None
     gov: Code = None
     deleg: Code = None
