@@ -1,0 +1,38 @@
+# Every threshold and weight used by the scores. No number lives in the formula code.
+# source: brief = the brief's example; team = the team's proposal (the organisers' dictionary is not in the lot);
+#         data  = set from the distribution measured on the full files.
+
+grid:                       # score /100 -> label (the brief's grid); action threshold below 65
+  very_good: 90
+  satisfactory: 80
+  degraded: 65
+  strongly_degraded: 50
+
+global_weights: {behaviour: 0.4, qos: 0.2, qoe: 0.4}      # source: brief
+
+qoe:
+  min_sessions: 20          # data sessions needed to score a usage (source: team)
+  min_calls: 5              # calls needed to score voice (source: team)
+  usage_weights:
+    mobile: {data: 50, voice: 30, video: 20}
+    maxbox: {access: 40, data: 40, video: 20}
+  data:                     # browsing and other data sessions
+    weights: {throughput: 35, latency: 25, reliability: 25, continuity: 15}
+    throughput:
+      min_traffic_kb: 500   # smaller sessions do not measure speed (source: team)
+      good_ratio: 0.8       # share of the reference (source: brief)
+      degraded_ratio: 0.5
+    latency_rtt_ms: {good: 50, degraded: 100}              # source: brief, applied to round-trip time
+    reliability:
+      loss_pct: {good: 1, degraded: 3}                     # source: team
+      retrans_pct: {good: 2, degraded: 5}
+  video:                    # sessions whose service type is Video Streaming
+    weights: {throughput: 50, no_stall: 20, reliability: 15, latency: 15}
+    throughput_kbps: {min_traffic_kb: 2000, good: 5000, degraded: 2500}   # HD / SD (source: team)
+    stalls: {good: 0, degraded: 1}                         # stalls in the session (source: team)
+  access:                   # Maxbox access proxy (source: brief's weights)
+    weights: {availability: 40, stability: 30, throughput: 30}
+    stability_cells_per_day: {good: 2, degraded: 4}        # a fixed box should stay on its cell (source: team)
+  voice:                    # brief's weights without audio quality, kept in proportion
+    weights: {setup: 43, delay: 21, no_drop: 36}
+    delay_ms: {good: 3000, degraded: 6000}                 # source: brief
