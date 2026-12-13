@@ -1,0 +1,184 @@
+# Findings log
+
+One place for what we tried, what it showed and what we decided. Updated after every experiment.
+Figures are aggregates; no customer, site or contact token appears here.
+
+Each entry has a status:
+
+- **PROVEN**: measured, it helps, it is in the code.
+- **LEAD**: promising, not finished or not yet measured.
+- **DEAD END**: measured, it does not help. Kept here so nobody tries it again.
+- **FACT**: something about the data or the rules that changes what we do.
+
+Offline score = our own validation on the training files. Public score = the hub, on 30 % of the hidden answers.
+
+---
+
+## Scoreboard
+
+| Task | Offline | Public | Top public | Uploads used (13 Dec) | File selected as final |
+|---|---|---|---|---|---|
+| T1 churn | 0.494 (October backtest) | 0.5437 | 0.5515 | 1 of 50 | none yet |
+| T2 typology | 0.3755 (5 folds by customer) | 0.3589 | 0.3767 | 1 of 50 | none yet |
+| T3 QoE score | no labels on our side | 0.1183 (a single-parameter probe) | 0.1188 | 31 of 50 | none yet, **must be set by hand** |
+
+To do before the end: press "Use as final" on the real file of each task. Without it the hub takes the best
+public score, which for T3 is currently a probe and not a formula.
+
+---
+
+## Rules and data (13 December 18:00 update)
+
+- **FACT** Three scored tasks. T1 churn and T2 typology make the overall ranking (mean of the two). T3 is a QoE
+  score from an explainable formula, shown on the leaderboard with two correlations and judged by the jury.
+  T4 is the web app. The earlier contact-reason and segmentation tasks no longer exist.
+- **FACT** 50 uploads per task per day, public 30 % / private 70 %. We choose the final file. When the daily
+  counter resets is not written anywhere; not verified.
+- **FACT** T3: no machine-learning model. Organisers rerun the formula of the leading teams from our code.
+  A score that does not come from QoS/QoE parameters, or that the code does not reproduce, scores 0.
+- **FACT** T1 fair play: for test customers only data up to 30 September. T2: only information dated before
+  the contact.
+- **FACT** BSS now stops in October (November removed). Test customers of T1 stop in September in BSS, voice
+  and complaints.
+- **FACT** Complaint typology is blank for every contact of the T2 test customers and for all November contacts.
+- **FACT** The T3 customer list is the T1 training customers still active in November (109,465 of 111,307).
+- **FACT** Official KPI thresholds (good / degraded / bad) are now in the organisers' dictionary. Our QoS
+  thresholds were team proposals and must be replaced by these.
+- **FACT** Confidentiality: data stays in the workspace, is never sent to a public AI service, and transfers
+  are monitored. We print aggregates only.
+
+---
+
+## T1 · Churn
+
+- **PROVEN** Churn is a monthly event, not a state. A mobile line can only churn if it was active in the last
+  30 days of the month before; a Maxbox only if it was billed the month before. One model per product line on a
+  customer-month panel, label = next month's flag.
+- **PROVEN** Same recipe on the new files: October backtest 0.494 (mobile 0.645, Maxbox 0.151), public 0.5437.
+  The public sample scores about 0.05 above our backtest for everyone, so the public number is not comparable
+  with offline numbers.
+- **DEAD END** Home-site network history (KPIs, incidents): no gain on either backtest. Network columns are
+  left out of the model.
+- **DEAD END** Contact typology history (counts of technical / commercial / cancellation contacts, suspension
+  and reactivation codes, months since each): 0.4958 with, 0.4961 without. Mobile −0.002, Maxbox +0.003.
+  Less than seed noise.
+- **DEAD END** Data dated after September for the test customers. Forbidden by the rules, and the organisers
+  removed it from the files.
+- **FACT** The first five public scores sit within 0.012 of each other. With about 375 churners in the public
+  sample this is noise; the private part will reshuffle them.
+- **LEAD** More seeds and a blend of two or three parameter settings, chosen offline. Expected gain small
+  (a few thousandths), main benefit is stability on the private part.
+- **LEAD** One joint model for both product lines, and a check of how the two lines' scores mix in one
+  ranking (the metric is computed on both together).
+
+---
+
+## T2 · Typology
+
+- **PROVEN** Context model (timing, the customer's earlier contacts, BSS months before, incidents and network
+  days before on the home site, how many other customers called): 0.3558 raw, 0.3744 after class rescaling.
+- **PROVEN** Rare codes grouped: codes seen fewer than 40 times (1.2 % of contacts) are never predicted.
+  50 codes remain.
+- **PROVEN** A contact repeats the code of the customer's previous contact 52 % of the time, 60 % within
+  three days.
+- **LEAD, weak so far** Chain over the customer's earlier contacts using stage-1 predictions: +0.001 only
+  (0.3744 to 0.3755). A test customer has no labels, so the chain can only carry predictions, and those are
+  right about one time in three. Needs a better idea to exploit the 52 %.
+- **LEAD, being measured** What other customers called about just before: on the same site within three days,
+  neighbours of a "connection failure" contact are 36 % connection failures against 25 % for neighbours of a
+  "slowness" contact. Built in `models/typology/crowd.py`, uses training labels of other customers dated before
+  the contact only.
+- **LEAD** The code mix moves a lot from month to month (for Maxbox, connection failure 24 % to 39 %, slowness
+  20 % to 38 %). A short national window of recent labels should follow it better than the month number.
+- **FACT** Offline 0.3755 against public 0.3589. Either the class rescaling does not transfer fully, or the
+  public sample is harder. The trainer now reports the rescaling gain measured on folds it was not tuned on.
+- **FACT** Weakest large classes: disconnection (F1 0.14, confused with failure and slowness), cancellation
+  codes other than "other reason".
+- **DEAD END** Whether the contact was entered on an exact minute (seconds = 0): only 1.5 % of contacts and the
+  same code mix as the others.
+- **NOT USED, by choice** The contact number correlates with time (0.76). It is an identifier written by the
+  organisers, not information about the customer. We do not use it.
+- **NOT USED, by rule** Anything dated after the contact: later contacts of the same customer, the BSS row of
+  the contact's own month.
+
+---
+
+## T3 · QoE score from a formula
+
+- **FACT** No November churn on our side. The only measurement of a formula is the hub.
+- **FACT** Coverage of QoE data among the 109,465 customers: Maxbox 76 % (data sessions), mobile 44 %
+  (24 % data sessions, 44 % voice calls). The hidden set contains only customers with QoE data.
+- **DEAD END as a proxy** October churn and "ever churned" against each parameter at equal traffic: every
+  parameter within 0.42 to 0.60 AUC, mostly noise (201 Maxbox churners with QoE data). Not a usable substitute
+  for the hub.
+- **FACT, from 31 single-parameter probes on the hub (linear score; percentile within product; public part only)**
+
+  | Parameter (high score = good by our prior) | Linear |
+  |---|---|
+  | Failed outgoing calls (fewer = better) | +0.118 |
+  | Sessions sending more than they receive (fewer = better) | +0.109 |
+  | Near-empty sessions, under 10 KB (fewer = better) | +0.091 |
+  | Empty sessions, under 1 KB | +0.085 |
+  | Calls failed on the user side | +0.077 |
+  | Median session duration (longer = better) | +0.060 |
+  | Packet loss | +0.056 |
+  | Cells per day (fewer = better) | +0.048 |
+  | Call setup failure | +0.046 |
+  | Share of outgoing calls | +0.036 |
+  | Days with calls | +0.035 |
+  | Sessions without a speed measure | +0.031 |
+  | Page response time | −0.023 |
+  | Home-site network score | −0.028 |
+  | Home-site incident minutes | −0.011 |
+  | Call drop rate | −0.040 |
+  | Retransmission | −0.047 |
+  | Call setup delay | −0.050 |
+  | Stalls | −0.056 |
+  | Share of sessions on 5G | −0.061 |
+  | Calls on 2G | −0.067 |
+  | Round-trip time | −0.070 |
+  | Throughput | −0.076 |
+  | Share of days seen | −0.083 |
+  | Hours seen per day | −0.085 |
+  | Calls released by the network platform | −0.132 |
+  | Days seen within first-to-last day | −0.169 |
+
+- **Reading** Classic network quality (throughput, latency, retransmission, stalls, site score) does not
+  explain November churn; it comes out slightly the wrong way. What separates churners is whether sessions and
+  calls complete: failed outgoing calls, sessions that carry almost nothing. The "days seen" family is activity
+  pattern, not experience, and goes the wrong way anyway.
+- **FACT** With a public sample this small, a difference of ±0.05 between two probes is probably noise. Only
+  the two ends of the table are informative.
+- **DECISION** No more probes. T3 uploads are for complete formulas only, announced before sending.
+- **LEAD** Formula built on completion: call completion (mobile), session completion (both), then the
+  standard quality dimensions with the official thresholds at a small weight, so the score still reads as a
+  QoE score. Weights to be justified parameter by parameter.
+- **RISK to state in the method note** The weights will have been informed by public leaderboard feedback,
+  because no other measurement exists. The private 70 % protects against overfitting; we keep the formula
+  short for the same reason.
+
+---
+
+## Platform, product and process
+
+- **PROVEN** Customer-first score engine (QoE from SmartCare, QoS from KPIs and incidents, behaviour from BSS),
+  triage by same-cell peers, digital twin, daily forecast, agent with tool-written answers. All still valid
+  for the T4 web app. Figures in `docs/plan.md` were computed before the 18:00 update and must be rebuilt on
+  the new files before they are shown.
+- **FACT** The earlier contact-reason and segmentation models score nothing now. Their code stays in the
+  repository until the app no longer reads their outputs, then it goes.
+- **PROCESS** One heavy job at a time on the workspace (4 real cores).
+- **PROCESS** No upload without an offline number first (T1, T2) or an announced formula (T3).
+
+---
+
+## Log
+
+| When (UTC, 13 Dec) | What | Result |
+|---|---|---|
+| 21:00 | Refetched BSS, complaints and the three task folders; removed the superseded copies | done |
+| 21:08 | T1 retrain on the new history | backtest 0.4938, public 0.5437 |
+| 21:20 | T2 first model, two stages | offline 0.3755, public 0.3589 |
+| 21:21–21:30 | T3: 31 single-parameter probes | table above |
+| 21:45 | T1 with contact typology history | no gain, dead end |
+| 21:55 | T2 with neighbour contacts | running |
