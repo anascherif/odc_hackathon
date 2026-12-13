@@ -1,0 +1,14 @@
+# The five standard fixes of the digital twin.
+# recovery: share of the congestion recovered, from the reference rule engine (Orange DRS deck values).
+#           load x (1 - recovery), users x (1 - recovery), user throughput x (1 + recovery).
+# scope:    degraded = only the site's 4G cells that are not classed good on load or throughput
+#           all      = every 4G cell of the site
+# cost_tnd: ASSUMPTION, not in the data. Editable in the app; shown as an assumption.
+fixes:
+  load_rebalancing:      {label: "Load rebalancing",        recovery: 0.40, scope: degraded, cost_tnd: 2000,   capex: false}
+  neighbour_optimisation: {label: "Neighbour optimisation",  recovery: 0.35, scope: degraded, cost_tnd: 3000,   capex: false}
+  tilt:                  {label: "Tilt adjustment",         recovery: 0.15, scope: degraded, cost_tnd: 1500,   capex: false}
+  add_band:              {label: "Add band (carrier)",      recovery: 0.50, scope: all,      cost_tnd: 120000, capex: true}
+  add_sector:            {label: "Add sector",              recovery: 0.85, scope: all,      cost_tnd: 250000, capex: true}
+# physical bounds applied after every fix (plausibility guardrail)
+bounds: {dl_prb_load_pct: [1, 100], dl_user_thr_mbps: [0.1, 150], avg_rrc_users: [0, 1000], avg_ue_queued_dl: [0, 100]}
