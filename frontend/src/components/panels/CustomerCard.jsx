@@ -27,7 +27,7 @@ function UsageQoE({ c }) {
             <span className="icon">{icon}</span>
             <span className="lbl">{label}<small>{w} %</small></span>
             <div className="track">{isNum(v) && <div className="fill" style={{ width: `${v}%`, background: g.c }} />}<i style={{ left: '65%' }} /></div>
-            <strong style={{ color: g.c }}>{isNum(v) ? Math.round(v) : 'n.e.'}</strong>
+            <strong className="nv-ink" style={{ '--c': g.c }}>{isNum(v) ? Math.round(v) : 'n.e.'}</strong>
           </div>
         );
       })}

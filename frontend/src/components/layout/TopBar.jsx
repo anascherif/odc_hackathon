@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useState } from 'react';
 import { useFilters } from '@/state/filters';
+import { useTheme } from '@/state/theme';
 
 export const TABS = [
   ['/', 'Executive', 'space_dashboard'],
@@ -54,6 +55,17 @@ export default function TopBar({ title }) {
         <span className="icon">search</span>
         <input placeholder="Customer, MSI token or site" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search a customer or site" />
       </form>
+      <ThemeButton />
     </header>
+  );
+}
+
+function ThemeButton() {
+  const { theme, toggle } = useTheme();
+  const next = theme === 'light' ? 'dark' : 'light';
+  return (
+    <button type="button" className="nv-theme-btn" onClick={toggle} title={`Switch to the ${next} theme`} aria-label={`Switch to the ${next} theme`}>
+      <span className="icon" style={{ fontSize: 18 }}>{theme === 'light' ? 'dark_mode' : 'light_mode'}</span>
+    </button>
   );
 }

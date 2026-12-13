@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CategoryScale, Chart as ChartJS, Filler, LinearScale, LineElement, PointElement, Tooltip } from 'chart.js';
 import { Line } from 'react-chartjs-2';
 import { isNum, pct } from '@/lib/format';
+import { useTheme } from '@/state/theme';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip);
 
@@ -14,6 +15,7 @@ const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 
 /** National weekly series: play it, read any week, open an event's before / after. */
 export default function Timeline({ rows, labels, forecast = [], effects = [] }) {
+  const { c } = useTheme();
   const [metric, setMetric] = useState('score');
   const [cursor, setCursor] = useState(rows.length - 1);
   const [playing, setPlaying] = useState(false);
@@ -53,12 +55,12 @@ export default function Timeline({ rows, labels, forecast = [], effects = [] }) 
         ctx.beginPath(); ctx.arc(px, a.top + 8, 4, 0, Math.PI * 2); ctx.fill();
       });
       const cx = x.getPixelForValue(chart.$cursor ?? 0);
-      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1;
+      ctx.strokeStyle = c.ref; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(cx, a.top); ctx.lineTo(cx, a.bottom); ctx.stroke();
       ctx.restore();
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [rows]);
+  }), [rows, c]);
 
   const chartRef = useRef(null);
   useEffect(() => { if (chartRef.current) { chartRef.current.$cursor = cursor; chartRef.current.update('none'); } }, [cursor, metric]);
@@ -77,7 +79,7 @@ export default function Timeline({ rows, labels, forecast = [], effects = [] }) 
   const data = {
     labels: [...rows.map((r) => fmtWeek(r.week)), ...fc.map((f) => fmtWeek(f.week))],
     datasets: [...fcSets,
-      { data: pad(values), borderColor: 'rgba(255,255,255,.14)', borderWidth: 1.5, pointRadius: 0, tension: 0.35 },
+      { data: pad(values), borderColor: c.line, borderWidth: 1.5, pointRadius: 0, tension: 0.35 },
       { data: pad(played), borderColor: m.colour, borderWidth: 2.5, pointRadius: 0, tension: 0.35, fill: 'origin',
         backgroundColor: (c) => { const { ctx, chartArea } = c.chart; if (!chartArea) return 'transparent'; const g = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom); g.addColorStop(0, `${m.colour}55`); g.addColorStop(1, `${m.colour}00`); return g; } },
     ],
@@ -95,8 +97,8 @@ export default function Timeline({ rows, labels, forecast = [], effects = [] }) 
     },
     plugins: { legend: { display: false }, tooltip: { enabled: false } },
     scales: {
-      x: { grid: { display: false }, ticks: { color: '#7d7d7d', maxTicksLimit: 12, maxRotation: 0, font: { size: 11 } } },
-      y: { min: Math.max(0, lo), max: Math.min(100, hi), grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#7d7d7d', font: { size: 11 } } },
+      x: { grid: { display: false }, ticks: { color: c.tick, maxTicksLimit: 12, maxRotation: 0, font: { size: 11 } } },
+      y: { min: Math.max(0, lo), max: Math.min(100, hi), grid: { color: c.grid }, ticks: { color: c.tick, font: { size: 11 } } },
     },
   };
 

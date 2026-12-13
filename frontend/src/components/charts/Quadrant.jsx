@@ -1,5 +1,6 @@
 import { Chart as ChartJS, LinearScale, PointElement, Tooltip } from 'chart.js';
 import { Scatter } from 'react-chartjs-2';
+import { useTheme } from '@/state/theme';
 
 ChartJS.register(LinearScale, PointElement, Tooltip);
 
@@ -12,21 +13,22 @@ const NAMES = {
 
 /** Network score (x) against customer pain (y), one point per site, sized by impacted customers. */
 export default function Quadrant({ data, onPoint }) {
+  const { c } = useTheme();
   const { qos_green: xT, pain_angry: yT } = data.thresholds;
   const guides = {
     id: 'guides',
     afterDraw(chart) {
       const { ctx, chartArea: a, scales: { x, y } } = chart;
       ctx.save();
-      ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+      ctx.strokeStyle = c.ref; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x.getPixelForValue(xT), a.top); ctx.lineTo(x.getPixelForValue(xT), a.bottom); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(a.left, y.getPixelForValue(yT)); ctx.lineTo(a.right, y.getPixelForValue(yT)); ctx.stroke();
-      ctx.setLineDash([]); ctx.fillStyle = '#9a9a9a'; ctx.font = '600 11.5px "IBM Plex Sans", sans-serif';
-      const c = data.counts;
-      ctx.textAlign = 'left'; ctx.fillText(`${NAMES.red_angry} (${c.red_angry})`, a.left + 6, a.top + 14);
-      ctx.fillText(`${NAMES.red_calm} (${c.red_calm})`, a.left + 6, a.bottom - 6);
-      ctx.textAlign = 'right'; ctx.fillText(`${NAMES.green_angry} (${c.green_angry})`, a.right - 6, a.top + 14);
-      ctx.fillText(`${NAMES.green_calm} (${c.green_calm})`, a.right - 6, a.bottom - 6);
+      ctx.setLineDash([]); ctx.fillStyle = c.tick; ctx.font = '600 11.5px "IBM Plex Sans", sans-serif';
+      const n = data.counts;
+      ctx.textAlign = 'left'; ctx.fillText(`${NAMES.red_angry} (${n.red_angry})`, a.left + 6, a.top + 14);
+      ctx.fillText(`${NAMES.red_calm} (${n.red_calm})`, a.left + 6, a.bottom - 6);
+      ctx.textAlign = 'right'; ctx.fillText(`${NAMES.green_angry} (${n.green_angry})`, a.right - 6, a.top + 14);
+      ctx.fillText(`${NAMES.green_calm} (${n.green_calm})`, a.right - 6, a.bottom - 6);
       ctx.restore();
     },
   };
@@ -40,10 +42,10 @@ export default function Quadrant({ data, onPoint }) {
           maintainAspectRatio: false,
           animation: false,
           scales: {
-            x: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#8a8a8a' }, title: { display: true, color: '#b3b3b3', text: 'Network score of the site (QoS)' } },
-            y: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#8a8a8a' }, title: { display: true, color: '#b3b3b3', text: 'Customer pain: % below 65' } },
+            x: { min: 0, max: 100, grid: { color: c.grid }, ticks: { color: c.tick }, title: { display: true, color: c.tick, text: 'Network score of the site (QoS)' } },
+            y: { min: 0, max: 100, grid: { color: c.grid }, ticks: { color: c.tick }, title: { display: true, color: c.tick, text: 'Customer pain: % below 65' } },
           },
-          plugins: { tooltip: { backgroundColor: '#2b2b2b', borderColor: 'rgba(255,255,255,.15)', borderWidth: 1, padding: 10, callbacks: { label: (c) => `${c.raw.p.site_code} (${c.raw.p.gouvernorat}): QoS ${c.raw.p.qos}, ${c.raw.p.below_65}/${c.raw.p.measured} below 65` } } },
+          plugins: { tooltip: { backgroundColor: c.tipBg, titleColor: c.tipText, bodyColor: c.tipText, borderColor: c.tipBorder, borderWidth: 1, padding: 10, callbacks: { label: (c) => `${c.raw.p.site_code} (${c.raw.p.gouvernorat}): QoS ${c.raw.p.qos}, ${c.raw.p.below_65}/${c.raw.p.measured} below 65` } } },
           onClick: (_, els) => els[0] && onPoint?.(points[els[0].index].p),
         }}
       />

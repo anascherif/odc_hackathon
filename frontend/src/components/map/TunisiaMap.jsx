@@ -211,7 +211,7 @@ function popupNode(title, colour, lines) {
   const t = document.createElement('div');
   t.style.fontWeight = '600'; t.style.marginBottom = '6px'; t.style.color = colour; t.textContent = title;
   const body = document.createElement('div');
-  body.style.fontSize = '12px'; body.style.color = '#a0aec0';
+  body.style.fontSize = '12px'; body.style.color = 'var(--text-2)';
   lines.forEach((line) => { const row = document.createElement('div'); row.textContent = line; body.appendChild(row); });
   root.appendChild(t); root.appendChild(body);
   return root;

@@ -1,5 +1,6 @@
 import { BarElement, CategoryScale, Chart as ChartJS, LinearScale, Tooltip } from 'chart.js';
 import { Bar } from 'react-chartjs-2';
+import { useTheme } from '@/state/theme';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
@@ -8,6 +9,7 @@ const NAMES = { technical: 'Technical', commercial: 'Commercial', termination: '
 
 /** Contacts per month, stacked by family. */
 export default function MonthlyBars({ rows }) {
+  const { c } = useTheme();
   const months = [...new Set(rows.map((r) => r.month))].sort();
   const families = [...new Set(rows.map((r) => r.family))].sort((a, b) => Object.keys(COLOURS).indexOf(a) - Object.keys(COLOURS).indexOf(b));
   const label = (m) => new Date(`${m}-01`).toLocaleDateString('en-GB', { month: 'short' });
@@ -27,8 +29,8 @@ export default function MonthlyBars({ rows }) {
           maintainAspectRatio: false,
           plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
           scales: {
-            x: { stacked: true, grid: { display: false }, ticks: { color: '#7d7d7d' } },
-            y: { stacked: true, beginAtZero: true, grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#7d7d7d', precision: 0 } },
+            x: { stacked: true, grid: { display: false }, ticks: { color: c.tick } },
+            y: { stacked: true, beginAtZero: true, grid: { color: c.grid }, ticks: { color: c.tick, precision: 0 } },
           },
         }}
       />
