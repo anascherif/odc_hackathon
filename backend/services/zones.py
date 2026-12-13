@@ -36,7 +36,10 @@ def verdict_split(f: Filters, extra=None, extra_params=()):
     params = params + list(extra_params)
     rows = query(f"""SELECT verdict, count(*) AS n FROM customer_scores
                      WHERE {where} AND state = 'measured' AND global < 65 GROUP BY verdict""", params)
-    counts = {r["verdict"] or "undetermined": r["n"] for r in rows}
+    counts = {}
+    for r in rows:  # NULL and 'undetermined' are the same verdict: add them, don't let one overwrite the other
+        k = r["verdict"] or "undetermined"
+        counts[k] = counts.get(k, 0) + r["n"]
     total = sum(counts.values()) or 1
     return [{"verdict": v, "n": counts.get(v, 0), "share": round(100 * counts.get(v, 0) / total, 1)} for v in VERDICTS]
 

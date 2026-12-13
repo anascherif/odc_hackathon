@@ -1,0 +1,16 @@
+# NetVision API (FastAPI + DuckDB over Parquet, Postgres for what users create)
+fastapi==0.124.0
+uvicorn==0.37.0
+pydantic==2.14.4
+duckdb==1.4.1
+pyarrow==20.0.0
+psycopg[binary]==3.3.10
+psycopg-pool==3.2.6
+PyYAML==6.0.4
+python-dotenv==1.2.4
+# mock data generator (scripts/make_mock.py) and the digital twin
+numpy==2.2.6
+pandas==2.2.3
+# tests
+pytest==9.2.0
+httpx==0.29.0
