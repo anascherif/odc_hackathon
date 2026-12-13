@@ -260,7 +260,7 @@ def query_metric(metric: str, zone: str = "national", product: str = "all", mont
                "caution": "a forecast, not a certainty; mobile is a sample of customers; Maxbox value uses an assumed price"}
         asked = (month or "").strip().lower()
         other_month = bool(asked) and not any(k in asked for k in ("2026-12", "12/2026", "dec"))
-        lead = f"No forecast exists for {month}; the only forecast is for December 2026. " if other_month else ""
+        lead = "No forecast exists for the month you asked about; the only forecast is for December 2026. " if other_month else ""
         if metric == "expected_churners":
             lo, hi = data.r1(o["churners"] - 1.645 * o["sd"], 0), data.r1(o["churners"] + 1.645 * o["sd"], 0)
             res.update({"expected": data.r1(o["churners"], 0), "range_low": lo, "range_high": hi, "unit": "customers",
