@@ -119,9 +119,9 @@ X1 … X5
 ### D1 · Extract the small tables
 - **Goal:** BSS, complaints, incidents, inventory, dictionaries and task files as Parquet.
 - **Runs on:** EC2.
-- **Reads:** `LOT/bss/*.csv`, `LOT/reclamations/*.csv`, `LOT/incidents/*.csv`, `LOT/inventaire/*.csv`, `LOT/kpi_radio_hourly/kpi_hourly_dictionnaire.csv`, `LOT/smartcare/smartcare_voix_dictionnaire.csv`, `COMP/t1_churn/*`, `COMP/t3_complaints/*`, `COMP/t4_contact_reason/*`, `COMP/t5_segmentation/*`.
+- **Reads:** `LOT/bss/*.csv`, `LOT/reclamations/*.csv`, `LOT/incidents/*.csv`, `LOT/inventaire/*.csv`, `LOT/kpi_radio_hourly/kpi_hourly_dictionnaire.csv`, `LOT/smartcare/smartcare_voix_dictionnaire.csv`, `COMP/t1_churn/*`, `COMP/t2_typology/*`, `COMP/t3_contact_reason/*`, `COMP/t4_segmentation/*`.
 - **Context:** plan Part C (files, false friends); `~/DATA_CATALOG.md` on EC2.
-- **Creates:** `pipeline/extract/small_tables.py`; `data/slim/bss_month`, `complaints_meta` (no text), `complaints_text` (`contact_id`, `motif`, `description` only), `incidents`, `incidents_sites`, `inv_sites`, `inv_cells`, `dict_*`, `task_*`.
+- **Creates:** `pipeline/extract/small_tables.py`; `data/slim/bss_month`, `complaints_meta`, `incidents`, `incidents_sites`, `inv_sites`, `inv_cells`, `dict_*`, `task_*`.
 - **Depends on:** S3.
 - **Done when:** row counts match the catalog's exact counts (complaints 17,224 and 100,834; incidents 15,951 and 27,439; sites 2,634; cells 59,129) and BSS covers 202601 to 202611.
 
@@ -209,7 +209,7 @@ X1 … X5
 ### D11 · Complaint families and flags
 - **Goal:** one family and category per contact, and the brief's two indicators.
 - **Runs on:** EC2.
-- **Reads:** `complaints_meta`, CRM columns `type_reclamation` and `typologie`, `task_contact_reason_train`, predictions from M3 or M4.
+- **Reads:** `complaints_meta`, CRM columns `type_reclamation` and `typologie`, `task_contact_reason_train`, `task_typology_train`, predictions from M3 (family) and M4 (typology, mobile).
 - **Context:** plan Part B (M5 definitions), Part C point 2.
 - **Creates:** `pipeline/insights/complaints.py`; `complaints` (with `family`, `category`, `label_source`), `complaint_flags` (multi-complainer per month, unresolved over two months).
 - **Depends on:** D1; M3 for the contacts without a label.
@@ -300,41 +300,35 @@ Rules for every task here: split by time, publish the test-period score, write a
 - **Depends on:** M1.
 - **Done when:** the backtest (train to August, test on September) is in the card; the submission has 47,750 rows; Gate A is recorded as pass or fail.
 
-### M3 · Complaint classifier, baseline
-- **Goal:** multi-label categories from text with a model the team trains, and a first T3 submission.
+### M3 · Contact reason (task T3)
+- **Goal:** the type of a contact without text (technical, commercial, termination), the T3 submission, and a family for every contact in the app.
 - **Runs on:** EC2.
-- **Reads:** `COMP/t3_complaints/train.csv`, `test.csv`, `complaints_text`.
-- **Context:** plan Part C (task rules: under 1 billion parameters, any LLM API scores 0), Part D "Text and contact models"; `COMP/t3_complaints/README.md`.
-- **Creates:** `models/complaints/train_tfidf.py`, `predict.py`; `data/models/complaints_tfidf`, `submissions/t3_complaints.csv`, predictions for all 118,058 contacts for D11, model card (macro-F1).
-- **Depends on:** D1.
-- **Done when:** validation macro-F1 is in the card and the submission has 8,000 rows in the sample's format.
+- **Reads:** `task_contact_reason_train`, `task_contact_reason_test`, `bss_month`, `complaints_meta`, `incidents_sites`, `qos_site_day`.
+- **Context:** plan Part C (scored tasks, as changed on 13 December), Part D "Text and contact models"; `t3_contact_reason/README.md` in the raw folder.
+- **Creates:** `models/features/contact_context.py`, `models/contact_reason/train.py`, `predict.py`; `submissions/t3_contact_reason.csv`, predictions for all 118,058 contacts for D11, model card (macro-F1 on all labels and on CRM labels).
+- **Depends on:** D1; D9 for the QoS features (a first version can run without them).
+- **Done when:** the submission has 6,000 rows; validation is grouped by customer; a test proves every feature is dated before `contact_time`.
 
-### M4 · Complaint classifier, fine-tuned encoder
-- **Goal:** beat the baseline with a small multilingual encoder.
-- **Runs on:** GPU workspace.
-- **Reads:** the same files as M3.
-- **Context:** plan Part D; the student guide, "Launch a GPU workspace"; M3's validation split (reuse it exactly).
-- **Creates:** `models/complaints/train_encoder.py`; `data/models/complaints_encoder`, a second submission file, an updated card.
-- **Depends on:** M3; a launched GPU workspace; model weights downloadable from it.
-- **Done when:** the encoder's macro-F1 on M3's validation split is reported next to the baseline, and the better model is the one used by D11. The GPU workspace is stopped.
-
-### M5 · Contact reason
-- **Goal:** the type of a contact without its text, and the T4 submission.
+### M4 · Typology (task T2)
+- **Goal:** the CRM typology code of a mobile contact without text, and the T2 submission.
 - **Runs on:** EC2.
-- **Reads:** `COMP/t4_contact_reason/train.csv`, `test.csv`, `bss_month`, `complaints_meta`, `incidents_sites`, `qos_site_day`.
-- **Context:** plan Part D; `COMP/t4_contact_reason/README.md` (only information before `contact_time`; `label_source`).
-- **Creates:** `models/features/contact_context.py`, `models/contact_reason/train.py`, `predict.py`; `submissions/t4_contact_reason.csv`, model card (macro-F1 on all labels and on CRM labels).
-- **Depends on:** D1, D9.
-- **Done when:** the submission has 18,948 rows and a test proves every feature is dated before `contact_time`.
+- **Reads:** `task_typology_train` (549 contacts), `task_typology_test` (250), `task_typology_typologies`, `complaints_meta`, `bss_month`, `incidents_sites`, `qos_site_day`, the family predictions of M3.
+- **Context:** plan Part C (scored tasks), Part D "Typology"; `t2_typology/README.md` in the raw folder.
+- **Creates:** `models/typology/train.py`, `predict.py`; `submissions/t2_typology.csv`, model card (weighted F1, against the 0.024 most-frequent baseline).
+- **Depends on:** M3.
+- **Done when:** the submission has 250 rows with valid codes; validation is grouped by customer; every feature is dated before `creation_date`.
 
-### M6 · Technical-complaint risk and segmentation
-- **Goal:** 8 named segments, each with an action, and the T5 submission.
+### M5 · Technical-complaint risk and segmentation (task T4)
+- **Goal:** 8 named segments, each with an action, and the T4 submission.
 - **Runs on:** EC2.
-- **Reads:** `features_customer_month`, `customer_scores` (QoE, QoS), `complaints`, `COMP/t5_segmentation/customers.csv`.
-- **Context:** plan Part C (task rules: 4 to 10 segments, 1 % minimum per product, data to 30 November), Part D; `COMP/t5_segmentation/README.md`.
-- **Creates:** `models/segmentation/train.py`, `predict.py`, `segments.yaml` (name, one-line description, action); `segment` on `customer_scores`, `submissions/t5_segmentation.csv`, model card (separation AUC, sizes).
-- **Depends on:** M1, D12.
+- **Reads:** `features_customer_month`, `customer_scores` (QoE, QoS), `complaints`, `task_segmentation_customers`.
+- **Context:** plan Part C (task rules: 4 to 10 segments, 1 % minimum per product, data to 30 November), Part D; `t4_segmentation/README.md` in the raw folder.
+- **Creates:** `models/segmentation/train.py`, `predict.py`, `segments.yaml` (name, one-line description, action); `segment` on `customer_scores`, `submissions/t4_segmentation.csv`, model card (separation AUC, sizes).
+- **Depends on:** M1, M3 (families), D12. A first version can run on BSS and complaints alone.
 - **Done when:** the submission has 109,465 rows, every segment is at least 1 % of its product, and no input is dated after 30 November.
+
+### M6 · (merged into M3 to M5)
+- The text classifier and its GPU variant were dropped on 13 December: the organisers removed all complaint text and replaced that task with the typology task.
 
 ### M7 · KPI → QoE transfer model (Gate B)
 - **Goal:** predict a cell's QoE dimension shares from its KPIs, for the twin.
@@ -357,7 +351,7 @@ Rules for every task here: split by time, publish the test-period score, write a
 ### M9 · Predictive CX KPIs
 - **Goal:** predicted complaint rate, repeat rate and churn per site, region and product line.
 - **Runs on:** EC2.
-- **Reads:** `features_customer_month`, `complaints`, `churn_scores`.
+- **Reads:** `features_customer_month`, `complaints`, `churn_scores`, the contact-reason model of M3.
 - **Context:** plan Part D "Predictive CX KPIs".
 - **Creates:** `models/cx_kpi/train.py`, `predict.py`; `cx_kpi_pred` (predicted, observed, range), model card.
 - **Depends on:** M1, M2, D11.
@@ -578,7 +572,7 @@ Every task here reads `design.md` and `user_workflow.md` first, and builds on mo
 - **Goal:** all four tasks submitted.
 - **Reads:** `submissions/*.csv`.
 - **Context:** each task's `README.md` and `sample_submission.csv`.
-- **Depends on:** M2, M3 or M4, M5, M6.
+- **Depends on:** M2, M3, M4, M5.
 - **Done when:** each file is accepted and its public score is noted in the model card.
 
 ### X3 · Hero site and headline numbers

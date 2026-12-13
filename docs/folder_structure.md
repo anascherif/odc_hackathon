@@ -59,13 +59,13 @@ odc_hackathon/
 │   │   └── timeline.py           National series for the timeline
 │   └── run_all.py                Runs the stages in order; each stage can run alone
 │
-├── models/                       Training and scoring. Run on EC2 (encoder: GPU workspace)
+├── models/                       Training and scoring. Run on EC2
 │   ├── features/
 │   │   ├── customer_month.py     Shared feature table, lagged, cut by date
 │   │   └── contact_context.py    Facts known before each contact
 │   ├── churn/                    train.py, predict.py
-│   ├── complaints/               train_tfidf.py, train_encoder.py, predict.py
 │   ├── contact_reason/           train.py, predict.py
+│   ├── typology/                 train.py, predict.py
 │   ├── segmentation/             train.py, predict.py, segments.yaml (names, actions)
 │   ├── transfer/                 KPI → QoE model for the twin
 │   ├── forecast/                 train.py, predict.py, backtest.py
@@ -160,7 +160,7 @@ odc_hackathon/
 2. **One table, one writer.** Each table in `data/marts/` is written by exactly one module. `pipeline/common/paths.py` is the only place that names a path.
 3. **One figure, one function.** A number shown in the UI and the same number given by the agent come from the same function in `backend/services/`.
 4. **Thresholds live in `config/`.** No threshold or weight is written inside a formula module.
-5. **Complaint text has one reader.** Only `models/complaints/` opens `data/slim/complaints_text/`.
+5. **No free text.** The lot contains no complaint text since 13 December; contact types and typologies are labels, read from `complaints`.
 6. **Each folder belongs to one track** (see `tasks.md`, "Who does what"). The AI and data track writes `config/`, `pipeline/`, `models/`, `backend/agent/` and `notebooks/`. The app track writes `backend/` (except `agent/`), `simulation/` and `frontend/`. The two app branches write the same folders separately; one version per task is kept at the merge.
 7. **`reference/` is read-only.** Port what you need; never import from it.
 
