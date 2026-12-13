@@ -18,7 +18,7 @@ def gravity(qoe):
 
 
 def list_customers(f: Filters, sort="priority", limit=50, offset=0):
-    where, params = f.where()
+    where, params = f.where("customer_ref IS NOT NULL")
     total = query_one(f"SELECT count(*) AS n FROM customer_scores WHERE {where}", params)["n"]
     rows = query(f"""SELECT {LIST_COLUMNS} FROM customer_scores WHERE {where}
                      ORDER BY {SORTS.get(sort, SORTS['priority'])} LIMIT ? OFFSET ?""",

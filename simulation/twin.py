@@ -6,12 +6,15 @@ Chain (plan idea 1):
   3. The site health gain moves QoS and, through a transfer coefficient, QoE
      of the customers whose probable verdict is "network". Device and
      customer-side verdicts get no gain: a radio fix does not repair a phone.
-  4. Customers below 65, customers helped and value protected are given low /
+  4. Customers below 65, customers helped and value (churn avoided only if Gate A
+     passed, else the value of the customers lifted) are given low /
      mid / high, from the fix's recovery spread (config/fix_catalog.yaml).
 
 TRANSFER is a placeholder until the KPI → QoE model (task M7) is trained.
 """
-from backend.deps import config, query, query_one
+import json
+
+from backend.deps import ROOT, config, query, query_one
 
 from . import simulator as sim
 
@@ -77,8 +80,18 @@ def plausibility(fix_id, before, after):
     return {"valid": not reasons, "score": max(0, 100 - 25 * len(reasons)), "reasons": reasons}
 
 
-def _impact(customers, health_gain, factor):
-    """Customers below 65 and value protected after the fix, for one point of the range."""
+def gate_a():
+    """Gate A (M2): does network history improve churn prediction? Read from the churn model card.
+    Churn avoided is shown only when it passed; otherwise the twin shows the value of the customers lifted."""
+    card = ROOT / "data" / "models" / "cards" / "churn.json"
+    if not card.exists():
+        return False, "Gate A not run yet: churn avoided is not shown."
+    text = str(json.loads(card.read_text(encoding="utf-8")).get("gate_A", ""))
+    return text.lower().startswith("passed"), f"Gate A {text}"
+
+
+def _impact(customers, health_gain, factor, churn_link):
+    """Customers below 65 and value after the fix, for one point of the range."""
     below, helped, value = 0, 0, 0.0
     for c in customers:
         g = c["global"]
@@ -90,8 +103,12 @@ def _impact(customers, health_gain, factor):
             below += 1
         elif c["global"] < 65:
             helped += 1
-            value += c["value_month"] * 12 * c["churn_p"]
+            v = (c["value_month"] or 0) * 12
+            value += v * (c["churn_p"] or 0) if churn_link else v
     return below, helped, value
+
+
+DEFAULT_TILT = 4  # degrees, used when the data has no tilt for the site (stated in the assumptions)
 
 
 def simulate(site_code, fix_id, cost_tnd=None):
@@ -108,7 +125,9 @@ def simulate(site_code, fix_id, cost_tnd=None):
         return base
 
     state = _state(site)
-    after_state, confidence = sim.run_fix(fix_id, state, {"tilt": site["tilt"], "band": site["band"]},
+    tilt_known = site["tilt"] is not None
+    tilt = site["tilt"] if tilt_known else DEFAULT_TILT  # the KPI files carry no antenna tilt
+    after_state, confidence = sim.run_fix(fix_id, state, {"tilt": tilt, "band": site["band"]},
                                           fix["recovery"], neighbour_load)
     before, after = _fmt(state), _fmt(after_state)
     gain = after["health"] - before["health"]
@@ -118,7 +137,8 @@ def simulate(site_code, fix_id, cost_tnd=None):
     below_now = sum(1 for c in customers if c["global"] < 65)
     lo_f = max(0.0, (fix["recovery"] - fix["spread"]) / fix["recovery"])
     hi_f = (fix["recovery"] + fix["spread"]) / fix["recovery"]
-    rng = {k: _impact(customers, gain, f) for k, f in (("low", lo_f), ("mid", 1.0), ("high", hi_f))}
+    churn_link, gate_text = gate_a()
+    rng = {k: _impact(customers, gain, f, churn_link) for k, f in (("low", lo_f), ("mid", 1.0), ("high", hi_f))}
 
     cost = float(cost_tnd) if cost_tnd is not None else float(fix["cost_tnd"])
     value = {k: round(v[2]) for k, v in rng.items()}
@@ -127,7 +147,7 @@ def simulate(site_code, fix_id, cost_tnd=None):
         **base,
         "confidence": round(confidence, 2),
         "network": {"before": before, "after": after, "health_gain": round(gain, 1),
-                    "band": sim.band_params(site["band"])["name"], "tilt": site["tilt"],
+                    "band": sim.band_params(site["band"])["name"], "tilt": tilt, "tilt_assumed": not tilt_known,
                     "neighbour_load": neighbour_load and round(neighbour_load, 1)},
         "customers": {
             "measured": len(customers), "below_65_now": below_now, "network_below_65": network_below,
@@ -136,13 +156,18 @@ def simulate(site_code, fix_id, cost_tnd=None):
             "helped": {"low": rng["low"][1], "mid": rng["mid"][1], "high": rng["high"][1]},
         },
         "value_protected_tnd": value,
+        "value_basis": "churn_avoided" if churn_link else "value_lifted",
+        "value_label": "Churn value avoided, 12 months" if churn_link else "Value of the customers lifted above 65, 12 months",
+        "gate_a": gate_text,
         "cost_tnd": cost, "cost_is_assumption": True,
         "payback_months": {"low": payback["high"], "mid": payback["mid"], "high": payback["low"]},
         "plausibility": plausibility(fix_id, before, after),
         "assumptions": [f"QoE gain = {TRANSFER} × site health gain (placeholder until the KPI → QoE model).",
                         "Only customers with a probable network verdict gain; device and customer-side verdicts do not.",
-                        "Value protected = 12 months of value × churn probability of the customers lifted above 65.",
-                        f"Range from the fix recovery {fix['recovery']:.0%} ± {fix['spread']:.0%}."],
+                        ("Value = 12 months of value × churn probability of the customers lifted above 65." if churn_link else
+                         "Value = 12 months of value of the customers lifted above 65. Churn avoided is not shown: " + gate_text),
+                        f"Range from the fix recovery {fix['recovery']:.0%} ± {fix['spread']:.0%}."]
+                       + ([f"Antenna tilt not in the data: {DEFAULT_TILT}° assumed."] if not tilt_known else []),
     }
 
 

@@ -56,7 +56,7 @@ export default function CustomerCard({ customerRef, onClose, onToast }) {
             <Ring value={c.global} size={96} />
             <div>
               <div className="mb-1"><ScoreChip value={c.global} state={c.state} label /></div>
-              <div className="mono" style={{ color: c.global < c.global_prev ? 'var(--bad)' : 'var(--good)', fontWeight: 600 }}>{trend(c.global - c.global_prev)} vs previous month</div>
+              {c.global != null && c.global_prev != null && <div className="mono" style={{ color: c.global < c.global_prev ? 'var(--bad)' : 'var(--good)', fontWeight: 600 }}>{trend(c.global - c.global_prev)} vs previous month</div>}
               <div className="caption"><span className="icon" style={{ fontSize: 14 }}>location_on</span> {c.ville}, {c.gouvernorat} · {c.home_site}</div>
               <div className="caption"><span className="icon" style={{ fontSize: 14 }}>devices</span> {c.device_model}</div>
             </div>

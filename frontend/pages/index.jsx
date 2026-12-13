@@ -108,10 +108,11 @@ export default function Executive() {
             <div className="row g-3 mb-3">
               <div className="col-8">
                 <div className="nv-box h-100 mb-0">
-                  <h2><span className="icon">timeline</span>The year, week by week<span className="caption ms-auto">National, {filters.product ? (filters.product === 'maxbox' ? 'Maxbox' : 'Mobile') : 'all product lines'} · measured customers</span></h2>
+                  <h2><span className="icon">timeline</span>The year, week by week<span className="caption ms-auto">{tl.data?.scope === 'Network, all sites' ? 'Network, all sites' : `National, ${filters.product ? (filters.product === 'maxbox' ? 'Maxbox' : 'Mobile') : 'all product lines'} · measured customers`}</span></h2>
                   <Async q={tl} lines={6}>
-                    {(t) => (t.rows.length ? <Timeline key={filters.product || 'all'} rows={t.rows} /> : <Empty icon="timeline">The weekly series appears when timeline_national is built.</Empty>)}
+                    {(t) => (t.rows.length ? <Timeline key={filters.product || 'all'} rows={t.rows} labels={t.labels} /> : <Empty icon="timeline">The weekly series appears when timeline_national is built.</Empty>)}
                   </Async>
+                  {tl.data?.note && <div className="caption mt-2">{tl.data.note}</div>}
                   {tl.data?.forecast_note && <div className="caption mt-2"><span className="icon" style={{ fontSize: 14, verticalAlign: -2 }}>schedule</span> {tl.data.forecast_note}</div>}
                 </div>
               </div>
@@ -164,7 +165,7 @@ export default function Executive() {
                 <div className="nv-box h-100 mb-0">
                   <h2><span className="icon">location_on</span>Governorates to look at first<Link href="/zones" className="ms-auto" style={{ fontSize: 13 }}>Open the map</Link></h2>
                   <table className="nv-table">
-                    <thead><tr><th>Governorate</th><th className="num">Below 65</th><th className="num">Impacted</th><th className="num">Score</th><th className="num">Trend</th><th className="num">Value at risk</th></tr></thead>
+                    <thead><tr><th>Governorate</th><th className="num">Below 65</th><th className="num">Impacted</th><th className="num">Score</th>{d.top_zones.some((z) => z.trend != null) && <th className="num">Trend</th>}<th className="num">Value at risk</th></tr></thead>
                     <tbody>
                       {d.top_zones.map((z) => (
                         <tr key={z.id} className="click" onClick={() => router.push(`/zones?g=${z.id}`)}>
@@ -172,7 +173,7 @@ export default function Executive() {
                           <td className="num"><BucketChip bucket={z.bucket} share={z.share_below_65} /></td>
                           <td className="num">{num(z.below_65)}</td>
                           <td className="num"><ScoreChip value={z.mean_score} /></td>
-                          <td className="num mono" style={{ color: z.trend < 0 ? 'var(--bad)' : 'var(--good)' }}>{trend(z.trend)}</td>
+                          {d.top_zones.some((x) => x.trend != null) && <td className="num mono" style={{ color: z.trend < 0 ? 'var(--bad)' : 'var(--good)' }}>{trend(z.trend)}</td>}
                           <td className="num">{tnd(z.priority_tnd)}</td>
                         </tr>
                       ))}

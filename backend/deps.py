@@ -18,17 +18,98 @@ AUDIT_FILE = ROOT / "data" / "audit" / "audit.jsonl"
 
 # Tables the app reads. Missing ones are reported by /api/health, not fatal.
 TABLES = ["customer_scores", "dim_site", "kpi_site", "complaints", "timeline_national"]
+# Real marts (docs/data_tables.md, ai branch) the real-mode adapter also exposes as m_<name>.
+REAL_EXTRA = ["priority_sites", "site_quadrant", "silent_sufferers", "complaint_check", "device_effects",
+              "qos_site_week", "qos_site_day", "churn_scores"]
 
 _con = None
 _lock = threading.Lock()
+_present = set()
+
+OWNER_ACTION = """
+    CASE t.verdict WHEN 'network' THEN 'Radio team' WHEN 'device' THEN 'Commercial'
+                   WHEN 'customer_side' THEN 'Customer care' END AS owner,
+    CASE t.verdict WHEN 'network' THEN 'Curative fix on the site (simulate in the twin)'
+                   WHEN 'device' THEN 'Device or box replacement offer'
+                   WHEN 'customer_side' THEN 'Call back with an adapted plan or top-up'
+                   WHEN 'undetermined' THEN 'None proposed: not enough data' END AS action"""
+
+
+def _real_views(con, d):
+    """Build the views the API reads (same names and columns as the mock) from the real marts."""
+    f = lambda t: f"read_parquet('{(d / f'{t}.parquet').as_posix()}')"
+    has = lambda t: (d / f"{t}.parquet").exists()
+    for t in REAL_EXTRA:
+        if has(t):
+            con.execute(f"CREATE VIEW m_{t} AS SELECT * FROM {f(t)}")
+            _present.add(f"m_{t}")
+    if has("dim_site"):
+        con.execute(f"""CREATE TABLE dim_site AS
+            SELECT site_code, gov_name AS gouvernorat, gov_id, deleg_name AS ville, deleg_id,
+                   coalesce(map_lat, latitude) AS latitude, coalesce(map_lon, longitude) AS longitude, technos
+            FROM {f('dim_site')}""")
+        _present.add("dim_site")
+    if has("customer_scores") and has("dim_site"):
+        opt = lambda t, sql: sql if has(t) else ""
+        con.execute(f"""CREATE TABLE customer_scores AS
+            SELECT s.customer_ref, s.msisdn, s.product, s.site_code AS home_site,
+                   d.gouvernorat, d.gov_id, d.ville, d.deleg_id,
+                   s.offer_name, {'dev.device_model' if has('customer_device') else 'NULL'} AS device_model,
+                   s.life_time, s.qos, s.qoe, s.behaviour, s.state, s.global,
+                   NULL::DOUBLE AS global_prev,
+                   {'t.verdict' if has('triage') else 'NULL'} AS verdict, {OWNER_ACTION if has('triage') else 'NULL AS owner, NULL AS action'},
+                   {'p.churn_p' if has('priority_customers') else 'NULL'} AS churn_p,
+                   {'coalesce(p.value_month_tnd, s.value_month)' if has('priority_customers') else 's.value_month'} AS value_month,
+                   {'p.priority_tnd' if has('priority_customers') else 'NULL'} AS priority_tnd,
+                   {'p.churn_reasons' if has('priority_customers') else 'NULL'} AS churn_reasons,
+                   {'p.value_is_assumed' if has('priority_customers') else 'NULL'} AS value_is_assumed,
+                   s.contacts_3::BIGINT AS complaints_3m,
+                   NULL::DOUBLE AS promise_gap,
+                   (s.is_new = 1) AS is_new,
+                   s.qoe_voice, s.qoe_data, s.qoe_video, s.qoe_access, s.grid_label AS grid_label_raw
+            FROM {f('customer_scores')} s
+            LEFT JOIN dim_site d ON d.site_code = s.site_code
+            {opt('triage', f"LEFT JOIN {f('triage')} t ON t.msisdn = s.msisdn")}
+            {opt('priority_customers', f"LEFT JOIN {f('priority_customers')} p ON p.msisdn = s.msisdn")}
+            {opt('customer_device', f"LEFT JOIN {f('customer_device')} dev ON dev.msisdn = s.msisdn")}""")
+        _present.add("customer_scores")
+    if has("complaints_meta"):
+        chk = has("complaint_check")
+        con.execute(f"""CREATE TABLE complaints AS
+            SELECT k.contact_id, k.msisdn, k.creation_date,
+                   CASE WHEN {'c.contact_id IS NOT NULL' if chk else 'FALSE'} OR k.type_reclamation = 'Réclamation technique' THEN 'technical'
+                        WHEN k.type_reclamation = 'Réclamation commerciale' THEN 'commercial'
+                        WHEN k.type_reclamation = 'Résiliation' THEN 'termination'
+                        ELSE 'unclassified' END AS family,
+                   CASE WHEN k.typologie IS NOT NULL THEN 'crm' {"WHEN c.family_source IS NOT NULL THEN c.family_source" if chk else ""} ELSE NULL END AS label_source,
+                   {"CASE c.check_result WHEN 'confirmed by measurement' THEN 'confirmed' WHEN 'not confirmed' THEN 'not_confirmed' WHEN 'not measurable' THEN 'not_measurable' END" if chk else 'NULL'} AS confirmed
+            FROM {f('complaints_meta')} k {f"LEFT JOIN {f('complaint_check')} c ON c.contact_id = k.contact_id" if chk else ''}""")
+        _present.add("complaints")
+    if has("kpi_site"):
+        con.execute(f"""CREATE VIEW kpi_site AS
+            SELECT site_code, prb_load, cqi, throughput_kbps, active_users, tilt, TRY_CAST(bande AS INTEGER) AS band
+            FROM {f('kpi_site')} WHERE prb_load IS NOT NULL""")
+        _present.add("kpi_site")
+    if has("qos_site_week"):
+        # The year in real data is the network: customer QoE exists only for the SmartCare window.
+        # mean_score = mean weekly site network score; share_below_65 = % of sites under 80 that week.
+        con.execute(f"""CREATE VIEW timeline_national AS
+            SELECT week, 'all' AS product, round(avg(qos), 1) AS mean_score,
+                   round(100.0 * avg((qos < 80)::INT), 1) AS share_below_65, count(*) AS measured, NULL AS event
+            FROM {f('qos_site_week')} GROUP BY week""")
+        _present.add("timeline_national")
 
 
 def _connect():
     con = duckdb.connect()
+    if DATA_MODE == "real":
+        _real_views(con, DATA_DIR)
+        return con
     for t in TABLES:
         f = DATA_DIR / f"{t}.parquet"
         if f.exists():
             con.execute(f"CREATE VIEW {t} AS SELECT * FROM read_parquet('{f.as_posix()}')")
+            _present.add(t)
     return con
 
 
@@ -42,7 +123,8 @@ def cursor():
 
 
 def available_tables():
-    return [t for t in TABLES if (DATA_DIR / f"{t}.parquet").exists()]
+    cursor()  # make sure the views exist
+    return [t for t in TABLES if t in _present] + sorted(t for t in _present if t.startswith("m_"))
 
 
 def query(sql, params=None):

@@ -94,7 +94,7 @@ export default function Zones() {
         <Async q={tableQ} lines={14}>
           {(data) => (data.rows.length === 0
             ? <Empty>No zone matches these filters. Clear a filter to see more.</Empty>
-            : <div className="nv-tablebox"><SortTable columns={columns} rows={data.rows} rowKey={(r) => String(r.id)} selected={level === 'site' ? s : level === 'delegation' ? d : g} onRow={onRow} /></div>)}
+            : <div className="nv-tablebox"><SortTable columns={columns.filter((c) => c.key !== 'trend' || data.rows.some((r) => r.trend != null))} rows={data.rows} rowKey={(r) => String(r.id)} selected={level === 'site' ? s : level === 'delegation' ? d : g} onRow={onRow} /></div>)}
         </Async>
       )}
       {view === 'table' && <div className="nv-legend">{Object.values(BUCKETS).map((b) => <span key={b.label}><span className="nv-dot" style={{ background: b.c }} />{b.label}</span>)}</div>}

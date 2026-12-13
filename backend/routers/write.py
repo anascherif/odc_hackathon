@@ -101,7 +101,7 @@ class ExportIn(BaseModel):
 
 def _export_query(e: ExportIn):
     f = Filters(**{k: v for k, v in e.filters.items() if k in Filters.__dataclass_fields__})
-    where, params = f.where()
+    where, params = f.where("customer_ref IS NOT NULL")
     order = SORTS.get(e.sort, SORTS["priority"])
     return f"SELECT {', '.join(EXPORT_COLUMNS)} FROM customer_scores WHERE {where} ORDER BY {order}", params
 

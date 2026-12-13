@@ -13,13 +13,13 @@ const fmtWeek = (w) => new Date(w).toLocaleDateString('en-GB', { day: 'numeric',
 const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 
 /** National weekly series: play it, read any week, open an event's before / after. */
-export default function Timeline({ rows }) {
+export default function Timeline({ rows, labels }) {
   const [metric, setMetric] = useState('score');
   const [cursor, setCursor] = useState(rows.length - 1);
   const [playing, setPlaying] = useState(false);
   const [event, setEvent] = useState(null);
   const timer = useRef(null);
-  const m = METRIC[metric];
+  const m = { ...METRIC[metric], label: labels?.[metric] || METRIC[metric].label };
   const values = rows.map((r) => r[m.key]);
   const events = rows.map((r, i) => (r.event ? { i, label: r.event } : null)).filter(Boolean);
 
@@ -110,7 +110,7 @@ export default function Timeline({ rows }) {
           {cur.event && <span className="nv-evtag"><span className="icon">flag</span>{cur.event}</span>}
         </div>
         <div className="ms-auto nv-seg" role="group" aria-label="Metric">
-          {Object.entries(METRIC).map(([k, v]) => <button key={k} type="button" className={metric === k ? 'on' : ''} onClick={() => setMetric(k)}>{v.label}</button>)}
+          {Object.entries(METRIC).map(([k, v]) => <button key={k} type="button" className={metric === k ? 'on' : ''} onClick={() => setMetric(k)}>{labels?.[k] || v.label}</button>)}
         </div>
       </div>
       <div style={{ height: 210, cursor: 'pointer' }}>

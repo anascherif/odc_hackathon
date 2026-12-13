@@ -59,7 +59,8 @@ function Result({ r: initial, site, onToast }) {
       </div>
 
       <h3>Money</h3>
-      <div className="nv-kv"><span>Value protected, 12 months</span><strong>{range(r.value_protected_tnd, tnd)}</strong></div>
+      <div className="nv-kv"><span>{r.value_label || 'Value protected, 12 months'}</span><strong>{range(r.value_protected_tnd, tnd)}</strong></div>
+      {r.value_basis === 'value_lifted' && <div className="caption mb-2"><span className="icon" style={{ fontSize: 14, verticalAlign: -2 }}>info</span> No churn avoided is shown: the churn model found no link with the network (Gate A failed).</div>}
       <div className="nv-kv align-items-center">
         <span>Cost <Tag warn>assumption</Tag></span>
         <span className="d-flex align-items-center gap-2">

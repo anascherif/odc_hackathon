@@ -1,5 +1,5 @@
 """Zone figures: every one is an aggregate of customer_scores (the customer is the unit)."""
-from ..deps import available_tables, query, query_one
+from ..deps import DATA_MODE, available_tables, query, query_one
 from .common import AGG, LEVELS, Filters, bucket, grid_label
 
 VERDICTS = ["network", "device", "customer_side", "undetermined"]
@@ -108,8 +108,21 @@ def timeline(product=None):
     if "timeline_national" not in available_tables():
         return {"rows": [], "note": "timeline_national not built yet"}
     rows = query("""SELECT week, mean_score, share_below_65, measured, event FROM timeline_national
-                    WHERE product = ? ORDER BY week""", [product or "all"])
-    return {"rows": rows, "forecast": [], "forecast_note": "The 4-week forecast band arrives with the degradation model (M8)."}
+                    WHERE product = ? ORDER BY week""", ["all" if DATA_MODE == "real" else (product or "all")])
+    if DATA_MODE == "real":
+        # Flag the three worst weeks found in the data (local peaks of the weak-site share).
+        peaks = sorted((r for i, r in enumerate(rows) if 0 < i < len(rows) - 1
+                        and r["share_below_65"] >= rows[i - 1]["share_below_65"]
+                        and r["share_below_65"] >= rows[i + 1]["share_below_65"]),
+                       key=lambda r: -r["share_below_65"])[:3]
+        for r in peaks:
+            r["event"] = f"Peak: {r['share_below_65']} % of sites weak"
+        return {"rows": rows, "labels": {"score": "Network score", "share": "Sites below 80"},
+                "scope": "Network, all sites", "unit_share": "% of sites with a weekly network score under 80",
+                "note": "Customer QoE exists only for the SmartCare window (22 Nov to 10 Dec); the year is shown with the network score of every site. Flags mark the worst weeks found in the data.",
+                "forecast": [], "forecast_note": "The 4-week forecast band arrives with the degradation model (M8)."}
+    return {"rows": rows, "labels": {"score": "Mean score", "share": "Below 65"}, "scope": "Measured customers",
+            "forecast": [], "forecast_note": "The 4-week forecast band arrives with the degradation model (M8)."}
 
 
 def dashboard(f: Filters):
@@ -138,13 +151,13 @@ def dashboard(f: Filters):
         r = query_one(f"""
             SELECT round(avg(qoe_{u}), 1) AS score, count(qoe_{u}) AS measured,
                    round(100.0 * count(*) FILTER (WHERE qoe_{u} < 65) / nullif(count(qoe_{u}), 0), 1) AS share_below_65,
-                   count(*) FILTER (WHERE product IN ({",".join("'" + x + "'" for x in lines)}) AND state = 'measured') AS eligible
-            FROM customer_scores WHERE {where}""", params)
+                   count(*) FILTER (WHERE product IN ({",".join("'" + x + "'" for x in lines)})) AS eligible
+            FROM customer_scores WHERE {where} AND state = 'measured'""", params)
         r["coverage"] = round(100 * r["measured"] / r["eligible"], 1) if r["eligible"] else None
         usages.append({"key": u, "label": label, "lines": lines, **r, "grid_label": grid_label(r["score"])})
     by_usage = query(f"""
         SELECT product, {", ".join(f"round(avg(qoe_{u}), 1) AS {u}, count(qoe_{u}) AS n_{u}" for u, _, _ in USAGES)}
-        FROM customer_scores WHERE {where} GROUP BY product ORDER BY product""", params)
+        FROM customer_scores WHERE {where} AND state = 'measured' GROUP BY product ORDER BY product""", params)
     for m in matrix:
         m.update(next((b for b in by_usage if b["product"] == m["product"]), {}))
     return {

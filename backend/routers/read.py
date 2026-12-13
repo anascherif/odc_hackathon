@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .. import audit, store
 from ..deps import DATA_MODE, available_tables, config, query
-from ..services import customers, insights, proofs, zones
+from ..services import customers, insights, model_cards, proofs, zones
 from ..services.common import LEVELS, PRESETS, Filters
 
 router = APIRouter(prefix="/api")
@@ -27,7 +27,7 @@ def health():
 def meta():
     return {
         "data_mode": DATA_MODE,
-        "period": "SmartCare window, 22 Nov – 10 Dec 2026" if DATA_MODE == "real" else "Mock period",
+        "period": "SmartCare 22 Nov – 10 Dec" if DATA_MODE == "real" else "Mock period",
         "products": [{"id": "mobile", "label": "Mobile"}, {"id": "maxbox", "label": "Maxbox"}],
         "offers": [r["offer_name"] for r in query("SELECT DISTINCT offer_name FROM customer_scores ORDER BY 1")],
         "governorates": query("""SELECT DISTINCT gov_id AS id, gouvernorat AS name
@@ -119,8 +119,9 @@ def formulas():
 
 @router.get("/models")
 def models():
-    # Filled by the AI track (model_cards table). Nothing is shown until a model is trained.
-    return {"models": [], "note": "No model card yet: churn, complaints, contact reason and segmentation are being trained."}
+    """Model cards written by the AI track (data/models/cards/*.json), summarised for the Trust screen."""
+    return {"models": model_cards.summaries(),
+            "note": "Cards are written by the training scripts; figures are on held-out periods or folds, never on training rows."}
 
 
 @router.get("/audit")

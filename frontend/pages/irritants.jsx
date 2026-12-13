@@ -7,7 +7,7 @@ import { Async } from '@/components/ui/States';
 import HBars from '@/components/charts/HBars';
 import MonthlyBars from '@/components/charts/MonthlyBars';
 
-const FAMILY = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing' };
+const FAMILY = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing', unclassified: 'Not classified yet' };
 const CONFIRMED = { confirmed: ['Confirmed', '#4caf50'], not_confirmed: ['Not confirmed', '#ef5350'], not_measurable: ['Not measurable', '#6b6b6b'] };
 
 function Counter({ value, label, note, href, icon, extra }) {
@@ -44,7 +44,7 @@ export default function Irritants() {
                   <div className="nv-box h-100">
                     <h2><span className="icon">category</span>Contacts by family</h2>
                     <HBars rows={d.by_family.map((r) => ({ label: FAMILY[r.family] || r.family, value: r.n }))} format={num} />
-                    <div className="caption mt-2">Family from the CRM label, or from the contact-reason model where the CRM has none.</div>
+                    <div className="caption mt-2">Family from the CRM label, or the contact-type model for technical contacts. “Not classified yet”: contacts with no label, until the contact-reason model labels them.</div>
                   </div>
                 </div>
                 <div className="col-4">

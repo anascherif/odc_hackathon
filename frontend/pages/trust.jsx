@@ -54,6 +54,43 @@ function auditLine(event, r) {
   return Object.entries(r).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
 }
 
+/** One model card: task, validation, held-out scores against a baseline, gate, calibration. */
+function ModelCard({ m }) {
+  const failed = m.gate && m.gate.toLowerCase().startsWith('failed');
+  const cal = m.calibration?.filter((c) => c.n > 0);
+  return (
+    <details className="nv-model">
+      <summary>
+        <span className="icon">model_training</span>
+        <span className="flex-grow-1"><b>{m.name}</b><small>{m.task}</small></span>
+        {m.metrics[0]?.value != null && <span className="nv-model-score">{m.metrics[0].value}<small>{m.metrics[0].label}</small></span>}
+        <span className="icon chev">expand_more</span>
+      </summary>
+      <div className="nv-model-body">
+        <div className="caption mb-2">{m.validation}{m.written_at ? ` · card written ${m.written_at}` : ''}{m.features ? ` · ${m.features} features` : ''}</div>
+        <table className="nv-table mb-2">
+          <thead><tr><th>Held-out score</th><th className="num">Model</th><th className="num">Baseline</th></tr></thead>
+          <tbody>{m.metrics.map((x) => <tr key={x.label}><td>{x.label}</td><td className="num"><strong>{x.value ?? '—'}</strong></td><td className="num caption">{x.baseline ?? '—'}</td></tr>)}</tbody>
+        </table>
+        {m.gate && <div className={`nv-gate ${failed ? 'bad' : 'ok'}`}><span className="icon">{failed ? 'block' : 'check_circle'}</span><span><b>Gate A {failed ? 'failed' : 'passed'}.</b> {m.gate.replace(/^(failed|passed):\s*/i, '')}</span></div>}
+        {cal?.length > 0 && (
+          <div className="mt-2">
+            <div className="caption mb-1">Calibration, 10 deciles (predicted vs observed churn rate)</div>
+            <div className="nv-calib">{cal.map((c, i) => (
+              <div key={i} title={`predicted ${(c.predicted * 100).toFixed(2)} % · observed ${(c.observed * 100).toFixed(2)} % · ${c.n} lines`}>
+                <i style={{ height: `${Math.min(100, c.predicted * 300)}%` }} className="p" /><i style={{ height: `${Math.min(100, c.observed * 300)}%` }} className="o" />
+              </div>
+            ))}</div>
+            <div className="nv-legend mt-1"><span><span className="nv-dot" style={{ background: '#ff7900' }} />Predicted</span><span><span className="nv-dot" style={{ background: '#4fc3f7' }} />Observed</span></div>
+          </div>
+        )}
+        {m.top_features?.length > 0 && <div className="caption mt-2">Strongest inputs: {m.top_features.filter(Boolean).join(' · ')}</div>}
+        {m.note && <div className="caption mt-1">{m.note}</div>}
+      </div>
+    </details>
+  );
+}
+
 export default function Trust() {
   const quality = useApi('/quality');
   const formulas = useApi('/formulas');
@@ -80,7 +117,12 @@ export default function Trust() {
           <div className="nv-box">
             <h2><span className="icon">model_training</span>Models</h2>
             <Async q={models} lines={3}>
-              {(d) => (d.models.length === 0 ? <Empty>{d.note}</Empty> : d.models.map((m) => <div key={m.name}>{m.name}</div>))}
+              {(d) => (d.models.length === 0 ? <Empty>No model card yet.</Empty> : (
+                <>
+                  {d.models.map((m) => <ModelCard key={m.id} m={m} />)}
+                  <div className="caption">{d.note}</div>
+                </>
+              ))}
             </Async>
           </div>
           <div className="nv-box">
