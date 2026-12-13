@@ -1,4 +1,4 @@
-"""Facts known about a customer just before each contact. Used by tasks T2 and T3.
+"""Facts known about a customer just before each contact. Used by task T2 (typology).
 
     python -m models.features.contact_context
 
@@ -33,9 +33,7 @@ def main() -> None:
     S, F = paths.SLIM, paths.FEATURES
     con.execute(f"""
       CREATE TEMP TABLE task_ids AS
-        SELECT contact_id FROM '{S}/task_contact_reason_train.parquet'
-        UNION SELECT contact_id FROM '{S}/task_contact_reason_test.parquet'
-        UNION SELECT contact_id FROM '{S}/task_typology_train.parquet'
+        SELECT contact_id FROM '{S}/task_typology_train.parquet'
         UNION SELECT contact_id FROM '{S}/task_typology_test.parquet'""")
     # home site: the customer's site in the month before the contact, else the first one ever seen
     con.execute(f"""

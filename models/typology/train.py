@@ -1,16 +1,26 @@
-"""M4. Typology (task T2): the CRM typology code of a mobile contact, without text.
+"""M4. Typology of a contact (task T2): the CRM code, without text.
 
-    python -m models.typology.train
+    python -m models.typology.train [--no-submit] [--fast]
 
-549 training contacts for 57 codes, so the model is kept small and compared, on customer-grouped
-folds, with two simple references: the most frequent code, and the most frequent code of the
-predicted family. The best of the three on out-of-fold weighted F1 is used for the submission.
+47,634 training contacts, mobile and Maxbox, about 110 codes. Metric: weighted F1 over codes.
+Validation is grouped by customer, because a customer is in train or in test, never both.
+
+Two stages, both using only what is dated before the contact:
+  1. the contact from its own context (timing, the customer's earlier contacts, BSS months before,
+     incidents and network days before on the home site);
+  2. plus what stage 1 said about the same customer's EARLIER contacts. In train, a contact repeats
+     the code of the customer's previous contact 52 % of the time (60 % within three days). A test
+     customer has no labels, so the chain carries predictions, never labels.
+
+Codes seen fewer than MIN_COUNT times are grouped: they weigh little in the metric and cannot be learned.
+Class scores are rescaled on out-of-fold predictions to maximise weighted F1.
 """
 from __future__ import annotations
 
 import sys
 import time
 
+import joblib
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
@@ -19,159 +29,175 @@ from sklearn.model_selection import GroupKFold
 
 from models.common.cards import write_card
 from models.common.submission import write_submission
-from models.contact_reason.train import load_context
+from models.features.contact_context import CONTACT_CATS
 from pipeline.common import paths
 
-DROP = {"contact_id", "msisdn", "ts", "mi", "home_site", "in_task", "product"}
-MIN_COUNT = 6  # codes seen fewer times are grouped; the group is answered with its most frequent code
+MIN_COUNT = 40
+RARE = "RARE"
+DROP = {"contact_id", "msisdn", "ts", "mi", "home_site", "in_task", "es", "site_mentionne"}
+PARAMS = dict(objective="multiclass", learning_rate=0.06, num_leaves=31, min_data_in_leaf=25,
+              feature_fraction=0.5, bagging_fraction=0.8, bagging_freq=1, lambda_l2=5.0, max_bin=127,
+              max_cat_to_onehot=8, cat_smooth=30, verbose=-1, num_threads=8, seed=7)
+STAGE2 = dict(objective="multiclass", learning_rate=0.05, num_leaves=15, min_data_in_leaf=40,
+              feature_fraction=0.7, bagging_fraction=0.8, bagging_freq=1, lambda_l2=10.0, max_bin=127,
+              verbose=-1, num_threads=8, seed=7)
+TOP_CHAIN = 14      # classes whose earlier-contact probabilities are carried one by one
 
 
-def fit_predict(xtr, ytr, xte, n_class, leaves, rounds, seed=7):
-    params = dict(objective="multiclass", num_class=n_class, learning_rate=0.05, num_leaves=leaves,
-                  min_data_in_leaf=8, feature_fraction=0.6, bagging_fraction=0.8, bagging_freq=1,
-                  lambda_l2=10.0, max_cat_to_onehot=8, cat_smooth=20, verbose=-1, num_threads=8, seed=seed)
-    return lgb.train(params, lgb.Dataset(xtr, ytr), rounds).predict(xte)
+def code_of(s: pd.Series) -> pd.Series:
+    return s.str.split("-").str[0].str.strip()
 
 
-def prepare():
-    """Training and test rows with features, and the grouped target for rare codes."""
-    ctx = load_context()
-    train = pd.read_parquet(paths.SLIM / "task_typology_train.parquet")
-    test = pd.read_parquet(paths.SLIM / "task_typology_test.parquet")
-    train["code"] = train["typologie"].str.split("-").str[0].str.strip()
-    train["family"] = train["code"].str.extract(r"^([A-Z]+)")[0]
-    # what kind of contact this looks like, from the contact-reason model (out-of-fold where it was trained on the row)
-    proba_file = paths.FEATURES / "contact_family_proba.parquet"
-    if proba_file.exists():
-        ctx = ctx.merge(pd.read_parquet(proba_file).drop(columns=["source"]), on="contact_id", how="left")
-    # typologies the same customer was given BEFORE this contact (the lot keeps them for contacts outside the task)
-    meta = pd.read_parquet(paths.SLIM / "complaints_meta.parquet", columns=["contact_id", "msisdn", "creation_date", "typologie"])
-    # only contacts outside the task: a test customer's task contacts have no typology, so a train customer's must not be used either
-    task_ids = set(train["contact_id"]) | set(test["contact_id"])
-    known = meta[meta["typologie"].notna() & ~meta["contact_id"].isin(task_ids)].copy()
-    known["prefix"] = known["typologie"].str.extract(r"^([A-Z]+)")[0]
-    known["kcode"] = known["typologie"].str.split("-").str[0].str.strip()
-    cur = meta[["contact_id", "msisdn", "creation_date"]].merge(
-        known[["msisdn", "creation_date", "prefix", "kcode", "contact_id"]].rename(columns={"creation_date": "kd", "contact_id": "kid"}), on="msisdn")
-    cur = cur[(cur["kd"] < cur["creation_date"])].sort_values("kd")
-    prior = cur.groupby("contact_id").agg(prior_typed=("kid", "count"), last_prefix=("prefix", "last"), last_code=("kcode", "last"),
-                                           prior_ret=("prefix", lambda x: (x == "RET").sum()), prior_rec=("prefix", lambda x: (x == "REC").sum()),
-                                           prior_inf=("prefix", lambda x: (x == "INF").sum()), prior_ach=("prefix", lambda x: (x == "ACH").sum())).reset_index()
-    ctx = ctx.merge(prior, on="contact_id", how="left")
-    for c in ("last_prefix", "last_code"):
-        ctx[c] = ctx[c].astype("category")
-    feats = [c for c in ctx.columns if c not in DROP]
-    tr = train[["contact_id", "code", "family"]].merge(ctx, on="contact_id", how="left")
-    te = test[["contact_id"]].merge(ctx, on="contact_id", how="left")
+def load_context() -> pd.DataFrame:
+    df = pd.read_parquet(paths.FEATURES / "contact_context.parquet")
+    for c in CONTACT_CATS:
+        df[c] = df[c].astype("category")
+    return df
 
-    counts = tr["code"].value_counts()
-    top_code = counts.index[0]
-    tr["target"] = np.where(tr["code"].map(counts) >= MIN_COUNT, tr["code"], "RARE_" + tr["family"])
-    targets = sorted(tr["target"].unique())
-    t_idx = {t: i for i, t in enumerate(targets)}
-    y = tr["target"].map(t_idx).values
-    rare_answer = {t: tr.loc[tr["target"] == t, "code"].value_counts().index[0] for t in targets}
-    return tr, te, feats, y, targets, rare_answer, tr["code"].values
+
+def wf1(y: np.ndarray, pred: np.ndarray) -> float:
+    return float(f1_score(y, pred, average="weighted", zero_division=0))
+
+
+def tune_scaling(proba: np.ndarray, y: np.ndarray, never: int | None, passes: int = 2) -> tuple[np.ndarray, float]:
+    """One multiplier per class, by coordinate search on out-of-fold weighted F1."""
+    w = np.ones(proba.shape[1])
+    if never is not None:
+        w[never] = 0.0          # the grouped rare class is never an answer
+    best = wf1(y, (proba * w).argmax(1))
+    grid = [0.5, 0.7, 0.85, 1.0, 1.2, 1.5, 2.0, 3.0]
+    order = np.argsort(-np.bincount(y, minlength=proba.shape[1]))
+    for _ in range(passes):
+        for k in order:
+            if k == never:
+                continue
+            keep = w[k]
+            for g in grid:
+                w[k] = g
+                s = wf1(y, (proba * w).argmax(1))
+                if s > best + 1e-5:
+                    best, keep = s, g
+            w[k] = keep
+    return w, best
+
+
+def chain_features(frame: pd.DataFrame, proba: np.ndarray, classes: list[str], top: list[int]) -> pd.DataFrame:
+    """What stage 1 said about the same customer's earlier contacts (never a label, never a later contact)."""
+    fam = np.array([c[:3] if c != RARE else "RAR" for c in classes])
+    d = frame[["contact_id", "msisdn", "es"]].copy()
+    cols = {}
+    for k in top:
+        cols[f"p_{classes[k]}"] = proba[:, k]
+    for f in ("RET", "REC", "RES"):
+        cols[f"p_fam_{f}"] = proba[:, fam == f].sum(1)
+    d = pd.concat([d, pd.DataFrame(cols, index=d.index)], axis=1)
+    d["top_class"] = proba.argmax(1)
+    d["top_p"] = proba.max(1)
+    d = d.sort_values(["msisdn", "es"], kind="stable")
+    g = d.groupby("msisdn", sort=False)
+    n = g.cumcount()
+    out = {"n_prev_task": n.values, "secs_since_prev_task": (d["es"] - g["es"].shift(1)).values,
+           "prev_top_class": g["top_class"].shift(1).values, "prev_top_p": g["top_p"].shift(1).values,
+           "prev2_top_class": g["top_class"].shift(2).values}
+    for col in cols:
+        out[f"prev_{col}"] = g[col].shift(1).values
+        csum = g[col].cumsum() - d[col]
+        out[f"mean_prev_{col}"] = (csum / n.replace(0, np.nan)).values
+    res = pd.DataFrame(out, index=d["contact_id"].values)
+    return res.loc[frame["contact_id"].values].reset_index(drop=True)
 
 
 def main(argv: list[str]) -> None:
     t0 = time.time()
+    fast = "--fast" in argv
     ctx = load_context()
     train = pd.read_parquet(paths.SLIM / "task_typology_train.parquet")
     test = pd.read_parquet(paths.SLIM / "task_typology_test.parquet")
-    train["code"] = train["typologie"].str.split("-").str[0].str.strip()
-    train["family"] = train["code"].str.extract(r"^([A-Z]+)")[0]
-    # what kind of contact this looks like, from the contact-reason model (out-of-fold where it was trained on the row)
-    proba_file = paths.FEATURES / "contact_family_proba.parquet"
-    if proba_file.exists():
-        ctx = ctx.merge(pd.read_parquet(proba_file).drop(columns=["source"]), on="contact_id", how="left")
-    # typologies the same customer was given BEFORE this contact (the lot keeps them for contacts outside the task)
-    meta = pd.read_parquet(paths.SLIM / "complaints_meta.parquet", columns=["contact_id", "msisdn", "creation_date", "typologie"])
-    # only contacts outside the task: a test customer's task contacts have no typology, so a train customer's must not be used either
-    task_ids = set(train["contact_id"]) | set(test["contact_id"])
-    known = meta[meta["typologie"].notna() & ~meta["contact_id"].isin(task_ids)].copy()
-    known["prefix"] = known["typologie"].str.extract(r"^([A-Z]+)")[0]
-    known["kcode"] = known["typologie"].str.split("-").str[0].str.strip()
-    cur = meta[["contact_id", "msisdn", "creation_date"]].merge(
-        known[["msisdn", "creation_date", "prefix", "kcode", "contact_id"]].rename(columns={"creation_date": "kd", "contact_id": "kid"}), on="msisdn")
-    cur = cur[(cur["kd"] < cur["creation_date"])].sort_values("kd")
-    prior = cur.groupby("contact_id").agg(prior_typed=("kid", "count"), last_prefix=("prefix", "last"), last_code=("kcode", "last"),
-                                           prior_ret=("prefix", lambda x: (x == "RET").sum()), prior_rec=("prefix", lambda x: (x == "REC").sum()),
-                                           prior_inf=("prefix", lambda x: (x == "INF").sum()), prior_ach=("prefix", lambda x: (x == "ACH").sum())).reset_index()
-    ctx = ctx.merge(prior, on="contact_id", how="left")
-    for c in ("last_prefix", "last_code"):
-        ctx[c] = ctx[c].astype("category")
-    feats = [c for c in ctx.columns if c not in DROP]
-    tr = train[["contact_id", "code", "family"]].merge(ctx, on="contact_id", how="left")
-    te = test[["contact_id"]].merge(ctx, on="contact_id", how="left")
-
-    counts = tr["code"].value_counts()
-    top_code = counts.index[0]
-    tr["target"] = np.where(tr["code"].map(counts) >= MIN_COUNT, tr["code"], "RARE_" + tr["family"])
-    targets = sorted(tr["target"].unique())
-    t_idx = {t: i for i, t in enumerate(targets)}
-    y = tr["target"].map(t_idx).values
-    # what to answer for a grouped target: the most frequent rare code of that family
-    rare_answer = {t: tr.loc[tr["target"] == t, "code"].value_counts().index[0] for t in targets}
-    fam_top = tr.groupby("family")["code"].agg(lambda s: s.value_counts().index[0]).to_dict()
-    families = sorted(tr["family"].unique())
-    yf = tr["family"].map({f: i for i, f in enumerate(families)}).values
-
-    results, oof_best = {}, None
+    train["code"] = code_of(train["typologie"])
+    counts = train["code"].value_counts()
+    classes = [c for c in counts.index if counts[c] >= MIN_COUNT] + [RARE]
+    idx = {c: i for i, c in enumerate(classes)}
+    rare = idx[RARE]
+    full_label = train.groupby("code")["typologie"].agg(lambda s: s.mode().iat[0]).to_dict()
+    base_feats = [c for c in ctx.columns if c not in DROP]
+    tr = train[["contact_id", "code"]].merge(ctx, on="contact_id", how="left").reset_index(drop=True)
+    te = test[["contact_id"]].merge(ctx, on="contact_id", how="left").reset_index(drop=True)
+    y = tr["code"].map(idx).fillna(rare).astype(int).values
+    K = len(classes)
+    print(f"train={len(tr):,} test={len(te):,} classes={K} (rare share {np.mean(y == rare):.3f}) features={len(base_feats)}", flush=True)
     folds = list(GroupKFold(n_splits=5).split(tr, y, tr["msisdn"]))
-    truth = tr["code"].values
-    results["most_frequent_code"] = float(f1_score(truth, [top_code] * len(tr), average="weighted"))
-    # reference: family model, then the family's most frequent code
-    pf = np.zeros((len(tr), len(families)))
-    for a, b in folds:
-        pf[b] = fit_predict(tr.iloc[a][feats], yf[a], tr.iloc[b][feats], len(families), 7, 120)
-    fam_pred = [fam_top[families[i]] for i in pf.argmax(1)]
-    results["family_then_top_code"] = float(f1_score(truth, fam_pred, average="weighted"))
-    results["family_accuracy"] = float((pf.argmax(1) == yf).mean())
-    # direct model on codes: a few sizes, several seeds each, and their average.
-    # With 549 rows a single fit moves by about 0.01 from one seed to the next, so the blend is the safer answer.
-    configs = [(4, 80), (7, 120), (7, 250), (15, 150)]
-    seeds = (7, 11, 23)
-    best = ("family_then_top_code", results["family_then_top_code"], None)
-    blend = np.zeros((len(tr), len(targets)))
-    for leaves, rounds in configs:
-        p = np.zeros((len(tr), len(targets)))
-        for a_, b_ in folds:
-            present = np.unique(y[a_])
-            remap = {c: i for i, c in enumerate(present)}
-            ya = np.array([remap[v] for v in y[a_]])
-            q = np.mean([fit_predict(tr.iloc[a_][feats], ya, tr.iloc[b_][feats], len(present), leaves, rounds, sd) for sd in seeds], axis=0)
-            p[np.ix_(b_, present)] = q
-        blend += p / len(configs)
-        s_ = float(f1_score(truth, [rare_answer[targets[i]] for i in p.argmax(1)], average="weighted"))
-        results[f"direct_leaves{leaves}_rounds{rounds}_3seeds"] = s_
-        if s_ > best[1]:
-            best = (f"direct_leaves{leaves}_rounds{rounds}_3seeds", s_, [(leaves, rounds)])
-    s_ = float(f1_score(truth, [rare_answer[targets[i]] for i in blend.argmax(1)], average="weighted"))
-    results["blend_of_all_sizes"] = s_
-    # prefer the blend unless a single size is clearly better
-    if s_ >= best[1] - 0.005:
-        best = ("blend_of_all_sizes", s_, configs)
-    print("out-of-fold weighted F1:")
-    for k, v in results.items():
-        print(f"  {k:36s} {v:.4f}")
-    print(f"chosen: {best[0]}")
+    p1 = {**PARAMS, "num_class": K}
+    p2 = {**STAGE2, "num_class": K}
 
-    if best[2] is None:
-        p_te = fit_predict(tr[feats], yf, te[feats], len(families), 7, 120)
-        codes = [fam_top[families[i]] for i in p_te.argmax(1)]
+    oof1 = np.zeros((len(tr), K))
+    rounds1 = []
+    for i, (a, b) in enumerate(folds):
+        m = lgb.train(p1, lgb.Dataset(tr.iloc[a][base_feats], y[a]), 1500,
+                      valid_sets=[lgb.Dataset(tr.iloc[b][base_feats], y[b])], callbacks=[lgb.early_stopping(40, verbose=False)])
+        oof1[b] = m.predict(tr.iloc[b][base_feats])
+        rounds1.append(m.best_iteration)
+        print(f"  stage 1 fold {i}: rounds={m.best_iteration} wF1={wf1(y[b], oof1[b].argmax(1)):.4f}  {time.time() - t0:,.0f}s", flush=True)
+    w1, f1_1 = tune_scaling(oof1, y, rare, passes=1 if fast else 2)
+    print(f"stage 1 (context)         OOF weighted F1 raw={wf1(y, oof1.argmax(1)):.4f} tuned={f1_1:.4f}", flush=True)
+    n1 = int(np.mean(rounds1) * 1.1) + 1
+    model1 = lgb.train(p1, lgb.Dataset(tr[base_feats], y), n1)
+    p1_te = model1.predict(te[base_feats])
+
+    top = list(np.argsort(-np.bincount(y, minlength=K))[:TOP_CHAIN])
+    extra = ["product", "hour", "prior_contacts", "prior_in_task", "secs_since_prev", "month_index", "prior_1d", "prior_7d"]
+    extra = [c for c in extra if c in tr.columns]
+    own = [f"own_{c}" for c in classes]
+    x2_tr = pd.concat([chain_features(tr, oof1, classes, top), pd.DataFrame(oof1, columns=own), tr[extra]], axis=1)
+    x2_te = pd.concat([chain_features(te, p1_te, classes, top), pd.DataFrame(p1_te, columns=own), te[extra]], axis=1)
+    oof2 = np.zeros((len(tr), K))
+    rounds2 = []
+    for i, (a, b) in enumerate(folds):
+        m = lgb.train(p2, lgb.Dataset(x2_tr.iloc[a], y[a]), 1500,
+                      valid_sets=[lgb.Dataset(x2_tr.iloc[b], y[b])], callbacks=[lgb.early_stopping(40, verbose=False)])
+        oof2[b] = m.predict(x2_tr.iloc[b])
+        rounds2.append(m.best_iteration)
+    w2, f1_2 = tune_scaling(oof2, y, rare, passes=1 if fast else 2)
+    print(f"stage 2 (+ earlier calls) OOF weighted F1 raw={wf1(y, oof2.argmax(1)):.4f} tuned={f1_2:.4f}  {time.time() - t0:,.0f}s", flush=True)
+
+    use2 = f1_2 > f1_1
+    if use2:
+        model2 = lgb.train(p2, lgb.Dataset(x2_tr, y), int(np.mean(rounds2) * 1.1) + 1)
+        p_te, oof, w = model2.predict(x2_te), oof2, w2
     else:
-        p_te = np.mean([fit_predict(tr[feats], y, te[feats], len(targets), lv, rd, sd) for lv, rd in best[2] for sd in seeds], axis=0)
-        codes = [rare_answer[targets[i]] for i in p_te.argmax(1)]
-    sub = pd.DataFrame({"contact_id": te["contact_id"].values, "typologie": codes})
-    card = {"task": "T2 typology", "train_rows": int(len(tr)), "codes_in_train": int(tr["code"].nunique()),
-            "validation": "5 folds grouped by customer", "oof_weighted_f1": results, "chosen": best[0],
-            "min_count_for_own_class": MIN_COUNT, "features": feats,
-            "predicted_test_distribution": sub["typologie"].value_counts().head(12).to_dict(),
-            "seconds": round(time.time() - t0, 1)}
+        model2, p_te, oof, w = None, p1_te, oof1, w1
+    pred = (oof * w).argmax(1)
+    prod = tr["product"].astype(str).values
+    by_product = {p: wf1(y[prod == p], pred[prod == p]) for p in ("mobile", "maxbox")}
+    per_class = f1_score(y, pred, average=None, labels=list(range(K)), zero_division=0)
+    top_code = int(np.bincount(y).argmax())
+    print(f"chosen: {'stage 2' if use2 else 'stage 1'}  by product {by_product}  always {classes[top_code]}: {wf1(y, np.full_like(y, top_code)):.4f}")
+
+    (paths.MODELS / "typology").mkdir(parents=True, exist_ok=True)
+    joblib.dump({"stage1": model1, "stage2": model2, "features": base_feats, "features2": list(x2_tr.columns),
+                 "classes": classes, "class_weights": w.tolist()}, paths.MODELS / "typology" / "typology.joblib")
+    te_code = [classes[i] for i in (p_te * w).argmax(1)]
+    sub = pd.DataFrame({"contact_id": te["contact_id"].values, "typologie": [full_label[c] for c in te_code]})
+    imp = pd.Series(model1.feature_importance("gain"), index=base_feats).sort_values(ascending=False)
+    card = {
+        "task": "T2 typology", "classes": K - 1, "grouped_rare_codes_share": float(np.mean(y == rare)),
+        "validation": "5 folds grouped by customer", "train_rows": int(len(tr)),
+        "oof_weighted_f1_stage1": f1_1, "oof_weighted_f1_stage2": f1_2, "chosen": "stage 2" if use2 else "stage 1",
+        "always_most_frequent_code": wf1(y, np.full_like(y, top_code)), "weighted_f1_by_product": by_product,
+        "per_class_f1": {classes[k]: round(float(per_class[k]), 4) for k in np.argsort(-np.bincount(y, minlength=K))[:25]},
+        "n_features_stage1": len(base_feats),
+        "note": "stage 2 uses stage-1 predictions for the same customer's earlier contacts; no label and no later contact is used",
+        "top_features_stage1_by_gain": [{"feature": f, "gain_share": round(float(g / imp.sum()), 4)} for f, g in imp.head(25).items()],
+        "predicted_test_distribution": pd.Series(te_code).value_counts().head(20).to_dict(),
+        "seconds": round(time.time() - t0, 1),
+    }
     if "--no-submit" not in argv:
         card["submission"] = write_submission("typology", sub, "t2_typology")
     write_card("typology", card)
+    # probabilities per contact, out-of-fold for training contacts: the app shows "likely reason for the next contact"
+    pd.concat([
+        pd.DataFrame(oof, columns=classes).assign(contact_id=tr["contact_id"].values, source="out_of_fold"),
+        pd.DataFrame(p_te, columns=classes).assign(contact_id=te["contact_id"].values, source="model"),
+    ]).to_parquet(paths.FEATURES / "typology_proba.parquet", index=False)
 
 
 if __name__ == "__main__":
