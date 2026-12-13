@@ -6,6 +6,7 @@ import { useFilters } from '@/state/filters';
 import { num, pct } from '@/lib/format';
 import { Async } from '@/components/ui/States';
 import HBars from '@/components/charts/HBars';
+import Ticker from '@/components/fx/Ticker';
 import MonthlyBars, { FAMILY_COLOURS } from '@/components/charts/MonthlyBars';
 
 const FAMILY = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing' };
@@ -15,7 +16,7 @@ function Counter({ value, label, note, href, icon, extra }) {
   return (
     <div className="nv-stat">
       <div className="top"><span>{label}</span><span className="icon">{icon}</span></div>
-      <div className="big">{num(value)}{extra}</div>
+      <div className="big"><Ticker value={value} />{extra}</div>
       <div className="sub caption">{note}</div>
       {href && <Link href={href}>See the list<span className="icon">chevron_right</span></Link>}
     </div>

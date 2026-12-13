@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CategoryScale, Chart as ChartJS, Filler, LinearScale, LineElement, PointElement, Tooltip } from 'chart.js';
 import { Line } from 'react-chartjs-2';
 import { isNum, pct } from '@/lib/format';
+import Segmented from '@/components/fx/Segmented';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip);
 
@@ -142,9 +143,7 @@ export default function Timeline({ rows }) {
           {at >= 4 && <span className="caption">{(cur[m.key] - prev[m.key] >= 0 ? '▲ +' : '▼ ')}{Math.abs(cur[m.key] - prev[m.key]).toFixed(1)} over 4 weeks</span>}
           {cur.event && <span className="nv-evtag"><span className="icon">flag</span>{cur.event}</span>}
         </div>
-        <div className="ms-auto nv-seg" role="group" aria-label="Metric">
-          {Object.entries(METRIC).map(([k, v]) => <button key={k} type="button" className={metric === k ? 'on' : ''} onClick={() => setMetric(k)}>{v.label}</button>)}
-        </div>
+        <div className="ms-auto"><Segmented label="Metric" value={metric} onChange={setMetric} options={Object.entries(METRIC).map(([k, v]) => [k, v.label])} /></div>
       </div>
       <div className="nv-tl" style={{ height: 210 }} tabIndex={0} role="slider" aria-label="Week" aria-valuemin={0} aria-valuemax={rows.length - 1}
         aria-valuenow={cursor} aria-valuetext={`Week of ${fmtWeek(rows[cursor].week)}: ${m.fmt(values[cursor])}`}

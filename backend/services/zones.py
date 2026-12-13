@@ -133,7 +133,7 @@ def dashboard(f: Filters):
                round(avg(qoe) FILTER (WHERE state = 'measured'), 1) AS qoe,
                round(avg(qos), 1) AS qos, round(avg(behaviour), 1) AS behaviour,
                count(*) AS customers,
-               round(100.0 * count(*) FILTER (WHERE state = 'measured') / count(*), 1) AS coverage
+               round(100.0 * count(*) FILTER (WHERE state = 'measured') / nullif(count(*), 0), 1) AS coverage
         FROM customer_scores WHERE {where} GROUP BY product ORDER BY product""", params)
     # QoE per usage: a usage counts only where it was observed (never averaged as 0, never shown green).
     usages = []

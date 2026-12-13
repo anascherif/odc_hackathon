@@ -151,3 +151,9 @@ def test_customer_pages_neither_repeat_nor_skip(client):
             seen += [r["customer_ref"] for r in client.get("/api/customers", params={"sort": sort, "limit": 50, "offset": 50 * page}).json()["rows"]]
         whole = [r["customer_ref"] for r in client.get("/api/customers", params={"sort": sort, "limit": 200}).json()["rows"]]
         assert seen == whole and len(set(seen)) == len(seen)
+
+
+@pytest.mark.parametrize("path", ["/api/dashboard", "/api/zones", "/api/insights/complaints", "/api/quadrant", "/api/priorities/sites"])
+def test_empty_selection_is_not_a_500(client, path):
+    # was: 0/0 coverage became NaN, which JSON cannot carry: one governorate + one verdict gave a 500
+    assert client.get(path, params={"gov": "NOPE", "verdict": "network"}).status_code == 200

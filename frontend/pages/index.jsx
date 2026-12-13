@@ -11,6 +11,9 @@ import Proof from '@/components/ui/Proof';
 import VerdictBar from '@/components/charts/VerdictBar';
 import Timeline from '@/components/charts/Timeline';
 import ActionPlan from '@/components/lists/ActionPlan';
+import Ticker from '@/components/fx/Ticker';
+import Pulse from '@/components/fx/Pulse';
+import Briefing from '@/components/fx/Briefing';
 
 const TILE_METRIC = { global: 'mean_score', qoe: 'qoe', qos: 'qos', behaviour: 'behaviour' };
 const USAGE_ICON = { voice: 'call', data: 'swap_vert', video: 'smart_display', access: 'router' };
@@ -36,7 +39,7 @@ function Delta({ v, unit = 'pts' }) {
 }
 
 /** The national score read as the brief's formula, then the four figures that say how much it costs. */
-function ScoreHero({ d, period }) {
+function ScoreHero({ d, period, weeks }) {
   const n = d.national;
   const tile = Object.fromEntries(d.tiles.map((t) => [t.key, t]));
   const g = grid(n.mean_score);
@@ -45,10 +48,11 @@ function ScoreHero({ d, period }) {
     <section className="nv-hero" aria-label="National customer score">
       <div className="nv-hero-top">
         <div className="nv-hero-score">
-          <div className="lead">National customer score{period ? ` · ${period}` : ''}</div>
+          <div className="lead">National customer score{period ? ` · ${period}` : ''}{weeks?.length > 1 && <span className="nv-pulse-key" title="The line behind the score: the national score, week by week">{weeks.length} weeks</span>}</div>
           <Proof metric="mean_score" block>
-            <div className="nv-hero-num"><b>{isNum(n.mean_score) ? Math.round(n.mean_score) : 'n.e.'}</b><small>/100</small></div>
+            <div className="nv-hero-num"><b>{isNum(n.mean_score) ? <Ticker value={Math.round(n.mean_score)} duration={1.2} /> : 'n.e.'}</b><small>/100</small></div>
           </Proof>
+          {weeks?.length > 1 && <Pulse values={weeks} height={56} label={`National score week by week: ${weeks.length} weeks, from ${weeks[0]} to ${weeks[weeks.length - 1]}`} />}
           <div className="nv-hero-grade">
             <span className="lvl" style={{ '--c': g.c }}>{g.label}</span>
             <Delta v={tile.global?.trend} />
@@ -76,7 +80,7 @@ function ScoreHero({ d, period }) {
                   <div className="nv-term" style={{ '--c': c }}>
                     <span className="w">{w} ×</span>
                     <span className="n">{label}</span>
-                    <div className="v"><b>{isNum(t.score) ? Math.round(t.score) : 'n.e.'}</b><Delta v={t.trend} /></div>
+                    <div className="v"><b>{isNum(t.score) ? <Ticker value={Math.round(t.score)} /> : 'n.e.'}</b><Delta v={t.trend} /></div>
                     <div className="bar"><span style={{ width: `${Math.max(0, Math.min(100, t.score ?? 0))}%` }} /><i /></div>
                     <div className="facts"><strong>{pct(t.share_below_65)}</strong> of customers below 65<br />{k === 'qoe' ? <>Measured for <strong>{pct(n.coverage, 0)}</strong> of customers</> : note}</div>
                   </div>
@@ -90,27 +94,58 @@ function ScoreHero({ d, period }) {
       <div className="nv-ledger">
         <div>
           <div className="k">Customers below 65<Link href="/customers">Target list<span className="icon">chevron_right</span></Link></div>
-          <div className="v"><Proof metric="below_65">{num(n.below_65)}</Proof></div>
+          <div className="v"><Proof metric="below_65"><Ticker value={n.below_65} /></Proof></div>
           <div className="s">{pct(n.share_below_65)} of {num(n.measured)} measured</div>
         </div>
         <div>
           <div className="k">Value at risk<Link href="/priorities">Fix first<span className="icon">chevron_right</span></Link></div>
-          <div className="v hot"><Proof metric="value_at_risk">{num(n.priority_tnd)}</Proof><small>TND</small></div>
+          <div className="v hot"><Proof metric="value_at_risk"><Ticker value={n.priority_tnd} /></Proof><small>TND</small></div>
           <div className="s">Value × churn × (1 + gravity)</div>
         </div>
         <div>
           <div className="k">Expected churners</div>
-          <div className="v"><Proof metric="churn_expected">{num(n.churn_expected)}</Proof></div>
+          <div className="v"><Proof metric="churn_expected"><Ticker value={n.churn_expected} /></Proof></div>
           <div className="s">Sum of churn probabilities</div>
         </div>
         <div>
           <div className="k">Not evaluated<Link href="/trust">Data quality<span className="icon">chevron_right</span></Link></div>
-          <div className="v" style={{ color: 'var(--text-2)' }}><Proof metric="not_evaluated">{num(n.customers - n.measured)}</Proof></div>
+          <div className="v" style={{ color: 'var(--text-2)' }}><Proof metric="not_evaluated"><Ticker value={n.customers - n.measured} /></Proof></div>
           <div className="s">No QoE yet, never averaged in</div>
         </div>
       </div>
     </section>
   );
+}
+
+/** Facts worth saying out loud, computed from the dashboard figures; each one says where to act. */
+function briefing(d, router, openVerdict) {
+  const n = d.national; const out = [];
+  const worst = d.top_zones[0];
+  if (worst && isNum(worst.share_below_65) && n.share_below_65) {
+    out.push({ figure: Math.round(worst.share_below_65), unit: '%', cta: `Open ${worst.name} on the map`, onOpen: () => router.push(`/zones?g=${worst.id}`),
+      text: <>of measured customers in <b>{worst.name}</b> are below 65: <b>{(worst.share_below_65 / n.share_below_65).toFixed(1)}×</b> the national rate.</> });
+  }
+  const v = d.verdicts.filter((x) => x.verdict !== 'undetermined' && x.n > 0).sort((a, b) => b.n - a.n)[0];
+  if (v) {
+    out.push({ figure: Math.round(v.share), unit: '%', cta: NEXT_STEP[v.verdict][0], onOpen: () => openVerdict(v.verdict),
+      text: <>of the impacted customers point to the <b>{VERDICTS[v.verdict].label.toLowerCase()}</b>. {VERDICTS[v.verdict].owner} owns <b>{num(v.n)}</b> cases.</> });
+  }
+  const fall = d.top_zones.filter((z) => isNum(z.trend) && z.trend < 0).sort((a, b) => a.trend - b.trend)[0];
+  if (fall) {
+    out.push({ figure: fall.trend.toFixed(1), unit: 'pts', cta: `Open ${fall.name}`, onOpen: () => router.push(`/zones?g=${fall.id}`),
+      text: <><b>{fall.name}</b> lost the most ground against the previous period. National: {trend(n.trend)} pts.</> });
+  }
+  const u = d.usages.filter((x) => isNum(x.score)).sort((a, b) => a.score - b.score)[0];
+  if (u) {
+    out.push({ figure: Math.round(u.score), unit: '/100', cta: 'See who is affected', onOpen: () => router.push('/customers'),
+      text: <><b>{u.label}</b> is the weakest usage: {pct(u.share_below_65, 0)} of the customers who use it are below 65.</> });
+  }
+  const top = d.top_zones.reduce((s, z) => s + (z.priority_tnd || 0), 0);
+  if (n.priority_tnd) {
+    out.push({ figure: num(n.priority_tnd), unit: 'TND', cta: 'Rank the fixes', onOpen: () => router.push('/priorities'),
+      text: <>at risk over 12 months. <b>{pct((100 * top) / n.priority_tnd, 0)}</b> of it sits in the {d.top_zones.length} governorates below.</> });
+  }
+  return out;
 }
 
 /** Product line × usage: QoE per cell; "n.e." where the usage is not observed for that line. */
@@ -157,7 +192,9 @@ function UsageMatrix({ usages, matrix }) {
 
 export default function Executive() {
   const router = useRouter();
-  const { filters, setFilter, meta } = useFilters();
+  const { filters, setFilter, reset, meta } = useFilters();
+  // the weekly series is national (product only): drawn beside the score only when the score is national too
+  const national = Object.entries(filters).every(([k, v]) => k === 'product' || !v);
   const q = useApi('/dashboard', filters);
   const openVerdict = (v) => {
     if (v === 'network') { router.push('/priorities'); return; }
@@ -169,9 +206,12 @@ export default function Executive() {
   return (
     <Layout title="Executive overview">
       <Async q={q} lines={16}>
-        {(d) => (
+        {(d) => (d.national.customers === 0 ? (
+          <Empty icon="filter_alt_off">No customer matches these filters. <button type="button" className="btn btn-link p-0 align-baseline" onClick={reset}>Clear the filters</button></Empty>
+        ) : (
           <>
-            <ScoreHero d={d} period={meta?.period} />
+            <ScoreHero d={d} period={meta?.period} weeks={national ? tl.data?.rows?.map((r) => r.mean_score) : null} />
+            <Briefing key={JSON.stringify(filters)} items={briefing(d, router, openVerdict)} />
 
             <div className="nv-box">
               <h2><span className="icon">timeline</span>The year, week by week<span className="caption ms-auto">National · {filters.product ? (filters.product === 'maxbox' ? 'Maxbox' : 'Mobile') : 'all product lines'} · measured customers</span></h2>
@@ -218,7 +258,7 @@ export default function Executive() {
                         disabled={r.verdict === 'undetermined'} onClick={() => openVerdict(r.verdict)}>
                         <span className="icon">{NEXT_STEP[r.verdict][1]}</span>
                         <span className="who"><b>{VERDICTS[r.verdict].owner === '—' ? 'Nobody yet' : VERDICTS[r.verdict].owner}</b><small>{NEXT_STEP[r.verdict][0]}</small></span>
-                        <strong>{num(r.n)}</strong>
+                        <strong><Ticker value={r.n} /></strong>
                         {r.verdict !== 'undetermined' && <span className="icon go">chevron_right</span>}
                       </button>
                     ))}
@@ -231,7 +271,7 @@ export default function Executive() {
               </div>
             </div>
           </>
-        )}
+        ))}
       </Async>
     </Layout>
   );

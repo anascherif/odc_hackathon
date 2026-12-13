@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { useFilters } from '@/state/filters';
 
 export const TABS = [
@@ -21,7 +22,8 @@ export function Sidebar() {
       <Link href="/" className="nv-logo" aria-label="NetVision home" title="NetVision CX Pulse"><span className="icon">radar</span></Link>
       <nav className="nv-nav" aria-label="Views">
         {TABS.map(([href, label, icon]) => (
-          <Link key={href} href={href} className={router.pathname === href ? 'active' : ''}>
+          <Link key={href} href={href} className={router.pathname === href ? 'active' : ''} aria-current={router.pathname === href ? 'page' : undefined}>
+            {router.pathname === href && <motion.span layoutId="nav-marker" className="nv-nav-marker" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />}
             <span className="icon">{icon}</span>{label}
           </Link>
         ))}

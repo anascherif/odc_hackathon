@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Layout from '@/components/layout/Layout';
+import Segmented from '@/components/fx/Segmented';
 import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
 import { num, prob, tnd } from '@/lib/format';
@@ -70,9 +71,7 @@ export default function Customers() {
       </div>
 
       <div className="d-flex align-items-center gap-3 mb-3 flex-wrap">
-        <div className="nv-seg" role="group" aria-label="Rank by">
-          {SORTS.map(([v, l]) => <button key={v} type="button" className={sort === v ? 'on' : ''} onClick={() => nav({ sort: v, page: undefined })}>{l}</button>)}
-        </div>
+        <Segmented label="Rank by" value={sort} onChange={(v) => nav({ sort: v, page: undefined })} options={SORTS} />
         <label className="form-check mb-0">
           <input className="form-check-input" type="checkbox" checked={below === '1'} onChange={(e) => nav({ below: e.target.checked ? '1' : '0', page: undefined })} />
           <span>Only scores below 65</span>

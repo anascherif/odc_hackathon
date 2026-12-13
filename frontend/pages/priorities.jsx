@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import TwinPanel from '@/components/twin/TwinPanel';
 import Layout from '@/components/layout/Layout';
+import Segmented from '@/components/fx/Segmented';
 import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
 import { num, prob, tnd } from '@/lib/format';
@@ -72,16 +73,8 @@ export default function Priorities() {
             <h2>
               <span className="icon">build</span>Fix first
               <div className="ms-auto d-flex gap-2">
-                <div className="nv-seg" role="group" aria-label="List">
-                  <button type="button" className={list === 'sites' ? 'on' : ''} onClick={() => setList('sites')}>Sites</button>
-                  <button type="button" className={list === 'customers' ? 'on' : ''} onClick={() => setList('customers')}>Customers</button>
-                </div>
-                {list === 'sites' && (
-                  <div className="nv-seg" role="group" aria-label="Rank by">
-                    <button type="button" className={rank === 'p' ? 'on' : ''} onClick={() => setRank('p')}>Rule P</button>
-                    <button type="button" className={rank === 'tnd' ? 'on' : ''} onClick={() => setRank('tnd')}>Dinars</button>
-                  </div>
-                )}
+                <Segmented label="List" value={list} onChange={setList} options={[['sites', 'Sites'], ['customers', 'Customers']]} />
+                {list === 'sites' && <Segmented label="Rank by" value={rank} onChange={setRank} options={[['p', 'Rule P'], ['tnd', 'Dinars']]} />}
               </div>
             </h2>
             {list === 'sites' ? (

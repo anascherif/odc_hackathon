@@ -50,7 +50,7 @@ def complaints(f: Filters):
                           GROUP BY family ORDER BY n DESC, family""", params)
     per_1000 = query(f"""
         SELECT s.product, count(c.contact_id) AS contacts, count(DISTINCT s.msisdn) AS customers,
-               round(1000.0 * count(c.contact_id) / count(DISTINCT s.msisdn), 1) AS per_1000
+               round(1000.0 * count(c.contact_id) / nullif(count(DISTINCT s.msisdn), 0), 1) AS per_1000
         FROM customer_scores s LEFT JOIN complaints c USING (msisdn)
         WHERE {where} GROUP BY s.product ORDER BY s.product DESC""", params)  # mobile, then maxbox: a stable order
     confirmed = query(f"""SELECT confirmed, count(*) AS n FROM complaints

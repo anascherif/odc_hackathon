@@ -1,5 +1,8 @@
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useFilters } from '@/state/filters';
 import { VERDICTS } from '@/lib/format';
+import Segmented from '@/components/fx/Segmented';
 
 function Select({ id, label, value, onChange, options }) {
   return (
@@ -13,19 +16,61 @@ function Select({ id, label, value, onChange, options }) {
   );
 }
 
+/**
+ * Product is the one filter people switch all day: it is a switch. The others live behind "Filter" and
+ * show up as chips only once set, so the bar says what is filtered instead of listing everything that could be.
+ */
 export default function FilterBar() {
   const { filters, setFilter, reset, active, meta } = useFilters();
   const m = meta && !meta.error ? meta : { products: [], offers: [], governorates: [] };
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', away); window.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); window.removeEventListener('keydown', esc); };
+  }, [open]);
+
+  const fields = [
+    ['offer', 'Offer', m.offers.map((o) => [o, o])],
+    ['gov', 'Governorate', m.governorates.map((g) => [g.id, g.name])],
+    ['verdict', 'Verdict', Object.entries(VERDICTS).map(([k, v]) => [k, v.label])],
+    ['state', 'Evaluation', [['measured', 'Measured'], ['partial', 'Partial']]],
+    ['is_new', 'Tenure', [['true', 'New (< 90 days)'], ['false', 'Established']]],
+  ];
+  const chips = fields.filter(([k]) => filters[k]).map(([k, label, opts]) => [k, label, opts.find(([v]) => v === filters[k])?.[1] || filters[k]]);
+
   return (
     <div className="nv-filters">
       {meta?.period && <span className="period"><span className="icon">calendar_month</span>{meta.period}</span>}
-      <Select id="f-product" label="Product" value={filters.product} onChange={(v) => setFilter('product', v)} options={m.products.map((p) => [p.id, p.label])} />
-      <Select id="f-offer" label="Offer" value={filters.offer} onChange={(v) => setFilter('offer', v)} options={m.offers.map((o) => [o, o])} />
-      <Select id="f-gov" label="Governorate" value={filters.gov} onChange={(v) => setFilter('gov', v)} options={m.governorates.map((g) => [g.id, g.name])} />
-      <Select id="f-verdict" label="Verdict" value={filters.verdict} onChange={(v) => setFilter('verdict', v)} options={Object.entries(VERDICTS).map(([k, v]) => [k, v.label])} />
-      <Select id="f-state" label="Evaluation" value={filters.state} onChange={(v) => setFilter('state', v)} options={[['measured', 'Measured'], ['partial', 'Partial']]} />
-      <Select id="f-new" label="Tenure" value={filters.is_new} onChange={(v) => setFilter('is_new', v)} options={[['true', 'New (< 90 days)'], ['false', 'Established']]} />
-      {active > 0 && <button type="button" className="btn btn-link btn-sm ms-1" onClick={reset}><span className="icon">filter_alt_off</span>Clear ({active})</button>}
+      <Segmented size="sm" label="Product line" value={filters.product || ''} onChange={(v) => setFilter('product', v)}
+        options={[['', 'All lines'], ...m.products.map((p) => [p.id, p.label])]} />
+      <span className="sep" aria-hidden="true" />
+      <AnimatePresence initial={false}>
+        {chips.map(([k, label, text]) => (
+          <motion.span key={k} className="nv-fchip" layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.18 }}>
+            <button type="button" className="lbl" onClick={() => setOpen(true)}><span className="k">{label}</span>{text}</button>
+            <button type="button" aria-label={`Remove ${label}`} onClick={() => setFilter(k, '')}><span className="icon">close</span></button>
+          </motion.span>
+        ))}
+      </AnimatePresence>
+      <div className="nv-addfilter" ref={box}>
+        <button type="button" className={`nv-ghost${open ? ' on' : ''}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <span className="icon">add</span>{chips.length ? 'Filter' : 'Add filter'}
+        </button>
+        <AnimatePresence>
+          {open && (
+            <motion.div className="nv-pop" role="dialog" aria-label="Filters" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.98 }} transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}>
+              {fields.map(([k, label, opts]) => <Select key={k} id={`f-${k}`} label={label} value={filters[k]} onChange={(v) => setFilter(k, v)} options={opts} />)}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+      {active > 0 && <button type="button" className="nv-ghost ms-auto" onClick={reset}><span className="icon">filter_alt_off</span>Clear all</button>}
     </div>
   );
 }

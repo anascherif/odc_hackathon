@@ -2,6 +2,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import Layout from '@/components/layout/Layout';
+import Segmented from '@/components/fx/Segmented';
 import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
 import { BUCKETS, num, pct, tnd, trend } from '@/lib/format';
@@ -80,10 +81,7 @@ export default function Zones() {
           <SavedViews query={router.query} onToast={setToast}
             onRestore={(q) => router.replace({ pathname: '/zones', query: q }, undefined, { shallow: true })} />
         </div>
-        <div className="nv-seg" role="group" aria-label="View">
-          <button type="button" className={view === 'map' ? 'on' : ''} onClick={() => nav({ view: 'map' })}><span className="icon" style={{ fontSize: 16 }}>map</span> Map</button>
-          <button type="button" className={view === 'table' ? 'on' : ''} onClick={() => nav({ view: 'table' })}><span className="icon" style={{ fontSize: 16 }}>table_rows</span> Table</button>
-        </div>
+        <Segmented label="View" value={view} onChange={(v) => nav({ view: v })} options={[['map', 'Map', 'map'], ['table', 'Table', 'table_rows']]} />
       </div>
 
       {view === 'map' ? (

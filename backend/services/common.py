@@ -127,7 +127,7 @@ AGG = """
     round(avg(qoe) FILTER (WHERE state = 'measured'), 1)            AS mean_qoe,
     round(avg(qos), 1)                                              AS mean_qos,
     round(avg(behaviour), 1)                                        AS mean_behaviour,
-    round(100.0 * count(*) FILTER (WHERE state = 'measured') / count(*), 1) AS coverage,
+    round(100.0 * count(*) FILTER (WHERE state = 'measured') / nullif(count(*), 0), 1) AS coverage,
     round(sum(churn_p), 1)                                          AS churn_expected,
     round(sum(priority_tnd), 0)                                     AS priority_tnd
 """
