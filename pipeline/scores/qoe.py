@@ -195,9 +195,10 @@ def promise() -> None:
     con.execute(f"""
       COPY (
         SELECT u.msisdn, u.product, count(*) AS speed_sessions,
-               approx_quantile(u.dl_thr_kbps, 0.5) AS median_kbps,
-               approx_quantile(r.ref_kbps, 0.5) AS reference_kbps,
-               approx_quantile(u.dl_thr_kbps / r.ref_kbps, 0.5) AS promise_ratio
+               -- exact medians: the approximate ones keep a large sketch per customer and ran out of memory
+               median(u.dl_thr_kbps) AS median_kbps,
+               avg(r.ref_kbps) AS reference_kbps,
+               median(u.dl_thr_kbps / r.ref_kbps) AS promise_ratio
         FROM {up} u LEFT JOIN '{paths.mart('dim_customer')}' c USING (msisdn)
         LEFT JOIN '{paths.mart('qoe_refs')}' r ON r.product = u.product
              AND r.ref_key = CASE WHEN u.product = 'mobile' THEN u.rat ELSE coalesce(c.offer_name, 'unknown offer') END
