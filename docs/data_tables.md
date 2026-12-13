@@ -46,7 +46,7 @@ Map aggregates per level (national, governorate, delegation, site) and product (
 
 ## `agg_zone_day`
 
- Rows: 11,062.
+Governorate and delegation x day x product x usage: QoE counts that can be re-summed to any day, week or month. Rows: 11,062.
 
 | Column | Type |
 |---|---|
@@ -75,7 +75,7 @@ Map aggregates per level (national, governorate, delegation, site) and product (
 
 ## `bad_starts`
 
- Rows: 32,344.
+Customers who joined during the year: first-three-month measures, an unusualness score, the bad-start flag and its reasons. Rows: 32,344.
 
 | Column | Type |
 |---|---|
@@ -153,7 +153,7 @@ Each technical contact against the measurements of the 7 days before. Rows: 13,1
 
 ## `complaint_flags`
 
- Rows: 9,866.
+Customer x month: multi-complainer (3 or more contacts of one family) and unresolved (same family two months running). Rows: 9,866.
 
 | Column | Type |
 |---|---|
@@ -165,7 +165,7 @@ Each technical contact against the measurements of the 7 days before. Rows: 13,1
 
 ## `complaint_kpi_month`
 
- Rows: 23.
+Product x month: contacts, typed complaints by family, rates per 1,000 customers, multi-complainers, unresolved. Rows: 23.
 
 | Column | Type |
 |---|---|
@@ -186,7 +186,7 @@ Each technical contact against the measurements of the 7 days before. Rows: 13,1
 
 ## `complaints`
 
- Rows: 118,058.
+One row per contact: family, where the family comes from (organisers, CRM, our model, or untyped), typology when known, measurement check. Rows: 118,058.
 
 | Column | Type |
 |---|---|
@@ -209,7 +209,7 @@ Each technical contact against the measurements of the 7 days before. Rows: 13,1
 
 ## `customer_card`
 
- Rows: 229,593.
+**Read this for the scorecard.** `customer_scores` plus verdict, owner and action, December churn risk and reasons, priority in dinars, segment with its description and action, trajectory profile, bad-start flag, silent-sufferer flag. Rows: 229,593.
 
 | Column | Type |
 |---|---|
@@ -297,7 +297,7 @@ Each technical contact against the measurements of the 7 days before. Rows: 13,1
 
 ## `customer_cell_rat`
 
- Rows: 1,906,166.
+Sessions of each customer per cell and technology (the twin uses it to know which sessions a 4G fix reaches). Rows: 1,906,166.
 
 | Column | Type |
 |---|---|
@@ -451,7 +451,7 @@ Same, cut at 30 November (the segmentation task's rule). Rows: 29,705.
 
 ## `cx_kpi_pred`
 
- Rows: 300.
+Predictive CX KPIs per governorate and product: churn rate, technical complaints per 1,000, repeat rate. `kind` says whether a row is 'predicted against observed' or 'forecast'. Rows: 300.
 
 | Column | Type |
 |---|---|
@@ -546,7 +546,7 @@ One row per site, attached to a governorate and a delegation of the map. `geo_me
 
 ## `event_effects`
 
- Rows: 15.
+Each calendar event: mean network score in the 14 days before, during, and the 14 days after. An observed gap, not a learned effect. Rows: 15.
 
 | Column | Type |
 |---|---|
@@ -561,7 +561,7 @@ One row per site, attached to a governorate and a delegation of the map. `geo_me
 
 ## `forecast_backtest`
 
- Rows: 224.
+Test weeks: national predicted against observed network score, per day and lead time. Rows: 224.
 
 | Column | Type |
 |---|---|
@@ -575,7 +575,7 @@ One row per site, attached to a governorate and a delegation of the map. `geo_me
 
 ## `forecast_backtest_site`
 
- Rows: 586,519.
+Test weeks: predicted against observed per site, day and lead time. Rows: 586,519.
 
 | Column | Type |
 |---|---|
@@ -589,7 +589,7 @@ One row per site, attached to a governorate and a delegation of the map. `geo_me
 
 ## `forecast_site_day`
 
- Rows: 73,668.
+Forecast of each site's network score for the next 28 days: low (P10), expected (P50), high (P90), and `at_risk` when the low end is under 65. Rows: 73,668.
 
 | Column | Type |
 |---|---|
@@ -665,7 +665,7 @@ Maxbox: hours seen and cells used per box and day. Rows: 854,584.
 
 ## `qoe_cell_daily`
 
- Rows: 762,651.
+QoE counts per cell, day, product and technology (input of the twin's transfer model). Rows: 762,651.
 
 | Column | Type |
 |---|---|
@@ -796,7 +796,7 @@ Weekly site score, degraded flag and recurrence over 4 weeks. Rows: 114,024.
 
 ## `qos_zone_day`
 
- Rows: 79,200.
+Governorate and delegation x day: network score, share of sites under 65, incident minutes. Covers 14 February to 10 December. Rows: 79,200.
 
 | Column | Type |
 |---|---|
@@ -810,7 +810,7 @@ Weekly site score, degraded flag and recurrence over 4 weeks. Rows: 114,024.
 
 ## `quality_report`
 
- Rows: 50.
+Volumes, missing keys, duplicates, every join rate in both directions, geography matching, score coverage. Rows: 50.
 
 | Column | Type |
 |---|---|
@@ -878,7 +878,7 @@ Sites by network score and customer pain, with quadrant name. Rows: 2,595.
 
 ## `timeline_national`
 
- Rows: 328.
+One row per day: national network score, share of sites under 65, incident minutes, events of the day, then the 4-week forecast with its range (`is_forecast = 1`). Rows: 328.
 
 | Column | Type |
 |---|---|
@@ -900,7 +900,7 @@ Sites by network score and customer pain, with quadrant name. Rows: 2,595.
 
 ## `trajectories`
 
- Rows: 159,835.
+Usage trajectory profile per customer (named from cluster centres) and the month their pattern broke. Rows: 159,835.
 
 | Column | Type |
 |---|---|
