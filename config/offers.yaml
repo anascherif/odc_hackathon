@@ -1,0 +1,7 @@
+# Offer -> monthly price and sold speed. The lot gives neither.
+# Every value here is an ASSUMPTION to be replaced by the organisers' table; the app shows it as editable.
+maxbox_monthly_price_tnd:
+  default: 50          # assumption, used only to rank Maxbox customers by value at stake
+  "MAXBOX 5G": 50
+  "MaxBox 5G Pro": 80
+sold_speed_mbps: {}     # empty until provided: the promise gap then uses the offer's median throughput
