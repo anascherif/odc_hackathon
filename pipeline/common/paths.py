@@ -14,6 +14,8 @@ MOCK = DATA / "mock"        # same schema as marts, generated
 MODELS = DATA / "models"    # model files and cards
 TMP = DATA / "tmp"          # DuckDB spill folder
 LOGS = DATA / "logs"        # one JSON per job run
+FEATURES = DATA / "features"  # model input tables
+SUBMISSIONS = DATA / "submissions"  # task files for the hub
 
 BUCKET = "odc-hackathon-tn-2026-assets"
 BUCKET_OWNER = "630013976956"
@@ -45,5 +47,5 @@ def mart(name: str) -> Path:
 
 
 def ensure_dirs() -> None:
-    for d in (RAW, SLIM, MARTS, MOCK, MODELS, TMP, LOGS):
+    for d in (RAW, SLIM, MARTS, MOCK, MODELS, TMP, LOGS, FEATURES, SUBMISSIONS):
         d.mkdir(parents=True, exist_ok=True)

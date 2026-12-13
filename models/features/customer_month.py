@@ -1,0 +1,135 @@
+"""M1. Shared feature table: one row per customer and month, using only that month and earlier.
+
+    python -m models.features.customer_month
+
+A row with `as_of = m` describes the customer at the end of month m. Its label is the churn
+flag of month m + 1. Nothing dated after m enters the row, so the same table serves every
+split: train on rows with `as_of < m0`, test on rows with `as_of = m0`.
+
+What the data showed (profiled on the full BSS file):
+- The churn flag is an event, not a state: a line that churned in month m never churns in m + 1.
+- A mobile line can only churn if it was active in the last 30 days of the month before (`flag_30 = 1`).
+- A Maxbox can only churn if it was billed the month before (`flag_facturation = 1`).
+"""
+from __future__ import annotations
+
+import time
+
+from pipeline.common import paths
+from pipeline.common.db import connect, write_log
+
+NUM = [  # monthly BSS measures: current value, lag, 3-month mean and ratio
+    "usage_voix", "total_in", "total_contacts", "outgoing_contacts", "incoming_contacts",
+    "total_usage_data", "total_option", "total_sos", "total_bonus", "total_transfert", "total_forfait",
+    "revenu_op_voix", "revenu_op_data", "revenu_op_2en1", "revenu_conso", "revenu_total", "total_recharge",
+    "sos_buy", "sos_repay",
+]
+TREND = ["usage_voix", "total_usage_data", "total_contacts", "total_recharge", "revenu_total", "total_option", "total_in"]
+CATS = ["ligne_pdt", "type_offre", "offer_name", "prgname", "entity_type_name", "localisation", "contract_status"]
+
+
+def build_sql() -> str:
+    w = "PARTITION BY msisdn ORDER BY mi"
+    cur = ",\n  ".join(f"{c}" for c in NUM)
+    lag1 = ",\n  ".join(f"max({c}) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING) AS {c}_lag1" for c in TREND)
+    mean3 = ",\n  ".join(f"avg({c}) OVER ({w} RANGE BETWEEN 3 PRECEDING AND 1 PRECEDING) AS {c}_mean3" for c in TREND)
+    max6 = ",\n  ".join(f"max({c}) OVER ({w} RANGE BETWEEN 6 PRECEDING AND 1 PRECEDING) AS {c}_max6" for c in ("total_usage_data", "total_recharge", "usage_voix"))
+    return f"""
+WITH comp AS (
+  SELECT msisdn, year(creation_date) * 12 + month(creation_date) AS mi,
+         count(*) AS n_contacts,
+         count(*) FILTER (type_reclamation ILIKE '%technique%') AS n_contacts_tech
+  FROM '{paths.SLIM}/complaints_meta.parquet' WHERE creation_date IS NOT NULL GROUP BY 1, 2
+), inc AS (
+  SELECT site_code, year(d) * 12 + month(d) AS mi, count(*) AS site_incidents,
+         sum(least(date_diff('minute', date_debut, coalesce(date_fin, date_debut)), 44640)) AS site_incident_min
+  FROM (SELECT site_code, TRY_CAST(date_debut AS TIMESTAMP) AS date_debut, TRY_CAST(date_fin AS TIMESTAMP) AS date_fin,
+               TRY_CAST(date_debut AS TIMESTAMP) AS d FROM '{paths.SLIM}/incidents_sites.parquet')
+  WHERE d IS NOT NULL GROUP BY 1, 2
+), base AS (
+  SELECT b.msisdn, b.month AS as_of, (b.month // 100) * 12 + b.month % 100 AS mi,
+         b.ligne_pdt, b.type_offre, b.offer_name, b.prgname, b.entity_type_name, b.localisation, b.contract_status,
+         b.site AS home_site, b.life_time, b.flag_30, b.flag_facturation, b.contrat_change,
+         CASE WHEN b.ligne_pdt = 'Mobile' THEN b.churn_mobile ELSE b.churn_max END AS churn,
+         b.usage_voix, b.total_in, b.total_contacts, b.outgoing_contacts, b.incoming_contacts,
+         b.total_usage_data, b.total_option, b.total_sos, b.total_bonus, b.total_transfert, b.total_forfait,
+         b.revenu_op_voix, b.revenu_op_data, b.revenu_op_2en1, b.revenu_conso, b.revenu_total, b.total_recharge,
+         coalesce(b.montant_achat_sos_data, 0) + coalesce(b.montant_achat_sos_voix, 0) + coalesce(b.montant_achat_sos_2en1, 0) AS sos_buy,
+         coalesce(b.montant_remb_sos_data, 0) + coalesce(b.montant_remb_sos_voix, 0) + coalesce(b.montant_remb_sos_2en1, 0) AS sos_repay,
+         coalesce(c.n_contacts, 0) AS n_contacts, coalesce(c.n_contacts_tech, 0) AS n_contacts_tech,
+         coalesce(i.site_incidents, 0) AS site_incidents, coalesce(i.site_incident_min, 0) AS site_incident_min
+  FROM '{paths.SLIM}/bss_month.parquet' b
+  LEFT JOIN comp c ON c.msisdn = b.msisdn AND c.mi = (b.month // 100) * 12 + b.month % 100
+  LEFT JOIN inc i ON i.site_code = b.site AND i.mi = (b.month // 100) * 12 + b.month % 100
+)
+SELECT
+  msisdn, as_of, mi, home_site,
+  {", ".join(CATS)},
+  life_time, flag_30, flag_facturation, contrat_change,
+  (contract_status = 'a')::INT AS cs_active, (contract_status = 's')::INT AS cs_suspended,
+  -- the condition without which churn next month never happens
+  CASE WHEN ligne_pdt = 'Mobile' THEN (flag_30 = 1)::INT ELSE (flag_facturation = 1)::INT END AS at_risk,
+  churn AS churn_now,
+  {cur},
+  {lag1},
+  {mean3},
+  {max6},
+  max(flag_30) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING) AS flag_30_lag1,
+  max(flag_facturation) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING) AS flag_fact_lag1,
+  max(contract_status) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING) AS contract_status_lag1,
+  sum(flag_30) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS active_months_3,
+  sum(flag_30) OVER ({w} RANGE BETWEEN 5 PRECEDING AND CURRENT ROW) AS active_months_6,
+  sum((contract_status = 's')::INT) OVER ({w} RANGE BETWEEN 5 PRECEDING AND CURRENT ROW) AS suspended_months_6,
+  sum((total_recharge > 0)::INT) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS recharge_months_3,
+  sum((total_usage_data > 0)::INT) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS data_months_3,
+  sum((total_option > 0)::INT) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS option_months_3,
+  sum(churn) OVER ({w} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS churn_events_so_far,
+  mi - max(CASE WHEN churn = 1 THEN mi END) OVER ({w} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_since_churn,
+  count(*) OVER ({w} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_observed,
+  mi - min(mi) OVER (PARTITION BY msisdn) AS months_since_first_seen,
+  n_contacts, n_contacts_tech,
+  sum(n_contacts) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS n_contacts_3,
+  sum(n_contacts) OVER ({w} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS n_contacts_all,
+  site_incidents, site_incident_min,
+  sum(site_incident_min) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS site_incident_min_3,
+  (offer_name <> max(offer_name) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING))::INT AS offer_changed,
+  (home_site <> max(home_site) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING))::INT AS site_changed,
+  -- label: churn flag of the next month (NULL when that month is not in the file)
+  max(churn) OVER ({w} RANGE BETWEEN 1 FOLLOWING AND 1 FOLLOWING) AS label_next
+FROM base
+"""
+
+
+def main() -> None:
+    con = connect()
+    t0 = time.time()
+    out = paths.FEATURES / "features_customer_month.parquet"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    dup = con.execute(f"SELECT count(*) - count(DISTINCT (msisdn, month)) FROM '{paths.SLIM}/bss_month.parquet'").fetchone()[0]
+    con.execute(f"CREATE TEMP TABLE f AS {build_sql()}")
+    ratios = ", ".join(f"{c} / nullif({c}_mean3, 0) AS {c}_ratio3" for c in TREND)
+    con.execute(
+        f"""COPY (
+              SELECT f.*, {ratios},
+                     sos_buy / nullif(total_recharge, 0) AS sos_share,
+                     total_usage_data / nullif(total_usage_data_max6, 0) AS data_vs_max6,
+                     total_recharge / nullif(total_recharge_max6, 0) AS recharge_vs_max6
+              FROM f
+            ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)"""
+    )
+    rows, months = con.execute(f"SELECT count(*), count(DISTINCT as_of) FROM '{out}'").fetchone()
+    chk = con.execute(
+        f"""SELECT ligne_pdt, at_risk, count(*), round(100 * avg(label_next), 3)
+            FROM '{out}' WHERE label_next IS NOT NULL GROUP BY 1, 2 ORDER BY 1, 2"""
+    ).fetchall()
+    write_log("features_customer_month", {
+        "rows": rows, "months": months, "duplicate_customer_months": dup,
+        "label_rate_by_line_and_at_risk": chk, "seconds": round(time.time() - t0, 1),
+    })
+    print(f"features rows={rows:,} months={months} duplicates={dup} {time.time() - t0:,.0f}s")
+    for r in chk:
+        print("  ", r)
+
+
+if __name__ == "__main__":
+    main()
