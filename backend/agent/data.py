@@ -129,10 +129,10 @@ FEATURE_LABELS = {
 
 def customer(ref: str) -> dict | None:
     ref = ref.strip().upper()
-    m = re.fullmatch(r"C-?(\d{1,6})", ref)
+    m = re.fullmatch(r"([CM])-?(\d{1,6})", ref)      # C- real customers, M- mock customers
     if not m:
         return None
-    ref = f"C-{int(m.group(1)):06d}"
+    ref = f"{m.group(1)}-{int(m.group(2)):06d}"
     c = rows(f"""SELECT s.*, ch.churn_p, ch.at_risk, ch.churn_reasons, ch.churn_rank_pct, p.priority_tnd, p.value_month_tnd, p.value_is_assumed,
                         tr.verdict, tr.peer_qoe, tr.peers, tr.residual, tr.device_brand, tr.device_model, tr.device_effect, tr.device_flagged,
                         d.gov_name, d.deleg_name
