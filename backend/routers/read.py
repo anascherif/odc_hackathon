@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from .. import audit, store
 from ..deps import DATA_MODE, available_tables, config, query
 from ..services import customers, insights, model_cards, proofs, zones
+from ..services import formulas as formulas_svc
 from ..services.common import LEVELS, PRESETS, Filters
 
 router = APIRouter(prefix="/api")
@@ -129,7 +130,7 @@ def quality():
 
 @router.get("/formulas")
 def formulas():
-    return config("thresholds")
+    return formulas_svc.formulas()
 
 
 @router.get("/models")

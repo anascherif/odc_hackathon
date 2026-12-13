@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import Layout from '@/components/layout/Layout';
 import { useApi } from '@/lib/useApi';
 import { GRID, num, pct } from '@/lib/format';
@@ -17,13 +17,46 @@ function Formulas({ f }) {
       <dl className="mb-0">
         <dt>Global score <Tag>{f.global.source}</Tag></dt><dd><code>{f.global.formula}</code><div className="caption">{f.global.partial}</div></dd>
         <dt>Indicator note <Tag>{f.indicator_note.source}</Tag></dt><dd><code>{f.indicator_note.formula}</code></dd>
-        {f.qos && <><dt>Site QoS <Tag>{f.qos.source || 'team'}</Tag></dt><dd><code>{f.qos.formula}</code></dd></>}
+        {f.qos && <><dt>Site QoS <Tag>{f.qos.source || 'team'}</Tag></dt><dd><code>{f.qos.formula}</code>
+          {f.qos.probable_cause && <div className="caption">Probable cause: {f.qos.probable_cause}.</div>}
+          {f.qos.recurrence && <div className="caption">Recurrence: {f.qos.recurrence}.</div>}</dd></>}
+        {f.triage && <><dt>Triage <Tag>team</Tag></dt><dd className="caption">
+          A customer is triaged when QoE is under {f.triage.bad_qoe}. Network when their network score is under {f.triage.qos_bad_below} or their
+          same-cell peers (at least {f.triage.min_peers}) average under {f.triage.peers_bad_below}; device when the model's shrunk gap to peers is
+          {' '}{f.triage.device_effect_below} points or worse.</dd></>}
+        {f.quadrant && <><dt>Quadrant <Tag>team</Tag></dt><dd className="caption">Network green from {f.quadrant.qos_green_from}; customers angry from {Math.round(f.quadrant.pain_share_from * 100)} % below 65; sites with at least {f.quadrant.min_customers} measured customers.</dd></>}
         <dt>QoE usage weights</dt>
         <dd>{Object.entries(f.qoe.customer_weights).map(([p, w]) => <div key={p}>{p}: {Object.entries(w).map(([u, v]) => `${u} ${v} %`).join(' · ')}</div>)}</dd>
         <dt>Minimum evidence <Tag>team</Tag></dt>
         <dd>{Object.entries(f.minimum_evidence).map(([k, v]) => <div key={k}>{k.replace('_', ' ')}: at least {v.value}</div>)}</dd>
       </dl>
+      {f.source && <div className="caption mt-2">Source: {f.source}.</div>}
     </>
+  );
+}
+
+const TECH = { '4g': '4G', '5g': '5G', '3g': '3G', '2g': '2G' };
+
+/** KPI rules of the network score, per technology (good / degraded / bad), from the pipeline's thresholds. */
+function NetworkRules({ f }) {
+  const [tech, setTech] = useState('4g');
+  const rules = f.qos?.kpi_rules;
+  if (!rules) return null;
+  return (
+    <div className="nv-box">
+      <h2><span className="icon">cell_tower</span>Network KPI rules
+        <div className="ms-auto nv-seg" role="group" aria-label="Technology">
+          {Object.keys(rules).map((t) => <button key={t} type="button" className={tech === t ? 'on' : ''} onClick={() => setTech(t)}>{TECH[t] || t}</button>)}
+        </div>
+      </h2>
+      <table className="nv-table">
+        <thead><tr><th>Family</th><th>KPI</th><th>Good</th><th>Degraded</th><th>Bad</th></tr></thead>
+        <tbody>{rules[tech].map((r) => (
+          <tr key={r.column}><td className="text-capitalize caption">{r.family}</td><td>{r.kpi}<div className="caption mono">{r.column}</div></td><td>{r.good}</td><td>{r.degraded}</td><td>{r.bad}</td></tr>
+        ))}</tbody>
+      </table>
+      <div className="caption mt-2">Each KPI gives a note per cell and day (good 1, degraded 0.5, bad 0), weighted by users, then averaged per family.</div>
+    </div>
   );
 }
 
@@ -175,8 +208,9 @@ export default function Trust() {
           <div className="nv-box">
             <h2><span className="icon">tune</span>QoE dimensions by usage</h2>
             <Async q={formulas} lines={10}>{(f) => <Usages f={f} />}</Async>
-            <div className="caption">Source: config/thresholds.yaml. "brief" values come from the specification; "team" values are our own choices.</div>
+            <div className="caption">"brief" values come from the specification; "team" values are our own choices.</div>
           </div>
+          {formulas.data && <NetworkRules f={formulas.data} />}
         </div>
       </div>
     </Layout>
