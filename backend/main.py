@@ -3,6 +3,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from . import store
@@ -40,6 +41,9 @@ async def guard(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Cache-Control", "no-store")  # customer data must not sit in shared caches
     return response
+
+# the map's site layer and sectors are ~2 MB of JSON each: gzip makes them ~10x smaller over the network
+app.add_middleware(GZipMiddleware, minimum_size=2048)
 
 app.include_router(read.router)
 app.include_router(write.router)

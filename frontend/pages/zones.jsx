@@ -14,12 +14,18 @@ import SavedViews from '@/components/layout/SavedViews';
 
 const TunisiaMap = dynamic(() => import('@/components/map/TunisiaMap'), { ssr: false, loading: () => <div className="nv-map"><div className="p-4"><Loading lines={4} /></div></div> });
 
+// the boundaries never change: load them once per tab and keep them across pages
+const geoMemo = { geo: null, p: null };
 function useGeo() {
-  const [geo, setGeo] = useState({ gov: null, del: null });
+  const [geo, setGeo] = useState(geoMemo.geo || { gov: null, del: null });
   useEffect(() => {
-    Promise.all(['/geo/tunisia_governorates.geojson', '/geo/tunisia_delegations.geojson'].map((u) => fetch(u).then((r) => r.json())))
-      .then(([gov, del]) => setGeo({ gov, del }))
-      .catch(() => setGeo({ gov: { features: [] }, del: { features: [] } }));
+    if (geoMemo.geo) return undefined;
+    geoMemo.p = geoMemo.p || Promise.all(['/geo/tunisia_governorates.geojson', '/geo/tunisia_delegations.geojson'].map((u) => fetch(u).then((r) => r.json())))
+      .then(([gov, del]) => { geoMemo.geo = { gov, del }; return geoMemo.geo; })
+      .catch(() => { geoMemo.p = null; return { gov: { features: [] }, del: { features: [] } }; });
+    let live = true;
+    geoMemo.p.then((g) => live && setGeo(g));
+    return () => { live = false; };
   }, []);
   return geo;
 }
