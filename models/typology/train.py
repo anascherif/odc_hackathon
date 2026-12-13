@@ -1,6 +1,11 @@
 """M4. Typology of a contact (task T2): the CRM code, without text.
 
-    python -m models.typology.train [--no-submit] [--fast] [--crowd] [--seeds N]
+    python -m models.typology.train [--no-submit] [--fast] [--crowd] [--seeds N] [--same-month-bss]
+
+`--same-month-bss` adds the customer's BSS row of the month of the contact. That row covers the whole month, so
+for most contacts part of it is dated after the contact: by our reading this is outside the rule "only
+information dated before the contact". It is measured (+0.016) and kept as a labelled variant, written to its
+own files. The default run does not use it.
 
 47,634 training contacts, mobile and Maxbox, about 110 codes. Metric: weighted F1 over codes.
 Validation is grouped by customer, because a customer is in train or in test, never both.
@@ -54,11 +59,19 @@ def code_of(s: pd.Series) -> pd.Series:
     return s.str.split("-").str[0].str.strip()
 
 
-def load_context(crowd: bool = False) -> pd.DataFrame:
+def load_context(crowd: bool = False, same_month: bool = False) -> pd.DataFrame:
     df = pd.read_parquet(paths.FEATURES / "contact_context.parquet")
     df["second_zero"] = (pd.to_datetime(df["ts"]).dt.second == 0).astype(int)
     if crowd:
         df = df.merge(pd.read_parquet(paths.FEATURES / "typology_crowd.parquet"), on="contact_id", how="left")
+    if same_month:
+        import duckdb
+        cols = ["cs_suspended", "cs_active", "flag_30", "flag_facturation", "churn_now", "total_recharge", "total_usage_data",
+                "offer_changed", "contrat_change", "revenu_total", "total_bonus", "total_others", "total_option", "usage_voix", "at_risk"]
+        c = df[["contact_id", "msisdn", "mi"]]
+        same = duckdb.sql("SELECT c.contact_id, " + ", ".join(f"a.{x} AS same_{x}" for x in cols)
+                          + f" FROM c LEFT JOIN '{paths.FEATURES}/features_customer_month.parquet' a ON a.msisdn = c.msisdn AND a.mi = c.mi").df()
+        df = df.merge(same, on="contact_id", how="left")
     for c in CONTACT_CATS:
         df[c] = df[c].astype("category")
     return df
@@ -137,7 +150,8 @@ def main(argv: list[str]) -> None:
     t0 = time.time()
     fast = "--fast" in argv
     seeds = (7, 11, 23, 31, 47)[: int(argv[argv.index("--seeds") + 1]) if "--seeds" in argv else 1]
-    ctx = load_context(crowd="--crowd" in argv)
+    variant = "_same_month" if "--same-month-bss" in argv else ""
+    ctx = load_context(crowd="--crowd" in argv, same_month=bool(variant))
     train = pd.read_parquet(paths.SLIM / "task_typology_train.parquet")
     test = pd.read_parquet(paths.SLIM / "task_typology_test.parquet")
     train["code"] = code_of(train["typologie"])
@@ -213,7 +227,7 @@ def main(argv: list[str]) -> None:
 
     (paths.MODELS / "typology").mkdir(parents=True, exist_ok=True)
     joblib.dump({"stage1": models1, "filter": {"lam": lam, "tau": tau, "used": bool(use2)}, "features": base_feats,
-                 "classes": classes, "class_weights": w.tolist()}, paths.MODELS / "typology" / "typology.joblib")
+                 "classes": classes, "class_weights": w.tolist()}, paths.MODELS / "typology" / f"typology{variant}.joblib")
     te_code = [classes[i] for i in (p_te * w).argmax(1)]
     sub = pd.DataFrame({"contact_id": te["contact_id"].values, "typologie": [full_label[c] for c in te_code]})
     imp = pd.Series(model1.feature_importance("gain"), index=base_feats).sort_values(ascending=False)
@@ -232,13 +246,14 @@ def main(argv: list[str]) -> None:
         "seconds": round(time.time() - t0, 1),
     }
     if "--no-submit" not in argv:
-        card["submission"] = write_submission("typology", sub, "t2_typology")
-    write_card("typology", card)
+        card["submission"] = write_submission("typology", sub, f"t2_typology{variant}")
+    card["variant"] = variant or "default (only information dated before the contact)"
+    write_card(f"typology{variant}", card)
     # probabilities per contact, out-of-fold for training contacts: the app shows "likely reason for the next contact"
     pd.concat([
         pd.DataFrame(oof, columns=classes).assign(contact_id=tr["contact_id"].values, source="out_of_fold"),
         pd.DataFrame(p_te, columns=classes).assign(contact_id=te["contact_id"].values, source="model"),
-    ]).to_parquet(paths.FEATURES / "typology_proba.parquet", index=False)
+    ]).to_parquet(paths.FEATURES / f"typology_proba{variant}.parquet", index=False)
 
 
 if __name__ == "__main__":
