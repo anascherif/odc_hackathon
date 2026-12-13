@@ -16,7 +16,8 @@ async function call(method, path, body) {
   if (!res.ok) {
     let detail = res.statusText;
     try { detail = (await res.json()).detail || detail; } catch (e) { /* not JSON */ }
-    throw new Error(`${method} /api${path}: ${res.status} ${detail}`);
+    // status kept on the error, so a screen can tell 'nothing here' (404) from a failure
+    throw Object.assign(new Error(`${method} /api${path}: ${res.status} ${detail}`), { status: res.status, detail });
   }
   return res.headers.get('content-type')?.includes('text/csv') ? res.blob() : res.json();
 }

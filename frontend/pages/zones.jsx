@@ -124,7 +124,7 @@ export default function Zones() {
   ];
 
   return (
-    <Layout title="Zones" side={panel && <ZonePanel key={panel.join('-')} level={panel[0]} id={panel[1]} onClose={() => nav(close)} onSite={pickSite} onToast={setToast} pinned={pinned} onPin={(p) => { setPinned(p); if (p) setToast(`${p.name} pinned: open another zone to compare`); }} />}>
+    <Layout title="Zones" side={panel && <ZonePanel key={panel.join("-")} level={panel[0]} id={panel[1]} name={panel[0] === "imada" ? imadaName : undefined} onClose={() => nav(close)} onSite={pickSite} onToast={setToast} pinned={pinned} onPin={(p) => { setPinned(p); if (p) setToast(`${p.name} pinned: open another zone to compare`); }} />}>
       <div className="d-flex align-items-center gap-3 mb-3">
         <div className="nv-crumb mb-0">
           <button type="button" onClick={() => nav({ r: '', g: '', d: '', i: '', s: '' })}><span className="icon" style={{ fontSize: 16 }}>public</span> Tunisia</button>

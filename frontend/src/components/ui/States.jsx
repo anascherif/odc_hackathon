@@ -1,3 +1,5 @@
+import Glyph, { GLYPHS } from '@/components/ui/Glyph';
+
 export function Loading({ lines = 6 }) {
   return <div aria-busy="true">{Array.from({ length: lines }).map((_, i) => <div key={i} className="nv-placeholder" style={{ width: `${60 + ((i * 37) % 40)}%` }} />)}</div>;
 }
@@ -12,7 +14,7 @@ export function Empty({ children, icon = 'info', icons, title, action }) {
   return (
     <div className="nv-empty rich">
       <div className="nv-empty-fan" aria-hidden="true">
-        {fan.slice(0, 3).map((ic, i) => <span key={i} className={`t t${i}`}><span className="icon">{ic}</span></span>)}
+        {fan.slice(0, 3).map((ic, i) => <span key={i} className={`t t${i}`}>{GLYPHS.includes(ic) ? <Glyph name={ic} size={20} /> : <span className="icon">{ic}</span>}</span>)}
       </div>
       <b>{title}</b>
       {children && <p>{children}</p>}

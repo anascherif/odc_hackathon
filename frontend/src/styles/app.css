@@ -1189,3 +1189,4 @@ html[data-theme="light"] .nv-ts-code .t-l { color: #6e56cf; }
 .nv-pred-range { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .nv-pred-check { display: block; color: var(--text-2); line-height: 1.5; }
 .nv-pred-check b { color: var(--text); font-weight: 600; }
+.nv-empty-fan .t .nv-glyph { color: var(--muted); } .nv-empty-fan .t1 .nv-glyph { color: var(--orange); }

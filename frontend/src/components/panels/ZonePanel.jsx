@@ -3,7 +3,7 @@ import { useRouter } from 'next/router';
 import { useApi } from '@/lib/useApi';
 import { num, pct, score, trend } from '@/lib/format';
 import { useFilters } from '@/state/filters';
-import { Async } from '@/components/ui/States';
+import { Async, Empty } from '@/components/ui/States';
 import { BucketChip, ScoreChip } from '@/components/ui/Chips';
 import { Ring } from '@/components/ui/Tile';
 import VerdictBar from '@/components/charts/VerdictBar';
@@ -47,13 +47,38 @@ function Compare({ pinned, z, onUnpin }) {
   );
 }
 
-export default function ZonePanel({ level, id, onClose, onSite, onToast, pinned, onPin }) {
+export default function ZonePanel({ level, id, name, onClose, onSite, onToast, pinned, onPin }) {
   const router = useRouter();
   const { filters } = useFilters();
   const q = useApi(`/zones/${level}/${encodeURIComponent(id)}`, filters);
   const [dialog, setDialog] = useState(null);
   const scoped = { ...filters, [LEVEL_FILTER[level]]: id };
   const scope = { [LEVEL_FILTER[level]]: id };
+  const { reset, active } = useFilters();
+
+  // The map draws every Map Tunisia division; customers sit only in some. An empty zone is a fact, not an error.
+  if (q.error?.status === 404) {
+    const kind = (LEVEL_LABEL[level] || level).toLowerCase();
+    return (
+      <>
+        <div className="nv-phead">
+          <div><div className="kind">{LEVEL_LABEL[level] || level}</div><h2>{name || id}</h2>{name && name !== id && <div className="caption mono">{id}</div>}</div>
+          <button type="button" className="btn-close" aria-label="Close panel" onClick={onClose} />
+        </div>
+        {active > 0 ? (
+          <Empty title={`No customer in this ${kind} for these filters`} icons={['zones', 'filter_alt_off', 'customers']}
+            action={<button type="button" className="nv-act primary" onClick={reset}><span className="icon">restart_alt</span>Clear the filters</button>}>
+            Customers live here, but none matches the {active} filter{active > 1 ? 's' : ''} in the bar above.
+          </Empty>
+        ) : (
+          <Empty title={`No customer lives in this ${kind}`} icons={['zones', 'location_off', 'customers']}
+            action={<button type="button" className="nv-act" onClick={onClose}><span className="icon">close</span>Close</button>}>
+            The map draws every division of Tunisia; customers are placed by their home site, and none of them has one here.
+          </Empty>
+        )}
+      </>
+    );
+  }
 
   return (
     <Async q={q} lines={12}>
