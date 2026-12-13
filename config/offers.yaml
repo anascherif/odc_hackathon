@@ -1,7 +1,15 @@
-# Offer -> monthly price and sold speed. The lot gives neither.
-# Every value here is an ASSUMPTION to be replaced by the organisers' table; the app shows it as editable.
+# Offer -> monthly price and sold speed. The lot gives neither, and does not say which speed tier a customer bought.
+# Prices below are ASSUMPTIONS taken from Orange Tunisia's public pages (orange.tn/maxbox-5g and
+# orange.tn/professionnels, read on 13 December 2026; the pages may be out of date). The app shows them as editable.
+#   Public residential tiers: 30 Mbps at 55 DT, 50 Mbps at 64.9 DT, 100 Mbps at 99.9 DT per month (24-month commitment).
+#   Public pro pack (up to 50 Mbps): 89 DT per month.
 maxbox_monthly_price_tnd:
-  default: 50          # assumption, used only to rank Maxbox customers by value at stake
-  "MAXBOX 5G": 50
-  "MaxBox 5G Pro": 80
-sold_speed_mbps: {}     # empty until provided: the promise gap then uses the offer's median throughput
+  default: 64.9        # middle residential tier, because the tier of each customer is unknown
+  "MAXBOX 5G": 64.9
+  "MaxBox 5G Pro": 89
+public_speed_tiers_mbps: [30, 50, 100]
+# Measured on the full files: a box's best observed session speed (95th percentile of sessions over 5 MB) has a
+# median of about 27 Mbps, and nothing in the throughput distribution separates the tiers. Session throughput is
+# limited by the application, not only by the line, so it is not compared with the sold "up to" speed:
+# the throughput dimension keeps the offer's median as its reference.
+sold_speed_mbps: {}
