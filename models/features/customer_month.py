@@ -119,35 +119,34 @@ def main() -> None:
     dup = con.execute(f"SELECT count(*) - count(DISTINCT (msisdn, month)) FROM '{paths.SLIM}/bss_month.parquet'").fetchone()[0]
     con.execute(f"CREATE TEMP TABLE f AS {build_sql()}")
     ratios = ", ".join(f"{c} / nullif({c}_mean3, 0) AS {c}_ratio3" for c in TREND)
-    fam_file = paths.FEATURES / "contact_family.parquet"
-    fam_join, fam_cols = "", ""
-    if fam_file.exists():
-        # typed contacts: task labels, CRM typology prefix, or the contact-reason model's prediction
-        con.execute(f"""
-          CREATE TEMP TABLE fam AS
-          SELECT contact_id, family FROM '{fam_file}'
-          UNION ALL
-          SELECT contact_id, CASE WHEN typologie LIKE 'RET%' THEN 'technique' WHEN typologie LIKE 'RES%' THEN 'resiliation' ELSE 'commerciale' END
-          FROM '{paths.SLIM}/task_typology_train.parquet' WHERE contact_id NOT IN (SELECT contact_id FROM '{fam_file}')""")
-        con.execute(f"""
-          CREATE TEMP TABLE cm AS
-          SELECT c.msisdn, year(c.creation_date) * 12 + month(c.creation_date) AS mi,
-                 count(f.contact_id) AS c_typed, count(*) FILTER (f.family = 'technique') AS c_tech,
-                 count(*) FILTER (f.family = 'commerciale') AS c_com, count(*) FILTER (f.family = 'resiliation') AS c_res,
-                 count(DISTINCT c.creation_date::DATE) AS c_days
-          FROM '{paths.SLIM}/complaints_meta.parquet' c LEFT JOIN fam f USING (contact_id)
-          WHERE c.creation_date IS NOT NULL GROUP BY 1, 2""")
-        wf = "PARTITION BY f.msisdn ORDER BY f.mi"
-        parts = []
-        for col in ("c_typed", "c_tech", "c_com", "c_res", "c_days"):
-            parts.append(f"coalesce(cm.{col}, 0) AS {col}_now")
-            parts.append(f"sum(coalesce(cm.{col}, 0)) OVER ({wf} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS {col}_3")
-            parts.append(f"sum(coalesce(cm.{col}, 0)) OVER ({wf} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS {col}_ever")
-        parts.append(f"f.mi - max(CASE WHEN cm.c_tech > 0 THEN f.mi END) OVER ({wf} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_since_tech")
-        parts.append(f"f.mi - max(CASE WHEN cm.c_res > 0 THEN f.mi END) OVER ({wf} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_since_res")
-        parts.append(f"f.mi - max(CASE WHEN f.n_contacts > 0 THEN f.mi END) OVER ({wf} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_since_contact")
-        fam_cols = ", " + ", ".join(parts)
-        fam_join = "LEFT JOIN cm ON cm.msisdn = f.msisdn AND cm.mi = f.mi"
+    # Contact typology history. The CRM code is in the complaint file for train and test customers alike
+    # (it is blank only for the customers of the T2 test set and for November contacts), so these counts
+    # mean the same thing on both sides. Family = first letters of the code: RET technical, REC commercial,
+    # RES cancellation. A few codes are counted on their own because they describe the contract itself.
+    CODES = {"susp": "REC514", "react": "REC512", "bill": "REC543", "pay": "REC545", "balance": "REC541",
+             "res_cancel": "RES773", "res_deact": "RES771", "res_other": "RES761", "fail": "RET632", "slow": "RET634", "disc": "RET633"}
+    code_counts = ", ".join(f"count(*) FILTER (code = '{v}') AS k_{k}" for k, v in CODES.items())
+    con.execute(f"""
+      CREATE TEMP TABLE cm AS
+      SELECT msisdn, mi, count(code) AS c_typed, count(*) FILTER (code LIKE 'RET%') AS c_tech,
+             count(*) FILTER (code LIKE 'REC%') AS c_com, count(*) FILTER (code LIKE 'RES%') AS c_res,
+             count(*) FILTER (code IS NOT NULL AND code NOT LIKE 'RE%') AS c_other,
+             count(DISTINCT day) AS c_days, {code_counts}
+      FROM (SELECT msisdn, year(creation_date) * 12 + month(creation_date) AS mi, creation_date::DATE AS day,
+                   trim(split_part(typologie, '-', 1)) AS code
+            FROM '{paths.SLIM}/complaints_meta.parquet' WHERE creation_date IS NOT NULL)
+      GROUP BY 1, 2""")
+    wf = "PARTITION BY f.msisdn ORDER BY f.mi"
+    parts = []
+    for col in ["c_typed", "c_tech", "c_com", "c_res", "c_other", "c_days"] + [f"k_{k}" for k in CODES]:
+        parts.append(f"coalesce(cm.{col}, 0) AS {col}_now")
+        parts.append(f"sum(coalesce(cm.{col}, 0)) OVER ({wf} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS {col}_3")
+        parts.append(f"sum(coalesce(cm.{col}, 0)) OVER ({wf} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS {col}_ever")
+    for name, col in (("tech", "c_tech"), ("com", "c_com"), ("res", "c_res"), ("susp", "k_susp"), ("react", "k_react"), ("bill", "k_bill")):
+        parts.append(f"f.mi - max(CASE WHEN cm.{col} > 0 THEN f.mi END) OVER ({wf} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_since_{name}")
+    parts.append(f"f.mi - max(CASE WHEN f.n_contacts > 0 THEN f.mi END) OVER ({wf} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_since_contact")
+    fam_cols = ", " + ", ".join(parts)
+    fam_join = "LEFT JOIN cm ON cm.msisdn = f.msisdn AND cm.mi = f.mi"
     # how close to the end of the month the customer was still calling (month precision hides this)
     con.execute(f"""
       CREATE TEMP TABLE ce AS

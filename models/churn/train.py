@@ -40,10 +40,10 @@ PARAMS = dict(
 LINES = {"mobile": "Mobile", "maxbox": "FWA 5G"}
 SEEDS = (7, 11, 23)
 NETWORK_PREFIXES = ("s4_", "s5_", "s3_", "s2_", "h_")
-# Counts of TYPED contacts exist only for the customers the organisers sampled for the contact tasks, and the
-# train-versus-test audit shows they differ between the two sets. They added nothing in the experiments: left out.
-TYPED_PREFIXES = ("c_typed", "c_tech", "c_com", "c_res", "months_since_tech", "months_since_res")
-EXCLUDED = NETWORK_PREFIXES + TYPED_PREFIXES
+# Contact typology columns (c_*, k_*, months_since_*). `--no-typed` leaves them out, to measure what they add.
+TYPED_PREFIXES = ("c_typed", "c_tech", "c_com", "c_res", "c_other", "k_", "months_since_tech", "months_since_com",
+                  "months_since_res", "months_since_susp", "months_since_react", "months_since_bill")
+EXCLUDED = NETWORK_PREFIXES
 
 
 def load() -> pd.DataFrame:
@@ -91,7 +91,8 @@ def main(argv: list[str]) -> None:
     df = load()
     train_ids = set(pd.read_parquet(paths.SLIM / "task_churn_train.parquet")["msisdn"])
     test = pd.read_parquet(paths.SLIM / "task_churn_test.parquet")
-    feats = [c for c in df.columns if c not in DROP and not c.startswith(EXCLUDED)]
+    excluded = EXCLUDED + (TYPED_PREFIXES if "--no-typed" in argv else ())
+    feats = [c for c in df.columns if c not in DROP and not c.startswith(excluded)]
     labelled = df[df["label_next"].notna()]
     card: dict = {"definition": "mobile: line inactive that month; Maxbox: box suspended that month; monthly event",
                   "gate_A": "failed: home-site network history does not improve churn prediction on either backtest, so the digital twin must not show churn avoided",

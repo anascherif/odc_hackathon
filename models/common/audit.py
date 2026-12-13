@@ -3,8 +3,7 @@
     python -m models.common.audit
 
 If it can (AUC well above 0.5), some input does not mean the same thing in both sets, and a model
-trained on one would be misled on the other. With a single final submission this is checked for
-every task before a file is trusted. The columns that give the difference away are listed.
+trained on one would be misled on the other. This is checked for every task before a file is trusted. The columns that give the difference away are listed.
 """
 from __future__ import annotations
 
@@ -36,7 +35,7 @@ def adversarial(x: pd.DataFrame, is_test: np.ndarray, groups: np.ndarray | None 
 
 def main() -> None:
     out = {}
-    # T1: September rows of train and test customers, clean features
+    # T1: September rows of train and test customers, the features the model uses
     from models.churn.train import DROP, EXCLUDED, load
     df = load()
     df = df[df["as_of"] == 202609]
@@ -44,16 +43,15 @@ def main() -> None:
     te = set(pd.read_parquet(paths.SLIM / "task_churn_test.parquet")["msisdn"])
     d = df[df["msisdn"].isin(tr | te)]
     feats = [c for c in d.columns if c not in DROP and not c.startswith(EXCLUDED)]
-    out["T1 churn (clean)"] = adversarial(d[feats], d["msisdn"].isin(te).values.astype(int))
-    # T3 and T2: contact context
-    from models.contact_reason.train import DROP as CDROP, load_context
+    out["T1 churn"] = adversarial(d[feats], d["msisdn"].isin(te).values.astype(int))
+    # T2: contact context
+    from models.typology.train import DROP as CDROP, load_context
     ctx = load_context()
     cfeats = [c for c in ctx.columns if c not in CDROP]
-    for name, task in (("T3 contact reason", "contact_reason"), ("T2 typology", "typology")):
-        a = pd.read_parquet(paths.SLIM / f"task_{task}_train.parquet")[["contact_id"]].assign(t=0)
-        b = pd.read_parquet(paths.SLIM / f"task_{task}_test.parquet")[["contact_id"]].assign(t=1)
-        x = pd.concat([a, b]).merge(ctx, on="contact_id", how="left")
-        out[name] = adversarial(x[cfeats], x["t"].values, groups=x["msisdn"].values, rounds=120)
+    a = pd.read_parquet(paths.SLIM / "task_typology_train.parquet")[["contact_id"]].assign(t=0)
+    b = pd.read_parquet(paths.SLIM / "task_typology_test.parquet")[["contact_id"]].assign(t=1)
+    x = pd.concat([a, b]).merge(ctx, on="contact_id", how="left")
+    out["T2 typology"] = adversarial(x[cfeats], x["t"].values, groups=x["msisdn"].values, rounds=120)
     for k, (auc, top) in out.items():
         print(f"{k:22s} train-vs-test AUC = {auc:.3f}   most telling columns: {top}")
     (paths.MODELS / "cards").mkdir(parents=True, exist_ok=True)
