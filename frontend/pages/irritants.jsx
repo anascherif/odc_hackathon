@@ -8,7 +8,7 @@ import HBars from '@/components/charts/HBars';
 import MonthlyBars from '@/components/charts/MonthlyBars';
 
 const FAMILY = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing' };
-const CONFIRMED = { confirmed: ['Confirmed', '#4caf50'], not_confirmed: ['Not confirmed', '#ef5350'], not_measurable: ['Not measurable', '#6b6b6b'] };
+const CONFIRMED = { confirmed: ['Confirmed', '#32c832'], not_confirmed: ['Not confirmed', '#cd3c14'], not_measurable: ['Not measurable', '#5d6370'] };
 
 function Counter({ value, label, note, href, icon, extra }) {
   return (
@@ -43,7 +43,7 @@ export default function Irritants() {
                 <div className="col-4">
                   <div className="nv-box h-100">
                     <h2><span className="icon">category</span>Contacts by family</h2>
-                    <HBars rows={d.by_family.map((r) => ({ label: FAMILY[r.family] || r.family, value: r.n }))} format={num} />
+                    <HBars rows={d.by_family.map((r) => ({ label: FAMILY[r.family] || r.family, value: r.n, colour: r.family === 'technical' ? '#ff7900' : undefined }))} format={num} />
                     <div className="caption mt-2">Family from the CRM label, or from the contact-reason model where the CRM has none.</div>
                   </div>
                 </div>
@@ -51,7 +51,7 @@ export default function Irritants() {
                   <div className="nv-box h-100">
                     <h2><span className="icon">fact_check</span>Are complaints real?</h2>
                     <HBars rows={d.confirmed.filter((r) => r.confirmed).map((r) => ({ label: CONFIRMED[r.confirmed]?.[0] || r.confirmed, value: r.n, colour: CONFIRMED[r.confirmed]?.[1] }))} format={num} />
-                    <p className="mt-2 mb-0">{measurable ? <><strong style={{ color: 'var(--good)', fontSize: 18 }}>{pct((100 * conf) / measurable, 0)}</strong> of measurable technical complaints are confirmed by the customer's own measurements.</> : 'No measurable technical complaint.'}</p>
+                    <p className="mt-2 mb-0">{measurable ? <><strong style={{ fontSize: 22, letterSpacing: '-.02em' }}>{pct((100 * conf) / measurable, 0)}</strong> of measurable technical complaints are confirmed by the customer's own measurements.</> : 'No measurable technical complaint.'}</p>
                     <div className="caption">{num(confirmedTotal)} technical contacts. Confirmed: the customer's QoE was below 65 around the contact date.</div>
                   </div>
                 </div>

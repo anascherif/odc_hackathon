@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { BUCKETS, grid, isNum } from '@/lib/format';
+import { BUCKETS, GRID, grid, isNum } from '@/lib/format';
 
 export const METRICS = [
   { id: 'share', label: 'Below 65', field: 'share_below_65' },
@@ -29,8 +29,9 @@ const CONFIG = {
   SECTOR_AZIMUTHS: [0, 120, 240],
   BAND_RADIUS: { 20: 1500, 8: 1200, 3: 800, 1: 600, 7: 500, 38: 400, 40: 350, 41: 300 },
   COLORS: {
-    CONGESTED: '#FF7900', HIGH_LOAD: '#FFB74D', MEDIUM_LOAD: '#FDD835', LOW_LOAD: '#AED581',
-    HEALTHY: '#66BB6A', IDLE: '#90CAF9', NO_DATA: '#9E9E9E', SITE_MARKER: '#FF7900', CQI_POOR: '#E53935',
+    // sites stay neutral (load = lightness) so the zones carry the customer reading; only alarms take colour
+    CONGESTED: '#FF7900', HIGH_LOAD: '#f3f4f7', MEDIUM_LOAD: '#cfd4de', LOW_LOAD: '#a6adbd',
+    HEALTHY: '#7d8598', IDLE: '#4b5160', NO_DATA: '#5d6370', SITE_MARKER: '#FF7900', CQI_POOR: '#cd3c14',
   },
   BASEMAPS: {
     satellite: { label: 'Satellite', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], attribution: '&copy; Esri' },
@@ -106,6 +107,13 @@ function bounds(feature) {
   return [[x0, y0], [x1, y1]];
 }
 
+// share below 65 is a magnitude: the fill gets stronger as well as brighter, so calm zones let the terrain through
+const BUCKET_ALPHA = { lt10: 0.16, '10to20': 0.34, '20to35': 0.5, ge35: 0.66 };
+function alphaOf(row, metric) {
+  if (!row || !row.measured) return 0.22;
+  return metric === 'share' ? (BUCKET_ALPHA[row.bucket] ?? 0.4) : 0.45;
+}
+
 function decorate(fc, rows, key, metric) {
   if (!fc) return EMPTY;
   const byId = new Map((rows || []).map((r) => [String(r.id), r]));
@@ -113,7 +121,7 @@ function decorate(fc, rows, key, metric) {
     ...fc,
     features: fc.features.map((f) => {
       const row = byId.get(f.properties[key]);
-      return { ...f, properties: { ...f.properties, color: colourOf(row, metric), share: row?.share_below_65 ?? null, below: row?.below_65 ?? 0, measured: row?.measured ?? 0, score: row?.mean_score ?? null } };
+      return { ...f, properties: { ...f.properties, color: colourOf(row, metric), alpha: alphaOf(row, metric), share: row?.share_below_65 ?? null, below: row?.below_65 ?? 0, measured: row?.measured ?? 0, score: row?.mean_score ?? null } };
     }),
   };
 }
@@ -162,20 +170,44 @@ function sectorsFc(sites, scale = 1) {
   return { type: 'FeatureCollection', features };
 }
 
-// popup in the prototype's style: coloured title, grey lines
+// popup: a level tick and the zone name, then the figures as label / value rows
 function popupNode(title, colour, lines) {
   const root = document.createElement('div');
-  root.style.padding = '10px'; root.style.fontFamily = 'IBM Plex Sans, Segoe UI, sans-serif'; root.style.minWidth = '180px';
+  Object.assign(root.style, { padding: '12px 14px', fontFamily: "'Inter', 'Segoe UI', sans-serif", minWidth: '200px', color: '#eceef2' });
   const t = document.createElement('div');
-  t.style.fontWeight = '600'; t.style.marginBottom = '6px'; t.style.color = colour; t.textContent = title;
+  Object.assign(t.style, { display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '600', fontSize: '14px', marginBottom: '8px' });
+  const tick = document.createElement('span');
+  Object.assign(tick.style, { width: '9px', height: '9px', borderRadius: '2px', background: colour, flex: 'none' });
+  t.appendChild(tick); t.appendChild(document.createTextNode(title));
   const body = document.createElement('div');
-  body.style.fontSize = '12px'; body.style.color = '#a0aec0';
-  lines.forEach((line) => { const row = document.createElement('div'); row.textContent = line; body.appendChild(row); });
+  Object.assign(body.style, { fontSize: '12px', color: '#a3a8b3', display: 'grid', gap: '3px' });
+  lines.forEach((line) => {
+    const row = document.createElement('div');
+    const i = line.indexOf(': ');
+    if (i > 0) {
+      Object.assign(row.style, { display: 'flex', justifyContent: 'space-between', gap: '14px' });
+      const k = document.createElement('span'); k.textContent = line.slice(0, i); k.style.color = '#858b97';
+      const v = document.createElement('span'); v.textContent = line.slice(i + 2); Object.assign(v.style, { color: '#eceef2', fontWeight: '500', fontVariantNumeric: 'tabular-nums' });
+      row.appendChild(k); row.appendChild(v);
+    } else {
+      row.textContent = line;
+      if (/^Click/.test(line)) Object.assign(row.style, { color: '#ff9a3d', marginTop: '4px' });
+    }
+    body.appendChild(row);
+  });
   root.appendChild(t); root.appendChild(body);
   return root;
 }
 
 const easeOutCubic = (t) => 1 - (1 - t) ** 3;
+// raster grading per basemap: imagery is toned down so the data colours stay the loudest thing on screen
+const SAT_PAINT = { 'raster-saturation': -0.4, 'raster-brightness-max': 0.7, 'raster-contrast': 0.06 };
+const RASTER_PAINT = {
+  satellite: SAT_PAINT,
+  dark: { 'raster-saturation': 0, 'raster-brightness-max': 1, 'raster-contrast': 0 },
+  streets: { 'raster-saturation': -0.6, 'raster-brightness-max': 0.85, 'raster-contrast': 0 },
+  light: { 'raster-saturation': 0, 'raster-brightness-max': 1, 'raster-contrast': 0 },
+};
 
 export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows, scope, metric, onMetric, onGov, onDeleg, onSite, onClearSite }) {
   const node = useRef(null);
@@ -213,7 +245,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
           version: 8,
           glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
           sources: { basemap: { type: 'raster', tiles: CONFIG.BASEMAPS.satellite.tiles, tileSize: 256, attribution: CONFIG.BASEMAPS.satellite.attribution } },
-          layers: [{ id: 'basemap-layer', type: 'raster', source: 'basemap', minzoom: 0, maxzoom: 22 }],
+          layers: [{ id: 'basemap-layer', type: 'raster', source: 'basemap', minzoom: 0, maxzoom: 22, paint: SAT_PAINT }],
         },
         center: [9.55, 34.1],
         zoom: 4.6,
@@ -239,11 +271,11 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
       map.addSource('del', { type: 'geojson', data: EMPTY, promoteId: 'deleg_id' });
       const hoverOpacity = (base) => ['case', ['boolean', ['feature-state', 'hover'], false], base + 0.2, base];
       map.addLayer({ id: 'gov-fill', type: 'fill', source: 'gov', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': hoverOpacity(0.45), 'fill-opacity-transition': { duration: 300 } } });
-      map.addLayer({ id: 'gov-line', type: 'line', source: 'gov', paint: { 'line-color': '#f3f3f3', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2.5, 1], 'line-opacity': 0.55 } });
+      map.addLayer({ id: 'gov-line', type: 'line', source: 'gov', paint: { 'line-color': '#ffffff', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2.2, 0.8], 'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.9, 0.42] } });
       map.addLayer({ id: 'del-fill', type: 'fill', source: 'del', filter: ['==', ['get', 'gov_id'], '__none__'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': hoverOpacity(0.4), 'fill-opacity-transition': { duration: 300 } } });
-      map.addLayer({ id: 'del-line', type: 'line', source: 'del', filter: ['==', ['get', 'gov_id'], '__none__'], paint: { 'line-color': '#f3f3f3', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2.2, 0.8], 'line-opacity': 0.5 } });
-      map.addLayer({ id: 'gov-sel', type: 'line', source: 'gov', filter: ['==', ['get', 'gov_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3, 'line-blur': 0.5 } });
-      map.addLayer({ id: 'del-sel', type: 'line', source: 'del', filter: ['==', ['get', 'deleg_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3, 'line-blur': 0.5 } });
+      map.addLayer({ id: 'del-line', type: 'line', source: 'del', filter: ['==', ['get', 'gov_id'], '__none__'], paint: { 'line-color': '#ffffff', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2, 0.6], 'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.9, 0.36] } });
+      map.addLayer({ id: 'gov-sel', type: 'line', source: 'gov', filter: ['==', ['get', 'gov_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 2.5 } });
+      map.addLayer({ id: 'del-sel', type: 'line', source: 'del', filter: ['==', ['get', 'deleg_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 2.5 } });
 
       // addMapLayers (prototype)
       map.addSource('sectors', { type: 'geojson', data: EMPTY });
@@ -258,16 +290,16 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
         'heatmap-radius': ['interpolate', ['exponential', 2], ['zoom'], 0, 1, 10, 10, 15, 100],
         'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 10, 1, 15, 5],
         'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 8, CONFIG.HEATMAP_OPACITY, 15, 0.95],
-        'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0.0, 'rgba(0,0,0,0)', 0.1, 'rgb(0, 0, 255)', 0.4, 'rgb(0, 200, 100)', 0.7, 'rgb(255, 0, 0)', 0.95, 'rgb(128, 0, 128)'],
+        'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0.0, 'rgba(0,0,0,0)', 0.15, 'rgba(125,90,69,0.55)', 0.4, 'rgba(176,90,32,0.8)', 0.65, 'rgb(224,104,12)', 0.85, 'rgb(255,121,0)', 1, 'rgb(255,214,178)'],
       } });
       // customer hotspot: pulsing halo where >= 35 % of measured customers are below 65
       map.addLayer({ id: 'cells-hotspot-pulse', type: 'circle', source: 'cells', minzoom: 7, filter: ['==', ['get', 'hotspot'], true], paint: {
-        'circle-radius': 10, 'circle-color': 'rgba(229,57,53,0.18)', 'circle-stroke-color': '#E53935', 'circle-stroke-width': 2, 'circle-stroke-opacity': 0.8, 'circle-pitch-alignment': 'map' } });
+        'circle-radius': 10, 'circle-color': 'rgba(205,60,20,0.18)', 'circle-stroke-color': '#cd3c14', 'circle-stroke-width': 2, 'circle-stroke-opacity': 0.8, 'circle-pitch-alignment': 'map' } });
       map.addLayer({ id: 'cells-points', type: 'circle', source: 'cells', paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 2.5, 8, 4, 12, 6, 16, 10],
         'circle-color': ['coalesce', ['get', 'color'], CONFIG.COLORS.NO_DATA],
         'circle-opacity': ['coalesce', ['get', 'opacity'], 0.8],
-        'circle-stroke-color': '#ffffff', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, 0.6, 9, 1.5] } });
+        'circle-stroke-color': 'rgba(10,11,14,0.85)', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 1.2] } });
       map.addLayer({ id: 'cells-labels', type: 'symbol', source: 'cells', minzoom: 11, layout: {
         'text-field': ['get', 'site_name'], 'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'], 'text-size': 11, 'text-offset': [0, 1.2] },
         paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.6)', 'text-halo-width': 1 } });
@@ -362,7 +394,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
         const base = z < 8 ? 5 : z < 12 ? 9 : 14;
         map.setPaintProperty('cells-hotspot-pulse', 'circle-radius', base + ph * base * 1.6);
         map.setPaintProperty('cells-hotspot-pulse', 'circle-stroke-opacity', 0.9 * (1 - ph));
-        map.setPaintProperty('cells-hotspot-pulse', 'circle-color', `rgba(229,57,53,${(0.22 * (1 - ph)).toFixed(3)})`);
+        map.setPaintProperty('cells-hotspot-pulse', 'circle-color', `rgba(205,60,20,${(0.22 * (1 - ph)).toFixed(3)})`);
       }
       raf = requestAnimationFrame(tick);
     };
@@ -376,7 +408,10 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
   // switchBasemap
   useEffect(() => {
     const src = mapRef.current?.getSource('basemap');
-    if (ready && src?.setTiles) src.setTiles(CONFIG.BASEMAPS[basemap].tiles);
+    if (ready && src?.setTiles) {
+      src.setTiles(CONFIG.BASEMAPS[basemap].tiles);
+      Object.entries(RASTER_PAINT[basemap] || {}).forEach(([k, v]) => mapRef.current.setPaintProperty('basemap-layer', k, v));
+    }
   }, [ready, basemap]);
 
   // rotation: buttons, reset north, slow orbit (stops on any drag / wheel)
@@ -414,12 +449,14 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     map.setFilter('gov-sel', ['==', ['get', 'gov_id'], g]);
     map.setFilter('del-sel', ['==', ['get', 'deleg_id'], scope.deleg || '']);
     map.setFilter('sites-selected', ['==', ['get', 'site_name'], scope.site || '']);
+    const A = ['coalesce', ['get', 'alpha'], 0.45];
+    const lift = ['min', 0.85, ['+', A, 0.22]];
     map.setPaintProperty('gov-fill', 'fill-opacity', g
-      ? ['case', ['==', ['get', 'gov_id'], g], 0, ['boolean', ['feature-state', 'hover'], false], 0.35, 0.15]
-      : ['case', ['boolean', ['feature-state', 'hover'], false], 0.65, 0.45]);
+      ? ['case', ['==', ['get', 'gov_id'], g], 0, ['boolean', ['feature-state', 'hover'], false], ['*', lift, 0.6], ['*', A, 0.35]]
+      : ['case', ['boolean', ['feature-state', 'hover'], false], lift, A]);
     map.setPaintProperty('del-fill', 'fill-opacity', scope.deleg
-      ? ['case', ['==', ['get', 'deleg_id'], scope.deleg], 0.12, ['boolean', ['feature-state', 'hover'], false], 0.5, 0.3]
-      : ['case', ['boolean', ['feature-state', 'hover'], false], 0.6, 0.4]);
+      ? ['case', ['==', ['get', 'deleg_id'], scope.deleg], 0.1, ['boolean', ['feature-state', 'hover'], false], lift, ['*', A, 0.7]]
+      : ['case', ['boolean', ['feature-state', 'hover'], false], lift, A]);
     if (heat) map.moveLayer('cells-heatmap');
     map.setLayoutProperty('cells-heatmap', 'visibility', heat ? 'visible' : 'none');
     ['cells-points', 'cells-labels', 'cells-congested-ring', 'cells-hotspot-pulse', 'sectors-fill', 'sectors-outline', 'sites-selected']
@@ -483,7 +520,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
 
   const zoneLegend = metric === 'share'
     ? Object.values(BUCKETS).map((b) => [b.c, b.label])
-    : [['#4caf50', '≥ 90'], ['#9ccc65', '80–90'], ['#ffd54f', '65–80'], ['#ff9100', '50–65'], ['#ef5350', '< 50'], [CONFIG.COLORS.NO_DATA, 'Not evaluated']];
+    : [...GRID.map((g, i) => [g.c, i === 0 ? '≥ 90' : i === GRID.length - 1 ? '< 50' : `${g.min}–${GRID[i - 1].min}`]), [CONFIG.COLORS.NO_DATA, 'Not evaluated']];
   const loading = !error && (!ready || dataLoading || progress < 100);
   const st = selected ? selected.status : null;
 
@@ -583,8 +620,8 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
 
       <div className={`loading-overlay${loading ? '' : ' hidden'}`}>
         <div className="loading-spinner" />
-        <div className="loading-text">Loading Network Data...</div>
-        <div className="loading-progress">{progress}%</div>
+        <div className="loading-text">Loading the network</div>
+        <div className="loading-progress">{progress} %</div>
       </div>
     </div>
   );

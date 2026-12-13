@@ -26,7 +26,7 @@ function UsageQoE({ c }) {
             <span className="icon">{icon}</span>
             <span className="lbl">{label}<small>{w} %</small></span>
             <div className="track">{isNum(v) && <div className="fill" style={{ width: `${v}%`, background: g.c }} />}<i style={{ left: '65%' }} /></div>
-            <strong style={{ color: g.c }}>{isNum(v) ? Math.round(v) : 'n.e.'}</strong>
+            <strong>{isNum(v) ? Math.round(v) : 'n.e.'}</strong>
           </div>
         );
       })}
@@ -55,7 +55,7 @@ export default function CustomerCard({ customerRef, onClose, onToast }) {
           <div className="d-flex align-items-center gap-3 mb-3">
             <Ring value={c.global} size={96} />
             <div>
-              <div className="mb-1"><ScoreChip value={c.global} state={c.state} label /></div>
+              {c.state === 'partial' && <div className="mb-1"><ScoreChip value={c.global} state={c.state} label /></div>}
               <div className="mono" style={{ color: c.global < c.global_prev ? 'var(--bad)' : 'var(--good)', fontWeight: 600 }}>{trend(c.global - c.global_prev)} vs previous month</div>
               <div className="caption"><span className="icon" style={{ fontSize: 14 }}>location_on</span> {c.ville}, {c.gouvernorat} · {c.home_site}</div>
               <div className="caption"><span className="icon" style={{ fontSize: 14 }}>devices</span> {c.device_model}</div>
@@ -69,7 +69,7 @@ export default function CustomerCard({ customerRef, onClose, onToast }) {
               <h3>Promise gap</h3>
               <div className="nv-hbar" style={{ gridTemplateColumns: '120px 1fr 54px' }}>
                 <span style={{ color: 'var(--text-2)' }}>Received vs sold</span>
-                <div className="track"><div className="fill" style={{ width: `${Math.min(100, c.promise_gap * 100)}%`, background: c.promise_gap < 0.5 ? 'var(--bad)' : c.promise_gap < 0.8 ? '#ff9100' : 'var(--good)' }} /></div>
+                <div className="track"><div className="fill" style={{ width: `${Math.min(100, c.promise_gap * 100)}%`, background: c.promise_gap < 0.5 ? '#cd3c14' : c.promise_gap < 0.8 ? '#ff7900' : '#32c832' }} /></div>
                 <strong className="num">{pct(c.promise_gap * 100, 0)}</strong>
               </div>
             </div>

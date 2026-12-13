@@ -96,7 +96,7 @@ export default function Trust() {
                       return (
                         <tr key={i}>
                           <td className="text-nowrap mono">{ts.slice(0, 19).replace('T', ' ')}</td>
-                          <td className="text-nowrap"><span className="icon" style={{ fontSize: 16, verticalAlign: -3, color: 'var(--orange)', marginRight: 6 }}>{icon}</span>{label}</td>
+                          <td className="text-nowrap"><span className="icon" style={{ fontSize: 16, verticalAlign: -3, color: 'var(--muted)', marginRight: 6 }}>{icon}</span>{label}</td>
                           <td className="caption">{auditLine(event, rest)}</td>
                         </tr>
                       );

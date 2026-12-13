@@ -7,7 +7,7 @@ ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, 
 
 const METRIC = {
   score: { key: 'mean_score', label: 'Mean score', fmt: (v) => `${v.toFixed(1)}/100`, colour: '#ff7900' },
-  share: { key: 'share_below_65', label: 'Below 65', fmt: (v) => pct(v), colour: '#ef5350' },
+  share: { key: 'share_below_65', label: 'Below 65', fmt: (v) => pct(v), colour: '#ff7900' },
 };
 const fmtWeek = (w) => new Date(w).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
@@ -47,7 +47,7 @@ export default function Timeline({ rows }) {
       ctx.save();
       events.forEach((e) => {
         const px = x.getPixelForValue(e.i);
-        ctx.strokeStyle = 'rgba(255,121,0,.55)'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.setLineDash([2, 4]); ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(px, a.top + 16); ctx.lineTo(px, a.bottom); ctx.stroke();
         ctx.setLineDash([]); ctx.fillStyle = '#ff7900';
         ctx.beginPath(); ctx.arc(px, a.top + 8, 4, 0, Math.PI * 2); ctx.fill();
@@ -69,7 +69,7 @@ export default function Timeline({ rows }) {
     datasets: [
       { data: values, borderColor: 'rgba(255,255,255,.14)', borderWidth: 1.5, pointRadius: 0, tension: 0.35 },
       { data: played, borderColor: m.colour, borderWidth: 2.5, pointRadius: 0, tension: 0.35, fill: 'origin',
-        backgroundColor: (c) => { const { ctx, chartArea } = c.chart; if (!chartArea) return 'transparent'; const g = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom); g.addColorStop(0, `${m.colour}55`); g.addColorStop(1, `${m.colour}00`); return g; } },
+        backgroundColor: (c) => { const { ctx, chartArea } = c.chart; if (!chartArea) return 'transparent'; const g = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom); g.addColorStop(0, `${m.colour}30`); g.addColorStop(1, `${m.colour}00`); return g; } },
     ],
   };
   const lo = Math.floor(Math.min(...values) - 1.5); const hi = Math.ceil(Math.max(...values) + 1.5);
@@ -84,8 +84,8 @@ export default function Timeline({ rows }) {
     },
     plugins: { legend: { display: false }, tooltip: { enabled: false } },
     scales: {
-      x: { grid: { display: false }, ticks: { color: '#7d7d7d', maxTicksLimit: 12, maxRotation: 0, font: { size: 11 } } },
-      y: { min: Math.max(0, lo), max: Math.min(100, hi), grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#7d7d7d', font: { size: 11 } } },
+      x: { grid: { display: false }, ticks: { maxTicksLimit: 12, maxRotation: 0 } },
+      y: { min: Math.max(0, lo), max: Math.min(100, hi), grid: { color: 'rgba(255,255,255,.05)' }, border: { display: false } },
     },
   };
 
@@ -105,7 +105,7 @@ export default function Timeline({ rows }) {
         </button>
         <div className="nv-readout">
           <span className="caption">Week of {fmtWeek(cur.week)}</span>
-          <strong style={{ color: m.colour }}>{m.fmt(cur[m.key])}</strong>
+          <strong>{m.fmt(cur[m.key])}</strong>
           {cursor >= 4 && <span className="caption">{(cur[m.key] - prev[m.key] >= 0 ? '▲ +' : '▼ ')}{Math.abs(cur[m.key] - prev[m.key]).toFixed(1)} over 4 weeks</span>}
           {cur.event && <span className="nv-evtag"><span className="icon">flag</span>{cur.event}</span>}
         </div>

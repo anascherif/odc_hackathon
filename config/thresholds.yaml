@@ -97,7 +97,7 @@ map_buckets:
   source: team
   measure: share of measured customers below 65
   buckets:
-    - {max: 10, colour: "#32c832"}
-    - {max: 20, colour: "#ffcc00"}
-    - {max: 35, colour: "#ff7900"}
-    - {max: 100, colour: "#cd3c14"}
+    - {max: 10, colour: "#7d5a45"}
+    - {max: 20, colour: "#b05a20"}
+    - {max: 35, colour: "#e0680c"}
+    - {max: 100, colour: "#ff7900"}

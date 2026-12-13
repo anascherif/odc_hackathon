@@ -35,8 +35,8 @@ export default function Priorities() {
     { key: 'g', label: 'G gravity', num: true },
     { key: 'qos', label: 'Site QoS', num: true, render: (r) => <ScoreChip value={r.qos} /> },
     { key: 'main_verdict', label: 'Main verdict', render: (r) => <VerdictChip verdict={r.main_verdict} /> },
-    { key: 'p', label: 'P', num: true, render: (r) => <strong style={{ color: 'var(--orange)' }}>{r.p}</strong> },
-    { key: 'p_tnd', label: 'Value at risk', num: true, render: (r) => <span style={rank === 'tnd' ? { color: 'var(--orange)', fontWeight: 700 } : null}>{tnd(r.p_tnd)}</span> },
+    { key: 'p', label: 'P', num: true, render: (r) => <strong>{r.p}</strong> },
+    { key: 'p_tnd', label: 'Value at risk', num: true, render: (r) => <span style={rank === 'tnd' ? { fontWeight: 600 } : null}>{tnd(r.p_tnd)}</span> },
   ];
   const custCols = [
     { key: 'customer_ref', label: 'Customer', render: (r) => <><strong>{r.customer_ref}</strong><div className="caption">{r.offer_name}</div></> },
@@ -44,14 +44,14 @@ export default function Priorities() {
     { key: 'global', label: 'Score', num: true, render: (r) => <ScoreChip value={r.global} /> },
     { key: 'verdict', label: 'Verdict', render: (r) => <VerdictChip verdict={r.verdict} /> },
     { key: 'churn_p', label: 'Churn', num: true, render: (r) => prob(r.churn_p) },
-    { key: 'priority_tnd', label: 'P', num: true, render: (r) => <strong style={{ color: 'var(--orange)' }}>{tnd(r.priority_tnd)}</strong> },
+    { key: 'priority_tnd', label: 'P', num: true, render: (r) => <strong>{tnd(r.priority_tnd)}</strong> },
   ];
 
   return (
     <Layout title="Priorities" side={site && (
       <>
         <div className="d-flex align-items-center justify-content-between mb-2">
-          <div><div className="caption text-uppercase" style={{ color: 'var(--orange)', fontWeight: 600, letterSpacing: '.1em' }}>Site</div><h2 style={{ fontSize: 20 }}>{site}</h2></div>
+          <div><div className="caption">Site</div><h2 style={{ fontSize: 20, letterSpacing: '-.02em' }}>{site}</h2></div>
           <button type="button" className="btn-close" aria-label="Close panel" onClick={() => setSite(null)} />
         </div>
         <div className="nv-tabs2" role="tablist">
@@ -112,7 +112,7 @@ export default function Priorities() {
             <Async q={quad} lines={10}>
               {(d) => <Quadrant data={d} onPoint={(p) => setSite(p.site_code)} />}
             </Async>
-            <div className="caption mt-2"><span style={{ color: 'var(--orange)' }}>Orange</span>: network fine, customers suffer: look at devices and offers, not the radio. <span style={{ color: 'var(--bad)' }}>Red</span>: weak network and unhappy customers. Sites with at least 3 measured customers. Click a point to open its site.</div>
+            <div className="caption mt-2"><span className="nv-dot" style={{ background: '#ff7900', borderRadius: '50%' }} />Network fine, customers suffer: look at devices and offers, not the radio. <span className="nv-dot" style={{ background: '#cd3c14', borderRadius: '50%', marginLeft: 4 }} />Weak network and unhappy customers. Sites with at least 3 measured customers. Click a point to open its site.</div>
           </div>
         </div>
       </div>

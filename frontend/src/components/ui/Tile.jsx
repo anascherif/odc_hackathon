@@ -1,19 +1,15 @@
 import { grid, isNum, pct } from '@/lib/format';
 import { Tag } from './Chips';
 
-export function Ring({ value, size = 88, stroke = 8, sub = '/100' }) {
+/** A score read as a figure: the number, its grid level as a tick, and where it sits on 0–100 against the 65 line. */
+export function Ring({ value, sub = '/100' }) {
   const g = grid(value);
-  const r = (size - stroke) / 2;
-  const len = 2 * Math.PI * r;
   const v = isNum(value) ? Math.max(0, Math.min(100, value)) : 0;
   return (
-    <div className="nv-ring" style={{ width: size, height: size }}>
-      <svg width={size} height={size} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,.07)" strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={g.c} strokeWidth={stroke} strokeLinecap="round"
-          strokeDasharray={`${(len * v) / 100} ${len}`} style={{ transition: 'stroke-dasharray .6s ease' }} />
-      </svg>
-      <div className="v"><div><b>{isNum(value) ? Math.round(value) : '—'}</b><small>{isNum(value) ? sub : 'n.e.'}</small></div></div>
+    <div className="nv-score" style={{ '--c': g.c }}>
+      <div className="nv-score-num"><b>{isNum(value) ? Math.round(value) : 'n.e.'}</b>{isNum(value) && <small>{sub}</small>}</div>
+      <div className="nv-score-lvl">{g.label}</div>
+      <div className="nv-score-bar" aria-hidden="true"><span style={{ width: `${v}%` }} /><i /></div>
     </div>
   );
 }

@@ -1,13 +1,17 @@
-// Score levels, buckets and verdict colours for the dark theme. Colour always comes with a number and a label.
+// Colour roles for data. Colour sits on marks (ticks, bars, fills); numbers and labels stay in text inks.
+// - GRID: the brief's five score levels, exactly as config/thresholds.yaml declares them (source: brief).
+// - BUCKETS: share of measured customers below 65 is a magnitude, so one hue, dim to bright
+//   (validated as an ordinal ramp on the dark card surface).
+// - VERDICTS: categorical, fixed order, validated all-pairs for colour-blind separation; "undetermined" is neutral.
 
 export const GRID = [
-  { min: 90, label: 'Very good', c: '#4caf50' },
-  { min: 80, label: 'Satisfactory', c: '#9ccc65' },
-  { min: 65, label: 'Degraded', c: '#ffd54f' },
-  { min: 50, label: 'Strongly degraded', c: '#ff9100' },
-  { min: -Infinity, label: 'Critical', c: '#ef5350' },
+  { min: 90, label: 'Very good', c: '#32c832' },
+  { min: 80, label: 'Satisfactory', c: '#50be87' },
+  { min: 65, label: 'Degraded', c: '#ffcc00' },
+  { min: 50, label: 'Strongly degraded', c: '#ff7900' },
+  { min: -Infinity, label: 'Critical', c: '#cd3c14' },
 ];
-export const NOT_EVALUATED = { label: 'Not evaluated', short: 'n.e.', c: '#8a8a8a' };
+export const NOT_EVALUATED = { label: 'Not evaluated', short: 'n.e.', c: '#5d6370' };
 
 export function grid(score) {
   if (score === null || score === undefined || Number.isNaN(score)) return NOT_EVALUATED;
@@ -15,18 +19,18 @@ export function grid(score) {
 }
 
 export const BUCKETS = {
-  lt10: { label: '< 10 %', c: '#4caf50' },
-  '10to20': { label: '10–20 %', c: '#ffd54f' },
-  '20to35': { label: '20–35 %', c: '#ff9100' },
-  ge35: { label: '≥ 35 %', c: '#ef5350' },
-  ne: { label: 'Not evaluated', c: '#8a8a8a' },
+  lt10: { label: '< 10 %', c: '#7d5a45' },
+  '10to20': { label: '10–20 %', c: '#b05a20' },
+  '20to35': { label: '20–35 %', c: '#e0680c' },
+  ge35: { label: '≥ 35 %', c: '#ff7900' },
+  ne: { label: 'Not evaluated', c: '#5d6370' },
 };
 
 export const VERDICTS = {
-  network: { label: 'Network', c: '#4fc3f7', owner: 'Radio team', icon: 'cell_tower' },
-  device: { label: 'Device', c: '#b39ddb', owner: 'Commercial', icon: 'devices' },
-  customer_side: { label: 'Customer side', c: '#f48fb1', owner: 'Customer care', icon: 'person' },
-  undetermined: { label: 'Undetermined', c: '#8a8a8a', owner: '—', icon: 'help' },
+  network: { label: 'Network', c: '#338ced', owner: 'Radio team', icon: 'cell_tower' },
+  device: { label: 'Device', c: '#e24d8b', owner: 'Commercial', icon: 'devices' },
+  customer_side: { label: 'Customer side', c: '#d28e05', owner: 'Customer care', icon: 'person' },
+  undetermined: { label: 'Undetermined', c: '#5d6370', owner: '—', icon: 'help' },
 };
 
 const nf0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });

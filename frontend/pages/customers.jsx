@@ -90,7 +90,7 @@ export default function Customers() {
                           <td><VerdictChip verdict={r.verdict} /></td>
                           <td>{r.action}<div className="caption">{r.owner}</div></td>
                           <td className="num">{prob(r.churn_p)}</td>
-                          <td className="num"><strong style={{ color: 'var(--orange)' }}>{tnd(r.priority_tnd)}</strong></td>
+                          <td className="num"><strong>{tnd(r.priority_tnd)}</strong></td>
                         </tr>
                       ))}
                     </tbody>

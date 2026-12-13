@@ -68,7 +68,7 @@ export default function ZonePanel({ level, id, onClose, onSite, onToast, pinned,
           </div>
 
           <div className="d-flex align-items-center gap-3">
-            <Proof metric="mean_score" scope={scope}><Ring value={z.mean_score} size={96} /></Proof>
+            <Proof metric="mean_score" scope={scope} block><Ring value={z.mean_score} /></Proof>
             <div>
               <div className="mb-1"><Proof metric="share_below_65" scope={scope}><BucketChip bucket={z.bucket} share={z.share_below_65} /></Proof></div>
               <div style={{ color: 'var(--text-2)' }}>of measured customers below 65</div>
@@ -80,7 +80,7 @@ export default function ZonePanel({ level, id, onClose, onSite, onToast, pinned,
 
           <div className="nv-figs">
             <div><div className="caption">Evaluated</div><div className="fig"><Proof metric="measured" scope={scope}>{num(z.measured)}</Proof></div></div>
-            <div><div className="caption">Impacted</div><div className="fig" style={{ color: 'var(--bad)' }}><Proof metric="below_65" scope={scope}>{num(z.below_65)}</Proof></div></div>
+            <div><div className="caption">Impacted</div><div className="fig"><Proof metric="below_65" scope={scope}>{num(z.below_65)}</Proof></div></div>
             <div><div className="caption">Coverage</div><div className="fig"><Proof metric="coverage" scope={scope}>{pct(z.coverage, 0)}</Proof></div></div>
             <div><div className="caption">Churners</div><div className="fig"><Proof metric="churn_expected" scope={scope}>{num(z.churn_expected)}</Proof></div></div>
           </div>

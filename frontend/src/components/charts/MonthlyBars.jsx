@@ -3,7 +3,8 @@ import { Bar } from 'react-chartjs-2';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
-const COLOURS = { technical: '#ff7900', commercial: '#4fc3f7', termination: '#ef5350', billing: '#b39ddb' };
+// technical contacts are the ones the network can fix: they take the accent; the other families stay neutral steps
+const COLOURS = { technical: '#ff7900', commercial: '#a3abbd', termination: '#6b7385', billing: '#d5d9e1' };
 const NAMES = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing' };
 
 /** Contacts per month, stacked by family. */
@@ -20,15 +21,15 @@ export default function MonthlyBars({ rows }) {
           datasets: families.map((f) => ({
             label: NAMES[f] || f,
             data: months.map((m) => rows.find((r) => r.month === m && r.family === f)?.n || 0),
-            backgroundColor: COLOURS[f] || '#888', borderRadius: 3, borderSkipped: false, maxBarThickness: 38,
+            backgroundColor: COLOURS[f] || '#888', borderRadius: 2, borderSkipped: false, maxBarThickness: 34, borderColor: '#14161b', borderWidth: { top: 2 },
           })),
         }}
         options={{
           maintainAspectRatio: false,
           plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
           scales: {
-            x: { stacked: true, grid: { display: false }, ticks: { color: '#7d7d7d' } },
-            y: { stacked: true, beginAtZero: true, grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#7d7d7d', precision: 0 } },
+            x: { stacked: true, grid: { display: false }, border: { display: false } },
+            y: { stacked: true, beginAtZero: true, grid: { color: 'rgba(255,255,255,.05)' }, border: { display: false }, ticks: { precision: 0 } },
           },
         }}
       />

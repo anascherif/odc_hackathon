@@ -53,9 +53,9 @@ function Result({ r: initial, site, onToast }) {
 
       <h3 className="mt-3">Customers</h3>
       <div className="nv-figs" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginTop: 0 }}>
-        <div><div className="caption">Below 65 now</div><div className="fig" style={{ color: 'var(--bad)' }}>{num(c.below_65_now)}</div><div className="caption">{c.network_below_65} network verdict</div></div>
+        <div><div className="caption">Below 65 now</div><div className="fig">{num(c.below_65_now)}</div><div className="caption">{c.network_below_65} network verdict</div></div>
         <div><div className="caption">Below 65 after</div><div className="fig">{range(c.below_65_after)}</div><div className="caption">of {num(c.measured)} measured</div></div>
-        <div><div className="caption">Lifted above 65</div><div className="fig" style={{ color: 'var(--good)' }}>{range(c.helped)}</div><div className="caption">of {c.network_below_65} reachable</div></div>
+        <div><div className="caption">Lifted above 65</div><div className="fig">{range(c.helped)}</div><div className="caption">of {c.network_below_65} reachable</div></div>
       </div>
 
       <h3>Money</h3>
