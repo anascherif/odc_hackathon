@@ -62,20 +62,26 @@ def main() -> None:
         src = s3io.download(key, s3=s3)
         parts.append(f"SELECT '{product}' AS product, * FROM read_csv('{src}', header=true, all_varchar=true)")
     con.execute("CREATE OR REPLACE TEMP TABLE complaints_raw AS " + " UNION ALL BY NAME ".join(parts))
+    have = {r[0] for r in con.execute("DESCRIBE complaints_raw").fetchall()}
+    # The organisers removed `motif` and `description` from these files on 13 December.
+    # Free text now exists only in the complaint task files. Handle both layouts.
+    text_cols = [c for c in ("motif", "description") if c in have]
+    flags = ", ".join(f"{c} IS NOT NULL AS has_{c}" for c in text_cols)
     counts["complaints_meta"] = _copy(
         con,
-        """SELECT contact_id, product, msisdn,
+        f"""SELECT contact_id, product, msisdn,
                   TRY_CAST(creation_date AS TIMESTAMP) AS creation_date,
                   TRY_CAST(mois_crm AS INTEGER) AS mois_crm,
                   TRY_CAST(plusieurs_lignes AS INTEGER) AS plusieurs_lignes,
-                  site_mentionne, typologie, type_reclamation,
-                  motif IS NOT NULL AS has_motif, description IS NOT NULL AS has_description
+                  site_mentionne, typologie, type_reclamation{', ' + flags if flags else ''}
            FROM complaints_raw""",
         "complaints_meta",
     )
-    counts["complaints_text"] = _copy(
-        con, "SELECT contact_id, product, motif, description FROM complaints_raw", "complaints_text"
-    )
+    if text_cols:
+        counts["complaints_text"] = _copy(
+            con, f"SELECT contact_id, product, {', '.join(text_cols)} FROM complaints_raw", "complaints_text"
+        )
+    counts["complaints_text_columns"] = len(text_cols)
     for product in COMPLAINTS:
         n = con.execute("SELECT count(*) FROM complaints_raw WHERE product = ?", [product]).fetchone()[0]
         counts[f"complaints_{product}"] = n
