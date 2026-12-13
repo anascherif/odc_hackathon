@@ -13,7 +13,7 @@ const fmtWeek = (w) => new Date(w).toLocaleDateString('en-GB', { day: 'numeric',
 const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 
 /** National weekly series: play it, read any week, open an event's before / after. */
-export default function Timeline({ rows, labels }) {
+export default function Timeline({ rows, labels, forecast = [] }) {
   const [metric, setMetric] = useState('score');
   const [cursor, setCursor] = useState(rows.length - 1);
   const [playing, setPlaying] = useState(false);
@@ -64,20 +64,31 @@ export default function Timeline({ rows, labels }) {
   useEffect(() => { if (chartRef.current) { chartRef.current.$cursor = cursor; chartRef.current.update('none'); } }, [cursor, metric]);
 
   const played = values.map((v, i) => (i <= cursor ? v : null));
+  // M8 forecast: weeks after the last observed one, network score only (dashed P50, band P10-P90)
+  const lastWeek = rows[rows.length - 1]?.week;
+  const fc = metric === 'score' ? (forecast || []).filter((f) => f.week > lastWeek) : [];
+  const pad = (arr) => [...arr, ...fc.map(() => null)];
+  const joinAt = (k) => [...rows.map((_, i) => (i === rows.length - 1 ? values[i] : null)), ...fc.map((f) => f[k])];
+  const fcSets = fc.length ? [
+    { data: joinAt('p90'), borderColor: 'rgba(255,121,0,0)', pointRadius: 0, fill: '+1', backgroundColor: 'rgba(255,121,0,.14)', tension: 0.3 },
+    { data: joinAt('p10'), borderColor: 'rgba(255,121,0,0)', pointRadius: 0, fill: false, tension: 0.3 },
+    { data: joinAt('p50'), borderColor: '#ff7900', borderDash: [6, 5], borderWidth: 2, pointRadius: 0, fill: false, tension: 0.3 },
+  ] : [];
   const data = {
-    labels: rows.map((r) => fmtWeek(r.week)),
-    datasets: [
-      { data: values, borderColor: 'rgba(255,255,255,.14)', borderWidth: 1.5, pointRadius: 0, tension: 0.35 },
-      { data: played, borderColor: m.colour, borderWidth: 2.5, pointRadius: 0, tension: 0.35, fill: 'origin',
+    labels: [...rows.map((r) => fmtWeek(r.week)), ...fc.map((f) => fmtWeek(f.week))],
+    datasets: [...fcSets,
+      { data: pad(values), borderColor: 'rgba(255,255,255,.14)', borderWidth: 1.5, pointRadius: 0, tension: 0.35 },
+      { data: pad(played), borderColor: m.colour, borderWidth: 2.5, pointRadius: 0, tension: 0.35, fill: 'origin',
         backgroundColor: (c) => { const { ctx, chartArea } = c.chart; if (!chartArea) return 'transparent'; const g = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom); g.addColorStop(0, `${m.colour}55`); g.addColorStop(1, `${m.colour}00`); return g; } },
     ],
   };
-  const lo = Math.floor(Math.min(...values) - 1.5); const hi = Math.ceil(Math.max(...values) + 1.5);
+  const span = [...values, ...fc.flatMap((f) => [f.p10, f.p90])].filter(isNum);
+  const lo = Math.floor(Math.min(...span) - 1.5); const hi = Math.ceil(Math.max(...span) + 1.5);
   const options = {
     maintainAspectRatio: false, animation: false,
     interaction: { mode: 'index', intersect: false },
     onClick: (_, els, chart) => {
-      const i = els[0]?.index ?? Math.round(chart.scales.x.getValueForPixel(_.x));
+      const i = Math.min(rows.length - 1, els[0]?.index ?? Math.round(chart.scales.x.getValueForPixel(_.x)));
       setPlaying(false); setCursor(i);
       const ev = events.find((e) => Math.abs(e.i - i) <= 1);
       setEvent(ev || null);

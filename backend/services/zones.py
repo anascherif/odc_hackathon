@@ -1,5 +1,8 @@
 """Zone figures: every one is an aggregate of customer_scores (the customer is the unit)."""
-from ..deps import DATA_MODE, available_tables, query, query_one
+import csv
+from datetime import date, timedelta
+
+from ..deps import DATA_MODE, ROOT, available_tables, query, query_one
 from .common import AGG, LEVELS, Filters, bucket, grid_label
 
 VERDICTS = ["network", "device", "customer_side", "undetermined"]
@@ -106,6 +109,20 @@ USAGES = [("voice", "Voice", ["mobile"]), ("data", "Data", ["mobile", "maxbox"])
           ("video", "Video", ["mobile", "maxbox"]), ("access", "Access", ["maxbox"])]
 
 
+def _events():
+    """Multi-day events of the M8 calendar (Ramadan, Eids, World Cup, summer); single days are too short to read weekly."""
+    f = ROOT / "config" / "ai" / "events_calendar.csv"
+    if not f.exists():
+        return []
+    out = []
+    with f.open(encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            a, b = date.fromisoformat(r["date_from"]), date.fromisoformat(r["date_to"])
+            if b > a:
+                out.append({"event": r["event"], "date_from": a, "date_to": b, "type": r["type"]})
+    return out
+
+
 def timeline(product=None):
     """National weekly series with event tags (timeline_national, D16). Empty until the table exists."""
     if "timeline_national" not in available_tables():
@@ -120,10 +137,23 @@ def timeline(product=None):
                        key=lambda r: -r["share_below_65"])[:3]
         for r in peaks:
             r["event"] = f"Peak: {r['share_below_65']} % of sites weak"
+        # dated events (config/ai/events_calendar.csv, M8): the multi-day ones, on the week they start
+        for e in _events():
+            for r in rows:
+                if r["week"] <= e["date_from"] < r["week"] + timedelta(days=7):
+                    r["event"] = e["event"] if not r["event"] else f"{e['event']} · {r['event']}"
+                    break
+        forecast = []
+        if "m_forecast_site_day" in available_tables():  # M8: P10 / P50 / P90 of each site, averaged per week
+            forecast = query("""SELECT date_trunc('week', date)::DATE AS week, round(avg(p10), 1) AS p10,
+                                       round(avg(p50), 1) AS p50, round(avg(p90), 1) AS p90, count(DISTINCT site_code) AS sites
+                                FROM m_forecast_site_day GROUP BY 1 ORDER BY 1""")
         return {"rows": rows, "labels": {"score": "Network score", "share": "Sites below 80"},
                 "scope": "Network, all sites", "unit_share": "% of sites with a weekly network score under 80",
-                "note": "Customer QoE exists only for the SmartCare window (22 Nov to 10 Dec); the year is shown with the network score of every site. Flags mark the worst weeks found in the data.",
-                "forecast": [], "forecast_note": "The 4-week forecast band arrives with the degradation model (M8)."}
+                "note": "Customer QoE exists only for the SmartCare window (22 Nov to 10 Dec); the year is shown with the network score of every site. Flags: dated events (approximate religious dates) and the worst weeks found in the data. A gap around an event is associated with it, not caused by it.",
+                "forecast": forecast,
+                "forecast_note": ("Dashed: M8 forecast of the network score for the next 4 weeks (P50), band P10 to P90." if forecast
+                                  else "The 4-week forecast band arrives with the degradation model (M8).")}
     return {"rows": rows, "labels": {"score": "Mean score", "share": "Below 65"}, "scope": "Measured customers",
             "forecast": [], "forecast_note": "The 4-week forecast band arrives with the degradation model (M8)."}
 

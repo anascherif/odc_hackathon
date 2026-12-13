@@ -15,6 +15,7 @@ for t in agg_zone behaviour_month churn_scores complaint_check customer_device c
   FILES="$FILES odc-data:$M/$t.parquet"
 done
 scp -q -l 200000 $FILES data/marts/
+scp -q odc-data:$M/forecast_site_day.parquet data/marts/ 2>/dev/null || echo "forecast_site_day not built yet (M8): the timeline shows no forecast band"
 scp -q -l 200000 odc-data:/home/ubuntu/nv_data/slim/complaints_meta.parquet data/marts/
 scp -q 'odc-data:/home/ubuntu/nv_data/models/cards/*.json' data/models/cards/
 mkdir -p data/models/transfer   # M7, the digital twin's KPI -> QoE model (needs lightgbm)

@@ -20,7 +20,7 @@ AUDIT_FILE = ROOT / "data" / "audit" / "audit.jsonl"
 TABLES = ["customer_scores", "dim_site", "kpi_site", "complaints", "timeline_national"]
 # Real marts (docs/data_tables.md, ai branch) the real-mode adapter also exposes as m_<name>.
 REAL_EXTRA = ["priority_sites", "site_quadrant", "silent_sufferers", "complaint_check", "device_effects",
-              "qos_site_week", "qos_site_day", "churn_scores"]
+              "qos_site_week", "qos_site_day", "churn_scores", "forecast_site_day"]
 
 _con = None
 _lock = threading.Lock()
