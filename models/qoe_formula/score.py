@@ -1,6 +1,6 @@
 """T3, step 2. QoE score per customer from the formula in config/qoe_formula.yaml.
 
-    python -m models.qoe_formula.score [--no-submit] [--config other.yaml] [--name file_name]
+    python -m models.qoe_formula.score [--no-submit] [--config other.yaml] [--name file_name] [--like-for-like]
 
     note(parameter) = 100 at the good value or better, 0 at the bad value or worse, straight line between
     QoE             = sum(weight x note) / sum(weight) over the parameters measured for the customer
@@ -27,19 +27,37 @@ def note(x: pd.Series, good: float, bad: float) -> pd.Series:
     return (100.0 * (x - bad) / (good - bad)).clip(0, 100)
 
 
-def score(params: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+def shrunk_share(share: pd.Series, attempts: pd.Series, product: pd.Series, m: float) -> pd.Series:
+    """(failures + m x product average) / (attempts + m): a share seen on few attempts is pulled to the average."""
+    n = attempts.fillna(0)
+    p0 = (share * n).groupby(product).transform("sum") / n.where(share.notna(), 0).groupby(product).transform("sum")
+    return ((share * n + m * p0) / (n + m)).where(share.notna())
+
+
+def score(params: pd.DataFrame, cfg: dict, like_for_like: bool = False) -> pd.DataFrame:
     out = params[["msisdn", "product"]].copy()
     num = pd.Series(0.0, index=params.index)
     den = pd.Series(0.0, index=params.index)
     for name, p in cfg["parameters"].items():
         ev = params[p["evidence"]].fillna(0) >= cfg["min_evidence"][p["evidence"]]
-        n = note(params[p["column"]], p["good"], p["bad"]).where(ev)
+        x = params[p["column"]]
+        if "attempts" in p:
+            x = shrunk_share(x, params[p["attempts"]], params["product"], cfg["shrink_attempts"])
+        n = note(x, p["good"], p["bad"]).where(ev)
         out[f"note_{name}"] = n
         measured = n.notna()
         num += (n.fillna(0) * p["weight"]).where(measured, 0)
         den += measured * p["weight"]
     out["weight_measured"] = den
-    out["score"] = (num / den.replace(0, np.nan)).fillna(cfg["neutral_score"]).clip(0, 100).round(2)
+    out["score_absolute"] = (num / den.replace(0, np.nan)).clip(0, 100)
+    out["score"] = out["score_absolute"]
+    if like_for_like:
+        L = cfg["like_for_like"]
+        band_d = params.groupby("product")["dl_kb"].transform(lambda v: pd.qcut(v.rank(method="first"), L["data_volume_bands"], labels=False)).fillna(-1)
+        band_c = params.groupby("product")["calls"].transform(lambda v: pd.qcut(v.rank(method="first"), L["call_bands"], labels=False) if v.notna().sum() > L["call_bands"] else np.nan).fillna(-1)
+        out["usage_band"] = band_d.astype(int).astype(str) + "_" + band_c.astype(int).astype(str)
+        out["score"] = 100 * out.groupby(["product", "usage_band"])["score_absolute"].rank(pct=True)
+    out["score"] = out["score"].fillna(cfg["neutral_score"]).clip(0, 100).round(2)
     return out
 
 
@@ -49,7 +67,7 @@ def main(argv: list[str]) -> None:
     name = argv[argv.index("--name") + 1] if "--name" in argv else "t3_qoe_score"
     cfg = yaml.safe_load(cfg_path.read_text())
     params = pd.read_parquet(paths.FEATURES / "qoe_params.parquet")
-    res = score(params, cfg)
+    res = score(params, cfg, like_for_like="--like-for-like" in argv)
     res.to_parquet(paths.mart("qoe_formula_score"), index=False)
     total_w = sum(p["weight"] for p in cfg["parameters"].values())
     card = {

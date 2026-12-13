@@ -70,6 +70,8 @@ def main() -> None:
         avg((initial_access_type = '2G')::INT) AS call_2g_share,
         avg((last_access_type <> initial_access_type)::INT) AS call_rat_change_share,
         count(DISTINCT start_time::DATE) AS call_days,
+        count(*) FILTER (direction = 'MO') AS calls_mo,
+        count(*) FILTER (connection_status = 'success') AS calls_connected,
         avg((direction = 'MO')::INT) AS call_mo_share,
         avg((connection_status <> 'success')::INT) FILTER (direction = 'MO') AS call_mo_fail_rate,
         avg((connection_status <> 'success')::INT) FILTER (direction = 'MT') AS call_mt_fail_rate,

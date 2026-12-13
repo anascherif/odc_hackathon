@@ -6,19 +6,36 @@
 # A parameter is "measured" when the customer has enough evidence for it (min_evidence). A parameter that is
 # not measured gives its weight to the others. A customer with nothing measured gets the neutral score.
 #
+# Shares (failed calls, empty sessions...) are read with caution when the customer has few calls or sessions:
+#   share used = (failures + m x average share of the product) / (attempts + m)
+# so that 1 failure in 2 calls does not weigh more than 30 failures in 300.
+#
+# Structure: success ratios first, quality second, as in ETSI TR 103 559 (success ratio weighted 50 % of a
+# service, access time and quality sharing the rest). Here 70 / 30, because on this data the completion
+# parameters are the ones that separate churners (docs/findings.md).
+#
 # source: where the good / bad values come from. "dictionary" = the organisers' data dictionary,
 # "brief" = the challenge brief, "data" = read on the distribution of the customers (see docs/findings.md).
 
 neutral_score: 50
 min_evidence:
-  sessions: 20        # data sessions in the window (22/11 -> 10/12)
-  calls: 5            # voice calls in the window (12/11 -> 09/12)
+  sessions: 5         # data sessions in the window (22/11 -> 10/12)
+  calls: 3            # voice calls in the window (12/11 -> 09/12)
+shrink_attempts: 20   # m in the formula above
+
+# Like-for-like reading (option --like-for-like): the final score becomes the customer's position, from 0 to 100,
+# among the customers of the same product with the same amount of use (bands of data volume and of calls).
+# A heavy user and a light user do not meet the same network; this compares each customer with their peers.
+like_for_like:
+  data_volume_bands: 10
+  call_bands: 4
 
 parameters:
   # --- does the service work at all ---------------------------------------------------------------
   outgoing_call_success:
     label: Outgoing calls that connect
     column: call_mo_fail_rate        # share of the customer's outgoing calls that did not connect
+    attempts: calls_mo
     evidence: calls
     good: 0.05
     bad: 0.60
@@ -28,6 +45,7 @@ parameters:
   session_delivery:
     label: Data sessions that deliver something
     column: tiny_share               # share of sessions that brought back less than 10 KB
+    attempts: sessions
     evidence: sessions
     good: 0.10
     bad: 0.60
@@ -37,6 +55,7 @@ parameters:
   download_answered:
     label: Requests that get an answer
     column: ul_heavier_share         # share of sessions where the customer sent more than was received
+    attempts: sessions
     evidence: sessions
     good: 0.05
     bad: 0.50
@@ -75,6 +94,7 @@ parameters:
   call_drop:
     label: Calls not cut
     column: call_drop_rate           # share of connected calls cut by the radio
+    attempts: calls_connected
     evidence: calls
     good: 0.015                      # dictionary, 3G drop call rate: good up to 1.5 %
     bad: 0.03
