@@ -169,6 +169,12 @@ def cells() -> None:
              AND r.ref_key = CASE WHEN u.product = 'mobile' THEN u.rat ELSE coalesce(c.offer_name, 'unknown offer') END
         WHERE u.cell IS NOT NULL GROUP BY 1, 2, 3, 4
       ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)""")
+    # sessions of each customer on each cell, by technology: the twin needs to know which sessions a 4G fix can reach
+    con.execute(f"""
+      COPY (
+        SELECT msisdn, product, cell, rat, count(*) AS sessions
+        FROM {up} WHERE cell IS NOT NULL AND service_type <> 'Video Streaming' GROUP BY 1, 2, 3, 4
+      ) TO '{paths.mart('customer_cell_rat')}' (FORMAT parquet, COMPRESSION zstd)""")
     n = con.execute(f"SELECT count(*), count(DISTINCT cell), min(day), max(day) FROM '{out}'").fetchone()
     write_log("qoe_cells", {"rows": n[0], "cells": n[1], "first_day": n[2], "last_day": n[3], "seconds": round(time.time() - t0, 1)})
     print(f"qoe_cell_daily rows={n[0]:,} cells={n[1]:,} {n[2]}..{n[3]} {time.time() - t0:,.0f}s")

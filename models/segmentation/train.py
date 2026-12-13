@@ -46,7 +46,12 @@ LAYOUTS = {
     "6 bands": [0, .60, .80, .90, .95, .98, 1.0],
     "5 bands": [0, .70, .88, .95, .98, 1.0],
 }
-DROP = {"msisdn", "as_of", "mi", "home_site", "label_next", "ligne_pdt", "label_tech", "exact_labels"}
+# One layout for both products, so a segment name means the same thing everywhere. 8 bands cost about 0.003 of
+# AUC against 10 (measured with the hub's procedure) and give segments a person can name and act on.
+FINAL_LAYOUT = "8 bands"
+NAMES = ["S1_silent_line", "S2_stable_no_contact", "S3_stable_first_signs", "S4_occasional_caller",
+         "S5_past_complainer", "S6_recent_complainer", "S7_repeat_complainer", "S8_open_case"]
+DROP = {"msisdn", "as_of", "mi", "home_site", "label_next", "ligne_pdt", "label_tech", "label_any", "exact_labels"}
 PARAMS = dict(objective="cross_entropy", learning_rate=0.03, num_leaves=31, min_data_in_leaf=200, feature_fraction=0.7,
               bagging_fraction=0.8, bagging_freq=1, lambda_l2=5.0, max_cat_to_onehot=8, cat_smooth=50,
               verbose=-1, num_threads=8, seed=7)
@@ -123,7 +128,7 @@ def build_panel() -> tuple[pd.DataFrame, dict]:
     soft.append(f"max(coalesce(cm.p_any_tech, 0)) OVER ({w} RANGE BETWEEN 2 PRECEDING AND 2 PRECEDING) AS p_any_tech_lag2")
     df = con.execute(f"""
       SELECT f.*, {", ".join(soft)},
-             coalesce(nx.p_any_tech, 0.0) AS label_tech
+             coalesce(nx.p_any_tech, 0.0) AS label_tech, (nx.msisdn IS NOT NULL)::INT AS label_any
       FROM '{F}/features_customer_month.parquet' f
       LEFT JOIN cm ON cm.msisdn = f.msisdn AND cm.mi = f.mi
       LEFT JOIN cm nx ON nx.msisdn = f.msisdn AND nx.mi = f.mi + 1""").df()
@@ -170,15 +175,33 @@ def main(argv: list[str]) -> None:
         d = df[df["ligne_pdt"] == line]
         ids = set(cust.loc[cust["product"] == key, "msisdn"])
         tr, va = d[(d["as_of"] >= 202603) & (d["as_of"] <= 202609)], d[(d["as_of"] == 202610) & d["msisdn"].isin(ids)]
-        p, its = np.zeros(len(va)), []
-        for s in SEEDS:
-            m = lgb.train({**PARAMS, "seed": s, "metric": "cross_entropy"}, lgb.Dataset(tr[feats], tr["label_tech"]), 1500,
-                          valid_sets=[lgb.Dataset(va[feats], va["label_tech"])], callbacks=[lgb.early_stopping(100, verbose=False)])
-            p += m.predict(va[feats]) / len(SEEDS)
-            its.append(m.best_iteration)
+        # two views of the same risk: a technical contact (probability label) and any contact at all (exact label).
+        # Their rank blend is chosen on the validation month.
+        def fit_predict(label: str, objective: str, tr_, te_, rounds=None):
+            ps, its_ = np.zeros(len(te_)), []
+            for s_ in SEEDS:
+                prm = {**PARAMS, "objective": objective, "seed": s_}
+                if rounds is None:
+                    m_ = lgb.train({**prm, "metric": "cross_entropy" if objective == "cross_entropy" else "binary_logloss"}, lgb.Dataset(tr_[feats], tr_[label]), 1500,
+                                   valid_sets=[lgb.Dataset(te_[feats], te_[label])], callbacks=[lgb.early_stopping(100, verbose=False)])
+                    its_.append(m_.best_iteration)
+                else:
+                    m_ = lgb.train(prm, lgb.Dataset(tr_[feats], tr_[label]), rounds)
+                ps += m_.predict(te_[feats]) / len(SEEDS)
+            return ps, (int(np.mean(its_) * 1.1) + 1 if its_ else rounds)
+
+        rank = lambda v: pd.Series(v).rank(pct=True).values
+        p_tech, r_tech = fit_predict("label_tech", "cross_entropy", tr, va)
+        p_any, r_any = fit_predict("label_any", "binary", tr, va)
+        yv = va["label_tech"].values
+        blends = {a: soft_auc(a * rank(p_tech) + (1 - a) * rank(p_any), yv) for a in (1.0, 0.7, 0.5, 0.3, 0.0)}
+        alpha = max(blends, key=blends.get)
+        if blends[alpha] < blends[1.0] + 0.003:      # keep the single model unless the blend clearly helps
+            alpha = 1.0
+        p = alpha * rank(p_tech) + (1 - alpha) * rank(p_any)
         y = va["label_tech"].values
         layout_auc = {name: float(np.mean([hub_like_auc(bands(p, e), y, s) for s in range(60)])) for name, e in LAYOUTS.items()}
-        best = max(layout_auc, key=layout_auc.get)
+        best = FINAL_LAYOUT
         edges = LAYOUTS[best]
         res = {"validation_customers": int(len(va)), "technical_rate_november": float(y.mean()), "expected_positives": float(y.sum()),
                "auc_score": soft_auc(p, y), "hub_like_auc_by_layout": layout_auc, "layout": best,
@@ -186,23 +209,28 @@ def main(argv: list[str]) -> None:
                "rate_by_band": pd.Series(y).groupby(bands(p, edges)).mean().round(5).to_dict()}
         full = d[(d["as_of"] >= 202603) & (d["as_of"] <= 202610)]
         now = d[(d["as_of"] == 202611) & d["msisdn"].isin(ids)]
-        rounds = int(np.mean(its) * 1.1) + 1
-        finals = [lgb.train({**PARAMS, "seed": s}, lgb.Dataset(full[feats], full["label_tech"]), rounds) for s in SEEDS]
-        risk = np.mean([m.predict(now[feats]) for m in finals], axis=0)
+        n_tech, _ = fit_predict("label_tech", "cross_entropy", full, now, rounds=r_tech)
+        risk = rank(n_tech)
+        if alpha < 1.0:
+            n_any, _ = fit_predict("label_any", "binary", full, now, rounds=r_any)
+            risk = alpha * rank(n_tech) + (1 - alpha) * rank(n_any)
+        finals = []
         s_now = bands(risk, edges)
-        out.append(pd.DataFrame({"msisdn": now["msisdn"].values, "segment": [f"R{b:02d}" for b in s_now], "risk": risk}))
+        out.append(pd.DataFrame({"msisdn": now["msisdn"].values, "segment": [NAMES[b - 1] for b in s_now], "risk": risk}))
         missing = ids - set(now["msisdn"])
         if missing:  # no November row: lowest band
-            out.append(pd.DataFrame({"msisdn": list(missing), "segment": "R01", "risk": 0.0}))
+            out.append(pd.DataFrame({"msisdn": list(missing), "segment": NAMES[0], "risk": 0.0}))
             res["customers_without_november_row"] = len(missing)
-        imp = pd.Series(finals[0].feature_importance("gain"), index=feats).sort_values(ascending=False)
-        res["top_features_by_gain"] = [{"feature": f, "gain_share": round(float(v / imp.sum()), 4)} for f, v in imp.head(15).items()]
+        res["blend_auc_by_weight_of_technical_model"] = {str(k): round(v, 4) for k, v in blends.items()}
+        res["blend_weight_used"] = alpha
         card["lines"][key] = res
         print(f"[{key}] Nov expected positives={res['expected_positives']:.0f} AUC score={res['auc_score']:.4f} past-contact rule={res['auc_past_contact_rule']:.4f}")
         print(f"        hub-like AUC by layout: { {k: round(v, 4) for k, v in layout_auc.items()} } -> {best}", flush=True)
     allseg = pd.concat(out)
     allseg.to_parquet(paths.FEATURES / "segment_risk.parquet", index=False)
     card["mean_auc_hub_like"] = float(np.mean([card["lines"][k]["hub_like_auc_by_layout"][card["lines"][k]["layout"]] for k in LINES]))
+    import yaml
+    card["segments"] = yaml.safe_load((paths.REPO / "models" / "segmentation" / "segments.yaml").read_text())["segments"]
     card["segments_total"] = int(allseg["segment"].nunique())
     print(f"mean hub-like AUC = {card['mean_auc_hub_like']:.4f}  segments in file = {card['segments_total']}")
     # the same names are used for both products (the hub checks sizes and rates per product), at most 10 in total
