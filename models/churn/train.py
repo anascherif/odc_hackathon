@@ -12,8 +12,9 @@ Backtests, both strictly forward in time:
 Final model: every label up to October (the October labels exist for the train customers only), scored
 on the test customers, whose data stops on 30 September. Nothing dated after September is used for them.
 
-Tested without gain (see churn_experiments.json): home-site network history (Gate A of the plan),
-contact families, site-level churn context. Network columns are therefore left out.
+Tested without gain (docs/findings.md): home-site network history (Gate A of the plan), contact typology
+history. Those columns are left out. The submission is the blend of this model with the direct October
+model, written by models/churn/direct.py.
 """
 from __future__ import annotations
 
@@ -40,10 +41,10 @@ PARAMS = dict(
 LINES = {"mobile": "Mobile", "maxbox": "FWA 5G"}
 SEEDS = (7, 11, 23)
 NETWORK_PREFIXES = ("s4_", "s5_", "s3_", "s2_", "h_")
-# Contact typology columns (c_*, k_*, months_since_*). `--no-typed` leaves them out, to measure what they add.
+# Contact typology columns (c_*, k_*, months_since_*): measured, no gain (0.4958 with, 0.4961 without), left out.
 TYPED_PREFIXES = ("c_typed", "c_tech", "c_com", "c_res", "c_other", "k_", "months_since_tech", "months_since_com",
                   "months_since_res", "months_since_susp", "months_since_react", "months_since_bill")
-EXCLUDED = NETWORK_PREFIXES
+EXCLUDED = NETWORK_PREFIXES + TYPED_PREFIXES
 
 
 def load() -> pd.DataFrame:
@@ -91,13 +92,12 @@ def main(argv: list[str]) -> None:
     df = load()
     train_ids = set(pd.read_parquet(paths.SLIM / "task_churn_train.parquet")["msisdn"])
     test = pd.read_parquet(paths.SLIM / "task_churn_test.parquet")
-    excluded = EXCLUDED + (TYPED_PREFIXES if "--no-typed" in argv else ())
-    feats = [c for c in df.columns if c not in DROP and not c.startswith(excluded)]
+    feats = [c for c in df.columns if c not in DROP and not c.startswith(EXCLUDED)]
     labelled = df[df["label_next"].notna()]
     card: dict = {"definition": "mobile: line inactive that month; Maxbox: box suspended that month; monthly event",
                   "gate_A": "failed: home-site network history does not improve churn prediction on either backtest, so the digital twin must not show churn avoided",
                   "features": feats, "params": PARAMS, "lines": {}}
-    preds_b, test_scores = [], []
+    preds_b, preds_ids, test_scores = [], [], []
 
     for key, line in LINES.items():
         d = labelled[labelled["ligne_pdt"] == line]
@@ -112,6 +112,7 @@ def main(argv: list[str]) -> None:
         p_b = m_b.predict(b_te[feats])
         res_b = metrics(b_te["label_next"], p_b, b_te["at_risk"])
         preds_b.append(pd.DataFrame({"y": b_te["label_next"].values, "p": p_b, "at_risk": b_te["at_risk"].values}))
+        preds_ids.append(pd.DataFrame({"msisdn": b_te["msisdn"].values, "y": b_te["label_next"].values, "p_panel": p_b}))
         # baseline for context: previous-state rule only
         base = np.where(b_te["at_risk"].fillna(0) > 0, 0.5 + 0.4 * b_te["cs_suspended"].fillna(0), 0.0)
         res_b["baseline_rule_average_precision"] = float(average_precision_score(b_te["label_next"], base))
@@ -147,8 +148,11 @@ def main(argv: list[str]) -> None:
     if len(missing):  # a test customer with no September row: give the lowest score
         sub = pd.concat([sub, pd.DataFrame({"msisdn": missing["msisdn"].values, "score": 0.0})])
         card["test_customers_without_september_row"] = int(len(missing))
+    # panel scores of the test customers, for the blend with the direct October model (models/churn/direct.py)
+    sub[["msisdn", "score"]].to_parquet(paths.MODELS / "churn" / "test_scores_panel.parquet", index=False)
+    pd.concat(preds_ids).to_parquet(paths.MODELS / "churn" / "backtest_oct_panel.parquet", index=False)
     if "--no-submit" not in argv:
-        card["submission"] = write_submission("churn", sub[["msisdn", "score"]], "t1_churn")
+        card["submission"] = write_submission("churn", sub[["msisdn", "score"]], "t1_churn_panel")
     card["seconds"] = round(time.time() - t0, 1)
     write_card("churn", card)
 
