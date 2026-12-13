@@ -171,3 +171,16 @@ def get_reader() -> TableReader:
 
 def started_at() -> float:
     return _state["started_at"]
+
+
+def get_store():
+    """The Postgres store, created on first use (the read-only API works without a database)."""
+    store = _state.get("store")
+    if store is None:
+        from backend.store import Store
+
+        settings = get_settings()
+        store = Store(settings.database_url, settings.audit_path)
+        store.init()
+        _state["store"] = store
+    return store

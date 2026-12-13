@@ -73,3 +73,68 @@ body { font-family: var(--nv-font); font-size: 0.875rem; background: #fff; color
 /* Primary button: Boosted orange */
 .btn-primary { background: var(--nv-orange); border-color: var(--nv-orange); color: #000; font-weight: 700; }
 .btn-primary:hover, .btn-primary:focus { background: #000; border-color: #000; color: #fff; }
+
+/* Map (F2) */
+.nv-map-wrap { position: relative; }
+.nv-map { position: relative; border: 1px solid #ddd; }
+.nv-map-canvas { position: absolute; inset: 0; }
+.nv-map-tip { position: absolute; z-index: 5; pointer-events: none; background: #fff; border: 1px solid #000; padding: 4px 8px; font-size: 0.75rem; max-width: 260px; }
+.nv-layers { position: absolute; top: 8px; left: 8px; background: rgba(255,255,255,0.95); border: 1px solid #ddd; padding: 6px 10px; display: flex; flex-direction: column; font-size: 0.75rem; z-index: 4; }
+.nv-legend { position: absolute; bottom: 8px; left: 8px; background: rgba(255,255,255,0.95); border: 1px solid #ddd; padding: 6px 10px; font-size: 0.75rem; z-index: 4; }
+.nv-legend ul { list-style: none; padding: 0; margin: 4px 0 0; }
+.nv-swatch { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px solid #fff; outline: 1px solid #ddd; }
+.nv-subtabs .nav-link { padding: 4px 10px; }
+
+/* Panels (F3, F4) */
+.nv-panel-head { border-bottom: 1px solid #eee; margin-bottom: 8px; padding-bottom: 6px; }
+.nv-h3 { font-size: 0.9375rem; font-weight: 700; margin: 12px 0 4px; }
+.nv-figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+.nv-figure { border: 1px solid #eee; padding: 6px 8px; }
+.nv-figure-value { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.nv-figure-label { font-size: 0.6875rem; color: #666; }
+.nv-parts { display: flex; gap: 12px; }
+.nv-bullets { padding-left: 1.1rem; margin-bottom: 4px; }
+.nv-panel-actions { display: flex; gap: 6px; margin-top: 12px; }
+.nv-chip-partial { background: repeating-linear-gradient(45deg, #ddd, #ddd 4px, #eee 4px, #eee 8px); color: #333; }
+.nv-partsbar { display: flex; height: 26px; font-size: 0.6875rem; font-weight: 700; }
+.nv-partsbar > div { display: flex; align-items: center; justify-content: center; border-right: 2px solid #fff; overflow: hidden; white-space: nowrap; }
+.nv-usage-row { width: 100%; display: flex; justify-content: space-between; align-items: center; background: none; border: 0; border-bottom: 1px solid #eee; padding: 4px 0; text-align: left; }
+.nv-usage-dims { padding: 4px 0 6px 12px; }
+.nv-dim { font-size: 0.8125rem; }
+.nv-gap { height: 10px; background: #eee; }
+.nv-gap > div { height: 100%; background: #4bb4e6; }
+.nv-verdict { border-left: 3px solid #000; padding-left: 8px; }
+
+/* Proof card (F9) */
+.nv-proof { position: relative; }
+.nv-proof-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.nv-proof-card { position: absolute; z-index: 30; left: 0; top: 100%; width: 380px; background: #fff; border: 2px solid #000; padding: 8px 10px; font-size: 0.75rem; font-weight: 400; }
+.nv-proof-title { font-weight: 700; text-transform: capitalize; margin-bottom: 2px; }
+.nv-sql { white-space: pre-wrap; font-size: 0.6875rem; background: #f6f6f6; padding: 6px; max-height: 220px; overflow: auto; }
+
+/* Executive (F6) */
+.nv-tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.nv-tile-label { font-size: 0.75rem; color: #666; }
+.nv-tile-value { font-size: 1.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.nv-gridbar { display: flex; height: 28px; font-size: 0.6875rem; font-weight: 700; }
+.nv-gridbar > div { display: flex; align-items: center; justify-content: center; border-right: 2px solid #fff; overflow: hidden; white-space: nowrap; }
+.nv-callout { border-left: 4px solid var(--nv-orange); padding: 6px 10px; background: #fafafa; }
+
+/* Lists, dialogs, blocks (F5, F7, F8) */
+.nv-table-wrap { max-height: 560px; overflow: auto; }
+.nv-detail { background: #fafafa; }
+.nv-modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 1050; display: flex; align-items: flex-start; justify-content: center; padding-top: 80px; }
+.nv-modal { background: #fff; border: 2px solid #000; padding: 16px; width: 640px; max-height: 80vh; overflow: auto; }
+.nv-block { border: 1px solid #ddd; padding: 12px; }
+.nv-block-figure { font-size: 1.75rem; font-weight: 700; }
+.nv-bars { display: flex; align-items: flex-end; gap: 6px; height: 160px; margin: 8px 0; }
+.nv-bar-col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; text-align: center; }
+.nv-bar-stack { display: flex; flex-direction: column-reverse; width: 100%; }
+
+/* Agent drawer (F10) */
+.nv-chat { display: flex; flex-direction: column; gap: 8px; }
+.nv-msg-user { align-self: flex-end; background: #eee; padding: 6px 10px; max-width: 85%; }
+.nv-msg-agent { align-self: flex-start; background: #fff; border: 1px solid #ddd; padding: 6px 10px; max-width: 95%; }
+.nv-trace summary { font-size: 0.75rem; color: #666; cursor: pointer; }
+.nv-trace ul { font-size: 0.6875rem; padding-left: 1rem; }
+.nv-pending { border: 2px solid #000; padding: 6px; margin-top: 6px; }

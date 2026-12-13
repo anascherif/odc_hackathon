@@ -41,7 +41,18 @@ export default function TopBar() {
           onSubmit={(e) => {
             e.preventDefault()
             const q = new FormData(e.currentTarget).get('q')?.toString().trim()
-            if (q) router.push({ pathname: '/customers', query: { q } })
+            if (!q) return
+            if (/^C-\d+$/i.test(q)) return router.push({ pathname: '/customers', query: { ref: q.toUpperCase() } })
+            if (/^Z\d{2}_\d{4}/i.test(q)) {
+              actions.drill({ level: 'site', id: q.toUpperCase().slice(0, 8), name: q.toUpperCase().slice(0, 8) })
+              return router.push('/zones')
+            }
+            const g = state.meta?.governorates.find((x) => x.label.toLowerCase().startsWith(q.toLowerCase()))
+            if (g) {
+              actions.drill({ level: 'governorate', id: g.id, name: g.label })
+              return router.push('/zones')
+            }
+            return router.push({ pathname: '/customers', query: { ref: q } })
           }}
         >
           <label htmlFor="nv-search-input" className="visually-hidden">Search site, governorate, delegation or customer reference</label>

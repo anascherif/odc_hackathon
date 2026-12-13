@@ -9,9 +9,23 @@ import yaml
 from pipeline.common import paths
 
 
+def _merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
 @lru_cache(maxsize=None)
-def thresholds() -> dict:
-    return yaml.safe_load((paths.CONFIG / "thresholds.yaml").read_text(encoding="utf-8"))
+def thresholds(calibrated: bool = True) -> dict:
+    """thresholds.yaml, overlaid with thresholds_calibrated.yaml when it exists (task D17).
+
+    ``calibrated=False`` gives the team values alone: calibration itself must start from them."""
+    base = yaml.safe_load((paths.CONFIG / "thresholds.yaml").read_text(encoding="utf-8"))
+    cal = paths.CONFIG / "thresholds_calibrated.yaml"
+    if calibrated and cal.exists():
+        base = _merge(base, yaml.safe_load(cal.read_text(encoding="utf-8")) or {})
+    return base
 
 
 def band_sql(expr: str, spec: dict) -> str:
