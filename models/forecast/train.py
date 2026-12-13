@@ -55,20 +55,31 @@ def build() -> tuple[pd.DataFrame, pd.DataFrame]:
       CREATE TEMP TABLE pop AS
       SELECT home_site AS site_code, count(*) FILTER (product = 'mobile') AS mobile_customers, count(*) FILTER (product = 'maxbox') AS maxbox_customers
       FROM '{M}/dim_customer.parquet' WHERE home_site IS NOT NULL GROUP BY 1""")
-    ev = pd.read_csv(paths.REPO / "config" / "events_calendar.csv")
-    con.register("ev", ev)
-    flags = {"ramadan": "Ramadan", "summer": "Summer season", "worldcup": "Football World Cup"}
-    flag_sql = ", ".join(
-        f"EXISTS (SELECT 1 FROM ev WHERE ev.event = '{name}' AND d.date BETWEEN CAST(ev.date_from AS DATE) AND CAST(ev.date_to AS DATE))::INT AS ev_{k}"
-        for k, name in flags.items())
-    holiday = ("EXISTS (SELECT 1 FROM ev WHERE ev.type IN ('public holiday', 'religious') AND ev.event <> 'Ramadan' "
-               "AND d.date BETWEEN CAST(ev.date_from AS DATE) AND CAST(ev.date_to AS DATE))::INT AS ev_holiday")
+    # one row per calendar day with its event flags (built in pandas, then joined: no per-row subquery)
+    ev = pd.read_csv(paths.REPO / "config" / "events_calendar.csv", parse_dates=["date_from", "date_to"])
+    days = pd.DataFrame({"date": pd.date_range("2026-01-01", "2027-01-31", freq="D")})
+    def flag(mask):
+        out = np.zeros(len(days), int)
+        for r_ in ev[mask].itertuples():
+            out |= ((days["date"] >= r_.date_from) & (days["date"] <= r_.date_to)).values.astype(int)
+        return out
+    days["ev_ramadan"] = flag(ev["event"] == "Ramadan")
+    days["ev_summer"] = flag(ev["event"] == "Summer season")
+    days["ev_worldcup"] = flag(ev["event"] == "Football World Cup")
+    days["ev_holiday"] = flag(ev["type"].isin(["public holiday", "religious"]) & (ev["event"] != "Ramadan"))
+    days["date"] = days["date"].dt.date
+    con.register("cal_df", days)
+    con.execute("CREATE TEMP TABLE cal AS SELECT CAST(date AS DATE) AS date, ev_ramadan, ev_summer, ev_worldcup, ev_holiday FROM cal_df")
+    flag_sql = "cal.ev_ramadan, cal.ev_summer, cal.ev_worldcup"
+    holiday = "cal.ev_holiday"
     lag_cols = ", ".join(f"r.{c} AS lag_{c}" for c in LAGGED)
     parts = [f"""SELECT d.site_code, d.date, {L} AS lead, d.qos AS y, {lag_cols},
                         dayofweek(d.date) AS dow, {flag_sql}, {holiday},
                         coalesce(p.mobile_customers, 0) AS mobile_customers, coalesce(p.maxbox_customers, 0) AS maxbox_customers
                  FROM r d JOIN r ON r.site_code = d.site_code AND r.date = d.date - INTERVAL {L} DAY
+                 LEFT JOIN cal ON cal.date = d.date
                  LEFT JOIN pop p ON p.site_code = d.site_code""" for L in LEADS]
+    print("building history rows ...", flush=True)
     hist = con.execute(" UNION ALL ".join(parts)).df()
     # future rows: 28 days after the last observed day, each with the lead of its week
     last = con.execute("SELECT max(date) FROM r").fetchone()[0]
@@ -76,12 +87,12 @@ def build() -> tuple[pd.DataFrame, pd.DataFrame]:
     for h in range(1, 29):
         L = 7 * ((h + 6) // 7)
         fut_parts.append(f"""SELECT r.site_code, (DATE '{last}' + INTERVAL {h} DAY)::DATE AS date, {L} AS lead, NULL::DOUBLE AS y, {lag_cols},
-                                    dayofweek(DATE '{last}' + INTERVAL {h} DAY) AS dow,
-                                    {flag_sql.replace('d.date', f"(DATE '{last}' + INTERVAL {h} DAY)")},
-                                    {holiday.replace('d.date', f"(DATE '{last}' + INTERVAL {h} DAY)")},
+                                    dayofweek(DATE '{last}' + INTERVAL {h} DAY) AS dow, {flag_sql}, {holiday},
                                     coalesce(p.mobile_customers, 0) AS mobile_customers, coalesce(p.maxbox_customers, 0) AS maxbox_customers
                              FROM r LEFT JOIN pop p ON p.site_code = r.site_code
+                             LEFT JOIN cal ON cal.date = (DATE '{last}' + INTERVAL {h} DAY)::DATE
                              WHERE r.date = (DATE '{last}' + INTERVAL {h} DAY) - INTERVAL {L} DAY""")
+    print(f"history rows={len(hist):,}; building future rows ...", flush=True)
     fut = con.execute(" UNION ALL ".join(fut_parts)).df()
     return hist, fut
 
