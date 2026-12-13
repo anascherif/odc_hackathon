@@ -130,3 +130,24 @@ def test_trust(client):
 def test_timeline(client):
     rows = client.get("/api/timeline").json()["rows"]
     assert rows and all(0 <= r["mean_score"] <= 100 for r in rows)
+
+
+def test_complaint_breakdowns_keep_a_stable_order(client):
+    # was: no ORDER BY, so the bars swapped places between two loads of the same page
+    d = client.get("/api/insights/complaints").json()
+    order = {"confirmed": 0, "not_confirmed": 1}
+    keys = [order.get(r["confirmed"], 2) for r in d["confirmed"]]
+    assert keys == sorted(keys)
+    assert [r["product"] for r in d["per_1000"]] == sorted((r["product"] for r in d["per_1000"]), reverse=True)
+    for _ in range(3):
+        assert client.get("/api/insights/complaints").json() == d
+
+
+def test_customer_pages_neither_repeat_nor_skip(client):
+    # was: ORDER BY value alone; customers with equal values could land on two pages, or on none
+    for sort in ["priority", "score", "churn", "value"]:
+        seen = []
+        for page in range(4):
+            seen += [r["customer_ref"] for r in client.get("/api/customers", params={"sort": sort, "limit": 50, "offset": 50 * page}).json()["rows"]]
+        whole = [r["customer_ref"] for r in client.get("/api/customers", params={"sort": sort, "limit": 200}).json()["rows"]]
+        assert seen == whole and len(set(seen)) == len(seen)

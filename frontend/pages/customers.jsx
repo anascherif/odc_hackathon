@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Layout from '@/components/layout/Layout';
 import { useApi } from '@/lib/useApi';
@@ -9,6 +9,7 @@ import { ScoreChip, VerdictChip } from '@/components/ui/Chips';
 import CustomerCard from '@/components/panels/CustomerCard';
 import ExportDialog from '@/components/ui/ExportDialog';
 import { useToast } from '@/components/ui/Toast';
+import { revealRow } from '@/components/lists/SortTable';
 
 const SORTS = [['priority', 'Priority'], ['score', 'Lowest score'], ['churn', 'Churn risk'], ['value', 'Value']];
 const PRESET_ICONS = { high_value_device: 'workspace_premium', half_speed: 'speed', score_drop: 'trending_down', bad_start: 'fiber_new', silent: 'volume_off' };
@@ -27,6 +28,32 @@ export default function Customers() {
 
   const nav = (patch) => router.replace({ pathname: '/customers', query: Object.fromEntries(Object.entries({ ...router.query, ...patch }).filter(([, v]) => v !== undefined && v !== '')) }, undefined, { shallow: true });
   const presets = meta?.presets || [];
+  const tbody = useRef(null);
+
+  // j / k or ↓ / ↑ walk the list with the card open; Esc closes the card; [ and ] turn the page
+  const rows = q.data?.rows;
+  useEffect(() => {
+    const onKey = (e) => {
+      if (/input|textarea|select/i.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.nv-backdrop')) return;
+      if (e.key === 'Escape' && ref) { nav({ ref: undefined }); return; }
+      if ((e.key === '[' || e.key === ']') && q.data) {
+        const pg = Number(page) + (e.key === ']' ? 1 : -1);
+        if (pg >= 0 && pg * PAGE < q.data.total) nav({ page: String(pg), ref: undefined });
+        return;
+      }
+      const step = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 }[e.key];
+      if (!step || !rows?.length) return;
+      // arrows still scroll the page until a customer is open or the list has focus
+      if (e.key.startsWith('Arrow') && !ref && !tbody.current?.contains(document.activeElement)) return;
+      e.preventDefault();
+      const i = rows.findIndex((r) => r.customer_ref === ref);
+      const next = rows[Math.min(rows.length - 1, Math.max(0, i < 0 ? 0 : i + step))];
+      nav({ ref: next.customer_ref });
+      revealRow(tbody.current?.querySelector(`tr[data-key="${next.customer_ref}"]`));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
   const { limit, offset, ...exportFilters } = params;
 
   return (
@@ -79,9 +106,10 @@ export default function Customers() {
                       <th>Customer</th><th>Zone</th><th className="num">Global</th><th className="num">QoE</th><th className="num">QoS</th>
                       <th>Verdict</th><th>Next action</th><th className="num">Churn</th><th className="num">Priority</th>
                     </tr></thead>
-                    <tbody>
+                    <tbody ref={tbody}>
                       {d.rows.map((r) => (
-                        <tr key={r.customer_ref} className={`click${ref === r.customer_ref ? ' selected' : ''}`} onClick={() => nav({ ref: r.customer_ref })}>
+                        <tr key={r.customer_ref} data-key={r.customer_ref} tabIndex={0} aria-selected={ref === r.customer_ref} className={`click${ref === r.customer_ref ? ' selected' : ''}`}
+                          onClick={() => nav({ ref: r.customer_ref })} onKeyDown={(e) => e.key === 'Enter' && nav({ ref: r.customer_ref })}>
                           <td className="text-nowrap"><strong>{r.customer_ref}</strong><div className="caption">{r.offer_name}</div></td>
                           <td>{r.ville}<div className="caption">{r.gouvernorat}</div></td>
                           <td className="num"><ScoreChip value={r.global} state={r.state} /></td>
@@ -98,6 +126,7 @@ export default function Customers() {
                 </div>
               </div>
             )}
+            <div className="nv-keys mt-2"><kbd className="nv-kbd">j</kbd><kbd className="nv-kbd">k</kbd>&nbsp;next / previous customer · <kbd className="nv-kbd">[</kbd><kbd className="nv-kbd">]</kbd>&nbsp;page · <kbd className="nv-kbd">esc</kbd>&nbsp;close the card</div>
             {d.total > PAGE && (
               <div className="d-flex align-items-center gap-2 mt-3">
                 <button type="button" className="btn btn-sm btn-outline-secondary" disabled={Number(page) === 0} onClick={() => nav({ page: String(Number(page) - 1) })}><span className="icon">chevron_left</span>Previous</button>

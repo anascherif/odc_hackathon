@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Link from 'next/link';
 import Layout from '@/components/layout/Layout';
 import { useApi } from '@/lib/useApi';
@@ -5,7 +6,7 @@ import { useFilters } from '@/state/filters';
 import { num, pct } from '@/lib/format';
 import { Async } from '@/components/ui/States';
 import HBars from '@/components/charts/HBars';
-import MonthlyBars from '@/components/charts/MonthlyBars';
+import MonthlyBars, { FAMILY_COLOURS } from '@/components/charts/MonthlyBars';
 
 const FAMILY = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing' };
 const CONFIRMED = { confirmed: ['Confirmed', '#32c832'], not_confirmed: ['Not confirmed', '#cd3c14'], not_measurable: ['Not measurable', '#5d6370'] };
@@ -24,6 +25,7 @@ function Counter({ value, label, note, href, icon, extra }) {
 export default function Irritants() {
   const { filters } = useFilters();
   const q = useApi('/insights/complaints', filters);
+  const [family, setFamily] = useState(null); // one family followed across the bars and the months
   return (
     <Layout title="Irritants">
       <Async q={q} lines={14}>
@@ -43,8 +45,8 @@ export default function Irritants() {
                 <div className="col-4">
                   <div className="nv-box h-100">
                     <h2><span className="icon">category</span>Contacts by family</h2>
-                    <HBars rows={d.by_family.map((r) => ({ label: FAMILY[r.family] || r.family, value: r.n, colour: r.family === 'technical' ? '#ff7900' : undefined }))} format={num} />
-                    <div className="caption mt-2">Family from the CRM label, or from the contact-reason model where the CRM has none.</div>
+                    <HBars rows={d.by_family.map((r) => ({ key: r.family, label: FAMILY[r.family] || r.family, value: r.n, colour: FAMILY_COLOURS[r.family] }))} format={num} onPick={setFamily} active={family} />
+                    <div className="caption mt-2">Click a family to follow it month by month. Family from the CRM label, or from the contact-reason model where the CRM has none.</div>
                   </div>
                 </div>
                 <div className="col-4">
@@ -64,8 +66,10 @@ export default function Irritants() {
                 </div>
               </div>
               <div className="nv-box mt-3">
-                <h2><span className="icon">bar_chart</span>Contacts month by month</h2>
-                {d.monthly.length ? <MonthlyBars rows={d.monthly} /> : <p className="caption">No contact in scope.</p>}
+                <h2><span className="icon">bar_chart</span>Contacts month by month
+                  {family && <span className="nv-fchip ms-2"><span className="nv-dot" style={{ background: FAMILY_COLOURS[family] }} />{FAMILY[family]}<button type="button" aria-label="Show every family" onClick={() => setFamily(null)}><span className="icon">close</span></button></span>}
+                </h2>
+                {d.monthly.length ? <MonthlyBars rows={d.monthly} focus={family} onFocus={setFamily} /> : <p className="caption">No contact in scope.</p>}
               </div>
               <div className="caption mt-2">Complaint text is read only by the contact-reason model and is never shown here or sent to an LLM.</div>
             </>

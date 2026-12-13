@@ -19,7 +19,7 @@ def list_zones(level, f: Filters):
     rows = query(f"""
         SELECT {id_col} AS id, any_value({name_col}) AS name, any_value(gouvernorat) AS gouvernorat, {AGG}
         FROM customer_scores WHERE {where}
-        GROUP BY {id_col} ORDER BY share_below_65 DESC NULLS LAST""", params)
+        GROUP BY {id_col} ORDER BY share_below_65 DESC NULLS LAST, {id_col}""", params)
     if level == "site":  # coordinates for the map
         pos = {r["site_code"]: r for r in query("""
             SELECT d.site_code, d.ville, d.latitude, d.longitude, k.prb_load, k.cqi, k.throughput_kbps, k.active_users, k.band, k.tilt
@@ -59,7 +59,7 @@ def zone_panel(level, zone_id, f: Filters):
         SELECT home_site AS site_code, any_value(ville) AS ville, {AGG}
         FROM customer_scores WHERE {where}
         GROUP BY home_site HAVING count(*) FILTER (WHERE state = 'measured') >= 3
-        ORDER BY share_below_65 DESC NULLS LAST LIMIT 5""", params)
+        ORDER BY share_below_65 DESC NULLS LAST, home_site LIMIT 5""", params)
     row["verdicts"] = split
     row["worst_sites"] = [_decorate(s) for s in worst_sites]
     row["why"] = why_critical(row, national, split)
@@ -98,7 +98,7 @@ def site_panel(site_code, f: Filters):
     panel["devices"] = query("""
         SELECT device_model, count(*) AS n FROM customer_scores
         WHERE home_site = ? AND state = 'measured' AND global < 65
-        GROUP BY 1 ORDER BY n DESC LIMIT 3""", [site_code])
+        GROUP BY 1 ORDER BY n DESC, 1 LIMIT 3""", [site_code])
     return panel
 
 

@@ -1,40 +1,90 @@
+import { useEffect, useMemo, useRef } from 'react';
 import { Chart as ChartJS, LinearScale, PointElement, Tooltip } from 'chart.js';
 import { Scatter } from 'react-chartjs-2';
 
 ChartJS.register(LinearScale, PointElement, Tooltip);
 
-const NAMES = {
+export const QUADRANTS = {
   green_angry: 'Net fine · unhappy',
   red_angry: 'Net weak · unhappy',
   red_calm: 'Net weak · calm',
   green_calm: 'Net fine · calm',
 };
+const FILL = { green_angry: [255, 121, 0, 0.92], red_angry: [205, 60, 20, 0.85], other: [176, 181, 191, 0.3] };
+const rgba = ([r, g, b, a], k = 1) => `rgba(${r},${g},${b},${a * k})`;
 
-/** Network score (x) against customer pain (y), one point per site, sized by impacted customers. */
-export default function Quadrant({ data, onPoint }) {
+/**
+ * Network score (x) against customer pain (y), one point per site, sized by impacted customers.
+ * hot: site lit from outside (a table row). onHover(site|null), onPoint(point), onRegion(quadrant|null).
+ */
+export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion }) {
   const { qos_green: xT, pain_angry: yT } = data.thresholds;
-  const guides = {
+  const chart = useRef(null);
+  const points = useMemo(() => data.points.map((p) => ({ x: p.qos, y: p.pain, r: 2 + Math.sqrt(p.below_65) * 2, p })), [data]);
+  const state = useRef({ hot, region });
+  state.current = { hot, region };
+
+  const guides = useMemo(() => ({
     id: 'guides',
-    afterDraw(chart) {
-      const { ctx, chartArea: a, scales: { x, y } } = chart;
+    beforeDatasetsDraw(c) {
+      const { ctx, chartArea: a, scales: { x, y } } = c;
+      const reg = state.current.region;
+      if (!reg) return;
+      const px = x.getPixelForValue(xT); const py = y.getPixelForValue(yT);
+      const right = reg.startsWith('green'); const top = reg.endsWith('angry');
+      ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.05)';
+      ctx.fillRect(right ? px : a.left, top ? a.top : py, right ? a.right - px : px - a.left, top ? py - a.top : a.bottom - py);
+      ctx.restore();
+    },
+    afterDraw(c) {
+      const { ctx, chartArea: a, scales: { x, y } } = c;
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.setLineDash([2, 4]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x.getPixelForValue(xT), a.top); ctx.lineTo(x.getPixelForValue(xT), a.bottom); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(a.left, y.getPixelForValue(yT)); ctx.lineTo(a.right, y.getPixelForValue(yT)); ctx.stroke();
-      ctx.setLineDash([]); ctx.fillStyle = '#b0b5bf'; ctx.font = '500 12px "Inter", sans-serif';
-      const c = data.counts;
-      ctx.textAlign = 'left'; ctx.fillText(`${NAMES.red_angry} (${c.red_angry})`, a.left + 6, a.top + 14);
-      ctx.fillText(`${NAMES.red_calm} (${c.red_calm})`, a.left + 6, a.bottom - 6);
-      ctx.textAlign = 'right'; ctx.fillText(`${NAMES.green_angry} (${c.green_angry})`, a.right - 6, a.top + 14);
-      ctx.fillText(`${NAMES.green_calm} (${c.green_calm})`, a.right - 6, a.bottom - 6);
+      ctx.setLineDash([]); ctx.font = '500 12px "Inter", sans-serif';
+      const n = data.counts; const reg = state.current.region;
+      const label = (q, align, px, py) => { ctx.fillStyle = !reg || reg === q ? '#d5d9e1' : '#6b7385'; ctx.textAlign = align; ctx.fillText(`${QUADRANTS[q]} (${n[q]})`, px, py); };
+      label('red_angry', 'left', a.left + 6, a.top + 14);
+      label('red_calm', 'left', a.left + 6, a.bottom - 6);
+      label('green_angry', 'right', a.right - 6, a.top + 14);
+      label('green_calm', 'right', a.right - 6, a.bottom - 6);
+      // ring the lit site so it reads at any size
+      const lit = state.current.hot;
+      const i = lit ? points.findIndex((p) => p.p.site_code === lit) : -1;
+      if (i >= 0) {
+        const el = c.getDatasetMeta(0).data[i];
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(el.x, el.y, points[i].r + 4, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.restore();
     },
+  }), [data, points, xT, yT]);
+
+  // repaint without rebuilding the chart when the lit site or the region changes
+  useEffect(() => { chart.current?.update('none'); }, [hot, region]);
+
+  const colour = (ctx) => {
+    const pt = points[ctx.dataIndex];
+    if (!pt) return 'transparent';
+    const base = FILL[pt.p.quadrant] || FILL.other;
+    const { hot: h, region: reg } = state.current;
+    const dim = (reg && pt.p.quadrant !== reg) || (h && pt.p.site_code !== h);
+    return rgba(base, dim ? 0.35 : 1);
   };
-  const points = data.points.map((p) => ({ x: p.qos, y: p.pain, r: 2 + Math.sqrt(p.below_65) * 2, p }));
+
+  const quadrantAt = (c, evt) => {
+    const { scales: { x, y }, chartArea: a } = c;
+    if (evt.x < a.left || evt.x > a.right || evt.y < a.top || evt.y > a.bottom) return null;
+    const green = x.getValueForPixel(evt.x) >= xT; const angry = y.getValueForPixel(evt.y) >= yT;
+    return `${green ? 'green' : 'red'}_${angry ? 'angry' : 'calm'}`;
+  };
+
   return (
-    <div style={{ height: 380 }}>
+    <div style={{ height: 380 }} onMouseLeave={() => onHover?.(null)}>
       <Scatter
-        data={{ datasets: [{ data: points, pointRadius: points.map((p) => p.r), backgroundColor: points.map((p) => (p.p.quadrant === 'green_angry' ? 'rgba(255,121,0,.92)' : p.p.quadrant === 'red_angry' ? 'rgba(205,60,20,.8)' : 'rgba(176,181,191,.28)')), borderWidth: 1.5, borderColor: '#14161b' }] }}
+        ref={chart}
+        data={{ datasets: [{ data: points, pointRadius: points.map((p) => p.r), pointHoverRadius: points.map((p) => p.r + 2), backgroundColor: colour, hoverBackgroundColor: colour, borderWidth: 1.5, borderColor: '#14161b', hoverBorderColor: '#14161b' }] }}
         plugins={[guides]}
         options={{
           maintainAspectRatio: false,
@@ -44,7 +94,17 @@ export default function Quadrant({ data, onPoint }) {
             y: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,.05)' }, border: { display: false }, title: { display: true, color: '#b0b5bf', text: 'Customer pain: % below 65' } },
           },
           plugins: { tooltip: { callbacks: { label: (c) => `${c.raw.p.site_code} (${c.raw.p.gouvernorat}): QoS ${c.raw.p.qos}, ${c.raw.p.below_65}/${c.raw.p.measured} below 65` } } },
-          onClick: (_, els) => els[0] && onPoint?.(points[els[0].index].p),
+          onHover: (evt, els, c) => {
+            const p = els[0] && points[els[0].index].p;
+            c.canvas.style.cursor = p || quadrantAt(c, evt) ? 'pointer' : 'default';
+            onHover?.(p ? p.site_code : null);
+          },
+          // a point opens its site; empty space inside a quadrant keeps only that quadrant (click again to let go)
+          onClick: (evt, els, c) => {
+            if (els[0]) { onPoint?.(points[els[0].index].p); return; }
+            const q = quadrantAt(c, evt);
+            if (q) onRegion?.(region === q ? null : q);
+          },
         }}
       />
     </div>

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import Layout from '@/components/layout/Layout';
@@ -163,6 +164,7 @@ export default function Executive() {
     setFilter('verdict', v); router.push('/customers');
   };
   const tl = useApi('/timeline', { product: filters.product });
+  const [hotVerdict, setHotVerdict] = useState(null);
 
   return (
     <Layout title="Executive overview">
@@ -208,10 +210,11 @@ export default function Executive() {
               <div className="col-5">
                 <div className="nv-box">
                   <h2><span className="icon">alt_route</span>Who owns the problem?</h2>
-                  <VerdictBar rows={d.verdicts} />
-                  <div className="nv-owners">
+                  <VerdictBar rows={d.verdicts} hot={hotVerdict} onHover={setHotVerdict} onPick={openVerdict} />
+                  <div className="nv-owners" onMouseLeave={() => setHotVerdict(null)}>
                     {d.verdicts.filter((r) => r.n > 0).map((r) => (
-                      <button key={r.verdict} type="button" className="nv-owner" style={{ '--c': VERDICTS[r.verdict].c }}
+                      <button key={r.verdict} type="button" className={`nv-owner${hotVerdict === r.verdict ? ' hot' : ''}`} style={{ '--c': VERDICTS[r.verdict].c }}
+                        onMouseEnter={() => setHotVerdict(r.verdict)} onFocus={() => setHotVerdict(r.verdict)}
                         disabled={r.verdict === 'undetermined'} onClick={() => openVerdict(r.verdict)}>
                         <span className="icon">{NEXT_STEP[r.verdict][1]}</span>
                         <span className="who"><b>{VERDICTS[r.verdict].owner === '—' ? 'Nobody yet' : VERDICTS[r.verdict].owner}</b><small>{NEXT_STEP[r.verdict][0]}</small></span>

@@ -611,6 +611,89 @@ div.nv-proofable { display: block; border-radius: var(--r-lg); }
 .nv-formula { font-family: var(--mono); font-size: 13px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; margin-top: 6px; }
 .nv-formula .k { color: var(--orange); }
 
+/* Header search opens the command palette */
+button.nv-search { font: inherit; cursor: pointer; text-align: left; }
+.nv-search .ph { flex: 1; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nv-search:hover .ph { color: var(--text-2); }
+
+/* Command palette */
+.nv-cmdk-back { padding-top: 12vh; background: rgba(4,5,7,.6); }
+.nv-cmdk { width: 640px; max-width: 94vw; background: var(--card); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: 0 24px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.02); overflow: hidden; animation: pop .2s var(--ease); display: flex; flex-direction: column; max-height: 70vh; }
+.nv-cmdk-in { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 54px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.nv-cmdk-in .icon { font-size: 20px; }
+.nv-cmdk-in input { flex: 1; background: none; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 15px; }
+.nv-cmdk-in input::placeholder { color: var(--muted); }
+.nv-cmdk-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--orange); animation: spin .7s linear infinite; }
+.nv-cmdk-list { overflow-y: auto; padding: 6px; overscroll-behavior: contain; }
+.nv-cmdk-group { font-size: var(--t-meta); font-weight: 500; color: var(--muted); padding: 10px 10px 4px; }
+.nv-cmdk-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-md); cursor: pointer; font-size: 13.5px; color: var(--text-2); scroll-margin: 6px; }
+.nv-cmdk-item .icon { font-size: 18px; color: var(--muted); width: 20px; text-align: center; }
+.nv-cmdk-item .lbl { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.nv-cmdk-item .sc { font-family: var(--mono); font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.nv-cmdk-item .hint { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; padding-left: 12px; }
+.nv-cmdk-item.on { background: var(--hover); }
+.nv-cmdk-item.on .icon { color: var(--orange); }
+.nv-cmdk-item.on::after { content: '↵'; font-family: var(--mono); font-size: 12px; color: var(--muted); margin-left: 8px; }
+.nv-cmdk-item.on:not(:has(.hint))::after { margin-left: auto; }
+.nv-cmdk-empty { padding: 28px 14px; text-align: center; color: var(--muted); font-size: 13px; }
+.nv-cmdk-foot { display: flex; gap: 18px; flex-wrap: wrap; padding: 9px 14px; border-top: 1px solid var(--line); font-size: var(--t-meta); color: var(--muted); }
+.nv-cmdk-foot .nv-kbd { margin-right: 3px; }
+
+/* Tables: sort buttons, keyboard focus, a row lit from a linked chart */
+.nv-sort { all: unset; cursor: pointer; position: relative; display: inline-block; color: inherit; border-radius: 3px; transition: color .15s; }
+/* the arrow sits in the cell padding: showing it never widens the column */
+.nv-sort .icon { position: absolute; top: 50%; right: -15px; margin-top: -7px; font-size: 13px; opacity: 0; transition: opacity .15s; }
+th.num .nv-sort .icon { right: auto; left: -15px; }
+.nv-sort:hover { color: var(--text); }
+.nv-sort:hover .icon { opacity: .45; }
+.nv-sort.on { color: var(--text); }
+.nv-sort.on .icon { opacity: 1; color: var(--orange); }
+.nv-sort:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.nv-table tbody tr:focus-visible { outline: none; background: rgba(255,255,255,.04); box-shadow: inset 2px 0 0 var(--text-2); }
+.nv-table tbody tr.hot { background: rgba(255,255,255,.045); }
+.nv-table tbody tr.hot td:first-child strong { color: var(--orange); }
+.nv-table tbody tr.selected:focus-visible, .nv-table tbody tr.selected.hot { background: var(--orange-soft); box-shadow: inset 2px 0 0 var(--orange); }
+
+/* Active filter chips */
+.nv-active-filters { display: flex; align-items: center; gap: 10px; margin: -4px 0 12px; }
+.nv-fchip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--text); background: var(--orange-soft); border: 1px solid var(--orange-line); border-radius: var(--r-sm); padding: 2px 4px 2px 9px; letter-spacing: 0; animation: nvPop .2s var(--ease); }
+.nv-fchip > .icon { font-size: 15px; color: var(--orange); }
+.nv-fchip .nv-dot { margin-right: 0; }
+.nv-fchip button { all: unset; cursor: pointer; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; color: var(--text-2); }
+.nv-fchip button:hover { background: rgba(255,255,255,.08); color: var(--text); }
+.nv-fchip button .icon { font-size: 15px; }
+h2 .nv-fchip { font-size: 12px; }
+
+/* Bars you can pick */
+.nv-hbar > span { color: var(--text-2); }
+.nv-hbars.pick .nv-hbar { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 130px 1fr 60px; align-items: center; gap: 12px; margin: 0 0 4px; padding: 6px 8px; font-size: 13px; border-radius: var(--r-md); cursor: pointer; transition: background .15s, opacity .2s; }
+.nv-hbars.pick .nv-hbar:hover { background: rgba(255,255,255,.035); }
+.nv-hbars.pick .nv-hbar:hover > span, .nv-hbar.on > span { color: var(--text); }
+.nv-hbars.pick .nv-hbar:focus-visible { outline: 2px solid var(--orange); outline-offset: 0; }
+.nv-hbars .nv-hbar.on { background: rgba(255,255,255,.05); }
+.nv-hbars .nv-hbar.quiet { opacity: .4; }
+.nv-legend-btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; color: var(--text-2); border-radius: 4px; padding: 1px 4px; margin: 0 -4px; transition: color .15s, opacity .15s; }
+.nv-legend-btn:hover { color: var(--text); }
+.nv-legend-btn.off { opacity: .45; text-decoration: line-through; text-decoration-color: var(--muted); }
+.nv-legend-btn:focus-visible { outline: 2px solid var(--orange); }
+
+/* Verdict bar linked with the owners list */
+.nv-stack > button { all: unset; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #fff; overflow: hidden; white-space: nowrap; cursor: pointer; transition: opacity .18s, filter .15s; }
+.nv-stack > button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.nv-stack > div { transition: opacity .18s, filter .15s; }
+.nv-stack.has-hot > :not(.hot) { opacity: .35; }
+.nv-owner.hot:not(:disabled) { border-color: color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 6%, var(--card-2)); }
+.nv-owner.hot:not(:disabled) .go { transform: translateX(3px); color: var(--text); }
+
+/* Keyboard hints and the timeline scrubber */
+.nv-keys { display: inline-flex; align-items: center; gap: 3px; font-size: var(--t-meta); color: var(--muted); white-space: nowrap; }
+.nv-keys .nv-kbd + :not(.nv-kbd) { margin-left: 2px; }
+.nv-rule .nv-keys .nv-kbd { margin-left: 6px; }
+.nv-rule .nv-keys .nv-kbd + .nv-kbd { margin-left: 2px; }
+.caption .nv-kbd { font-size: 10.5px; padding: 0 5px; line-height: 16px; }
+.nv-tl { cursor: crosshair; border-radius: var(--r-sm); }
+.nv-tl:focus-visible { outline: 2px solid var(--orange-line); outline-offset: 4px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
 }

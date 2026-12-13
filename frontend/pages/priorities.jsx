@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import TwinPanel from '@/components/twin/TwinPanel';
 import Layout from '@/components/layout/Layout';
@@ -9,7 +9,7 @@ import ActionPlan from '@/components/lists/ActionPlan';
 import { Async, Empty } from '@/components/ui/States';
 import { ScoreChip, VerdictChip } from '@/components/ui/Chips';
 import SortTable from '@/components/lists/SortTable';
-import Quadrant from '@/components/charts/Quadrant';
+import Quadrant, { QUADRANTS } from '@/components/charts/Quadrant';
 import ZonePanel from '@/components/panels/ZonePanel';
 import { useToast } from '@/components/ui/Toast';
 
@@ -26,6 +26,10 @@ export default function Priorities() {
   const setSite = (s) => nav({ site: s || '' });
   const [toast, setToast] = useToast();
   const [actionsKey, setActionsKey] = useState(0);
+  // linked views: a row lights its point, a point lights its row; a quadrant narrows the list
+  const [hot, setHot] = useState(null);
+  const [region, setRegion] = useState(null);
+  const quadOf = useMemo(() => new Map((quad.data?.points || []).map((p) => [p.site_code, p.quadrant])), [quad.data]);
   const notify = (m) => { setToast(m); setActionsKey((k) => k + 1); };
 
   const columns = [
@@ -87,9 +91,18 @@ export default function Priorities() {
                     <div className="nv-rule"><span className="icon">info</span><span>{rank === 'p'
                       ? <>Ranked by <code>{d.rule}</code> · N customers below 65, G mean gravity, Rec recurrence. {d.rec_note}</>
                       : <>Ranked by <code>Σ value over 12 months × churn probability × (1 + gravity)</code> of the site&apos;s customers: the dinars at stake.</>}</span></div>
-                    {d.rows.length === 0 ? <Empty>No site has customers below 65 with these filters.</Empty>
-                      : <SortTable columns={columns} rows={d.rows} rowKey={(r) => r.site_code} selected={site} onRow={(r) => setSite(r.site_code)} />}
-                    <div className="caption mt-2">Click a site to simulate its fixes in the digital twin.</div>
+                    {region && (
+                      <div className="nv-active-filters">
+                        <span className="nv-fchip"><span className="icon">scatter_plot</span>{QUADRANTS[region]}<button type="button" aria-label="Show every quadrant" onClick={() => setRegion(null)}><span className="icon">close</span></button></span>
+                        <span className="caption">Sites with at least 3 measured customers</span>
+                      </div>
+                    )}
+                    {d.rows.length === 0 ? <Empty>No site has customers below 65 with these filters.</Empty> : (() => {
+                      const rows = region ? d.rows.filter((r) => quadOf.get(r.site_code) === region) : d.rows;
+                      return rows.length ? <SortTable columns={columns} rows={rows} rowKey={(r) => r.site_code} selected={site} onRow={(r) => setSite(r.site_code)} hot={hot} onHover={setHot} />
+                        : <Empty>No ranked site sits in “{QUADRANTS[region]}”.</Empty>;
+                    })()}
+                    <div className="caption mt-2">Click a site to simulate its fixes in the digital twin. <kbd className="nv-kbd">↑</kbd> <kbd className="nv-kbd">↓</kbd> move through the list, <kbd className="nv-kbd">↵</kbd> opens.</div>
                   </>
                 )}
               </Async>
@@ -110,9 +123,9 @@ export default function Priorities() {
           <div className="nv-box">
             <h2><span className="icon">scatter_plot</span>Network or experience?</h2>
             <Async q={quad} lines={10}>
-              {(d) => <Quadrant data={d} onPoint={(p) => setSite(p.site_code)} />}
+              {(d) => <Quadrant data={d} onPoint={(p) => setSite(p.site_code)} hot={hot || site} onHover={setHot} region={region} onRegion={(r) => { setRegion(r); setList('sites'); }} />}
             </Async>
-            <div className="caption mt-2"><span className="nv-dot" style={{ background: '#ff7900', borderRadius: '50%' }} />Network fine, customers suffer: look at devices and offers, not the radio. <span className="nv-dot" style={{ background: '#cd3c14', borderRadius: '50%', marginLeft: 4 }} />Weak network and unhappy customers. Sites with at least 3 measured customers. Click a point to open its site.</div>
+            <div className="caption mt-2"><span className="nv-dot" style={{ background: '#ff7900', borderRadius: '50%' }} />Network fine, customers suffer: look at devices and offers, not the radio. <span className="nv-dot" style={{ background: '#cd3c14', borderRadius: '50%', marginLeft: 4 }} />Weak network and unhappy customers. Sites with at least 3 measured customers. Click a point to open its site, or an empty part of a quadrant to keep only its sites in the list.</div>
           </div>
         </div>
       </div>

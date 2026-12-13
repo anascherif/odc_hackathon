@@ -18,6 +18,7 @@ export default function Timeline({ rows }) {
   const [cursor, setCursor] = useState(rows.length - 1);
   const [playing, setPlaying] = useState(false);
   const [event, setEvent] = useState(null);
+  const [hover, setHover] = useState(null); // week under the pointer: read without moving the pinned week
   const timer = useRef(null);
   const m = METRIC[metric];
   const values = rows.map((r) => r[m.key]);
@@ -52,16 +53,42 @@ export default function Timeline({ rows }) {
         ctx.setLineDash([]); ctx.fillStyle = '#ff7900';
         ctx.beginPath(); ctx.arc(px, a.top + 8, 4, 0, Math.PI * 2); ctx.fill();
       });
-      const cx = x.getPixelForValue(chart.$cursor ?? 0);
+      const { y } = chart.scales;
+      const pin = chart.$cursor ?? 0; const at = chart.$hover ?? pin;
+      if (at !== pin) { // the pinned week stays as a faint line while the pointer reads another
+        const px = x.getPixelForValue(pin);
+        ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.stroke();
+      }
+      const cx = x.getPixelForValue(at);
       ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(cx, a.top); ctx.lineTo(cx, a.bottom); ctx.stroke();
+      const v = chart.$values?.[at];
+      if (v != null) {
+        ctx.fillStyle = '#ff7900'; ctx.strokeStyle = '#14161b'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, y.getPixelForValue(v), 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
       ctx.restore();
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [rows]);
 
   const chartRef = useRef(null);
-  useEffect(() => { if (chartRef.current) { chartRef.current.$cursor = cursor; chartRef.current.update('none'); } }, [cursor, metric]);
+  useEffect(() => {
+    const c = chartRef.current;
+    if (c) { c.$cursor = cursor; c.$hover = hover; c.$values = values; c.update('none'); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cursor, hover, metric]);
+
+  const pinAt = (i) => {
+    const n = Math.max(0, Math.min(rows.length - 1, i));
+    setPlaying(false); setCursor(n);
+    setEvent(events.find((e) => e.i === n) || null);
+  };
+  const onKey = (e) => {
+    const to = { ArrowLeft: cursor - 1, ArrowRight: cursor + 1, Home: 0, End: rows.length - 1,
+      PageUp: cursor - 4, PageDown: cursor + 4 }[e.key];
+    if (to !== undefined) { e.preventDefault(); setHover(null); pinAt(to); } else if (e.key === ' ') { e.preventDefault(); play(); }
+  };
 
   const played = values.map((v, i) => (i <= cursor ? v : null));
   const data = {
@@ -76,6 +103,11 @@ export default function Timeline({ rows }) {
   const options = {
     maintainAspectRatio: false, animation: false,
     interaction: { mode: 'index', intersect: false },
+    onHover: (evt, _els, chart) => {
+      if (playing) return;
+      const i = Math.round(chart.scales.x.getValueForPixel(evt.x));
+      setHover(i >= 0 && i < rows.length ? i : null);
+    },
     onClick: (_, els, chart) => {
       const i = els[0]?.index ?? Math.round(chart.scales.x.getValueForPixel(_.x));
       setPlaying(false); setCursor(i);
@@ -89,8 +121,9 @@ export default function Timeline({ rows }) {
     },
   };
 
-  const cur = rows[cursor];
-  const prev = rows[Math.max(0, cursor - 4)];
+  const at = hover ?? cursor;
+  const cur = rows[at];
+  const prev = rows[Math.max(0, at - 4)];
   const ba = event && (() => {
     const before = mean(values.slice(Math.max(0, event.i - 4), event.i).filter(isNum));
     const after = mean(values.slice(event.i, event.i + 4).filter(isNum));
@@ -106,16 +139,19 @@ export default function Timeline({ rows }) {
         <div className="nv-readout">
           <span className="caption">Week of {fmtWeek(cur.week)}</span>
           <strong>{m.fmt(cur[m.key])}</strong>
-          {cursor >= 4 && <span className="caption">{(cur[m.key] - prev[m.key] >= 0 ? '▲ +' : '▼ ')}{Math.abs(cur[m.key] - prev[m.key]).toFixed(1)} over 4 weeks</span>}
+          {at >= 4 && <span className="caption">{(cur[m.key] - prev[m.key] >= 0 ? '▲ +' : '▼ ')}{Math.abs(cur[m.key] - prev[m.key]).toFixed(1)} over 4 weeks</span>}
           {cur.event && <span className="nv-evtag"><span className="icon">flag</span>{cur.event}</span>}
         </div>
         <div className="ms-auto nv-seg" role="group" aria-label="Metric">
           {Object.entries(METRIC).map(([k, v]) => <button key={k} type="button" className={metric === k ? 'on' : ''} onClick={() => setMetric(k)}>{v.label}</button>)}
         </div>
       </div>
-      <div style={{ height: 210, cursor: 'pointer' }}>
+      <div className="nv-tl" style={{ height: 210 }} tabIndex={0} role="slider" aria-label="Week" aria-valuemin={0} aria-valuemax={rows.length - 1}
+        aria-valuenow={cursor} aria-valuetext={`Week of ${fmtWeek(rows[cursor].week)}: ${m.fmt(values[cursor])}`}
+        onKeyDown={onKey} onMouseLeave={() => setHover(null)}>
         <Line ref={chartRef} data={data} options={options} plugins={[plugin]} />
       </div>
+      <div className="caption mt-1">Point at any week to read it, click to pin it. With the chart focused: <kbd className="nv-kbd">←</kbd> <kbd className="nv-kbd">→</kbd> one week, <kbd className="nv-kbd">PgUp</kbd> <kbd className="nv-kbd">PgDn</kbd> four, <kbd className="nv-kbd">space</kbd> plays.</div>
       <div className="d-flex flex-wrap gap-2 mt-2">
         {events.map((e) => (
           <button key={e.i} type="button" className={`nv-evchip${event?.i === e.i ? ' on' : ''}`} onClick={() => { setPlaying(false); setCursor(e.i); setEvent(event?.i === e.i ? null : e); }}>

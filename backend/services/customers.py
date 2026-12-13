@@ -5,8 +5,9 @@ from .common import PRESETS, Filters, grid_label
 LIST_COLUMNS = """customer_ref, product, offer_name, gouvernorat, ville, home_site, state,
     global, qoe, qos, behaviour, verdict, owner, action, churn_p, value_month, priority_tnd, is_new"""
 
-SORTS = {"priority": "priority_tnd DESC NULLS LAST", "score": "global ASC NULLS LAST",
-         "churn": "churn_p DESC NULLS LAST", "value": "value_month DESC NULLS LAST"}
+# customer_ref breaks ties: without it, LIMIT/OFFSET pages can repeat or skip customers with equal values
+SORTS = {"priority": "priority_tnd DESC NULLS LAST, customer_ref", "score": "global ASC NULLS LAST, customer_ref",
+         "churn": "churn_p DESC NULLS LAST, customer_ref", "value": "value_month DESC NULLS LAST, customer_ref"}
 
 GRAVITY = [(80, 0), (65, 0.5), (50, 1), (0, 2)]
 

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useFilters } from '@/state/filters';
 
 export const TABS = [
@@ -32,25 +32,10 @@ export function Sidebar() {
 }
 
 export default function TopBar({ title }) {
-  const router = useRouter();
   const { meta } = useFilters();
-  const [q, setQ] = useState('');
-  const input = useRef(null);
-  // "/" jumps to the search box from anywhere, like most product tools
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || /input|textarea|select/i.test(e.target.tagName)) return;
-      e.preventDefault(); input.current?.focus();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-  const go = (e) => {
-    e.preventDefault();
-    const ref = q.trim().toUpperCase();
-    if (!ref) return;
-    router.push(/^C-\d+$/.test(ref) ? `/customers?ref=${ref}` : `/customers?q=${encodeURIComponent(q.trim())}&below=0`);
-  };
+  const [mac, setMac] = useState(false);
+  useEffect(() => { setMac(/Mac|iPhone|iPad/.test(navigator.platform)); }, []);
+  const open = () => window.dispatchEvent(new CustomEvent('nv:palette'));
   return (
     <header className="nv-header">
       <div className="nv-title">
@@ -60,11 +45,11 @@ export default function TopBar({ title }) {
       <div className="grow" />
       {meta && !meta.error && meta.data_mode !== 'real' && <span className="nv-mock" title="Generated data with the real schema">Mock data</span>}
       {meta?.error && <span className="nv-mock err">API unreachable</span>}
-      <form onSubmit={go} role="search" className="nv-search">
+      <button type="button" className="nv-search" onClick={open} aria-label="Search customers, sites and views" aria-keyshortcuts="Control+K Meta+K /">
         <span className="icon">search</span>
-        <input ref={input} placeholder="Customer C-000183 or a site" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search a customer or site" />
-        <kbd className="nv-kbd">/</kbd>
-      </form>
+        <span className="ph">Customer, site, governorate…</span>
+        <kbd className="nv-kbd">{mac ? '⌘' : 'Ctrl'} K</kbd>
+      </button>
     </header>
   );
 }

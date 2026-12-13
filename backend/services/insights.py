@@ -18,7 +18,7 @@ def priority_sites(f: Filters, limit=20, by="p"):
                mode(verdict) FILTER (WHERE verdict IS NOT NULL) AS main_verdict,
                round(sum(priority_tnd), 0) AS p_tnd
         FROM customer_scores WHERE {where}
-        GROUP BY home_site HAVING n > 0""", params)
+        GROUP BY home_site HAVING n > 0 ORDER BY home_site""", params)  # stable input: equal P keep one order
     for r in rows:
         r["rec"] = None
         r["p"] = round(r["n"] * (r["g"] or 0), 1)
@@ -47,14 +47,15 @@ def complaints(f: Filters):
     where, params = f.where()
     scope = f"msisdn IN (SELECT msisdn FROM customer_scores WHERE {where})"
     by_family = query(f"""SELECT family, count(*) AS n FROM complaints WHERE {scope}
-                          GROUP BY family ORDER BY n DESC""", params)
+                          GROUP BY family ORDER BY n DESC, family""", params)
     per_1000 = query(f"""
         SELECT s.product, count(c.contact_id) AS contacts, count(DISTINCT s.msisdn) AS customers,
                round(1000.0 * count(c.contact_id) / count(DISTINCT s.msisdn), 1) AS per_1000
         FROM customer_scores s LEFT JOIN complaints c USING (msisdn)
-        WHERE {where} GROUP BY s.product""", params)
+        WHERE {where} GROUP BY s.product ORDER BY s.product DESC""", params)  # mobile, then maxbox: a stable order
     confirmed = query(f"""SELECT confirmed, count(*) AS n FROM complaints
-                          WHERE {scope} AND family = 'technical' GROUP BY confirmed""", params)
+                          WHERE {scope} AND family = 'technical' GROUP BY confirmed
+                          ORDER BY CASE confirmed WHEN 'confirmed' THEN 0 WHEN 'not_confirmed' THEN 1 ELSE 2 END""", params)
     multi = query_one(f"""SELECT count(*) AS n FROM (
                             SELECT msisdn, family, date_trunc('month', creation_date) m FROM complaints
                             WHERE {scope} GROUP BY ALL HAVING count(*) >= 3)""", params)["n"]
@@ -66,7 +67,7 @@ def complaints(f: Filters):
     bad_starts = query_one(f"SELECT count(*) AS n FROM customer_scores WHERE {where} AND is_new AND global < 65",
                            params)["n"]
     monthly = query(f"""SELECT strftime(date_trunc('month', creation_date), '%Y-%m') AS month, family, count(*) AS n
-                        FROM complaints WHERE {scope} GROUP BY ALL ORDER BY month""", params)
+                        FROM complaints WHERE {scope} GROUP BY ALL ORDER BY month, family""", params)
     # Unresolved: the same customer comes back with the same family the next month.
     unresolved = query_one(f"""
         WITH m AS (SELECT DISTINCT msisdn, family, date_trunc('month', creation_date) AS mo FROM complaints WHERE {scope})
