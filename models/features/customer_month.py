@@ -148,6 +148,22 @@ def main() -> None:
         parts.append(f"f.mi - max(CASE WHEN f.n_contacts > 0 THEN f.mi END) OVER ({wf} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_since_contact")
         fam_cols = ", " + ", ".join(parts)
         fam_join = "LEFT JOIN cm ON cm.msisdn = f.msisdn AND cm.mi = f.mi"
+    # how close to the end of the month the customer was still calling (month precision hides this)
+    con.execute(f"""
+      CREATE TEMP TABLE ce AS
+      SELECT msisdn, mi, max(es) AS last_es, eom,
+             count(*) FILTER (es >= eom - 7 * 86400) AS contacts_last7d,
+             count(*) FILTER (es >= eom - 14 * 86400) AS contacts_last14d,
+             count(DISTINCT (es // 86400)) AS contact_days
+      FROM (SELECT msisdn, year(creation_date) * 12 + month(creation_date) AS mi, epoch(creation_date) AS es,
+                   epoch(date_trunc('month', creation_date) + INTERVAL 1 MONTH) AS eom
+            FROM '{paths.SLIM}/complaints_meta.parquet' WHERE creation_date IS NOT NULL)
+      GROUP BY msisdn, mi, eom""")
+    we = "PARTITION BY f.msisdn ORDER BY f.mi RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"
+    rec_cols = (", coalesce(ce.contacts_last7d, 0) AS contacts_last7d, coalesce(ce.contacts_last14d, 0) AS contacts_last14d"
+                ", coalesce(ce.contact_days, 0) AS contact_days_now"
+                f", (epoch(make_date((f.as_of // 100)::INT, (f.as_of % 100)::INT, 1) + INTERVAL 1 MONTH) - max(ce.last_es) OVER ({we})) / 86400.0 AS days_since_last_contact")
+    rec_join = "LEFT JOIN ce ON ce.msisdn = f.msisdn AND ce.mi = f.mi"
     site_file = paths.FEATURES / "site_month.parquet"
     site_join, site_cols = "", ""
     if site_file.exists():
@@ -161,8 +177,8 @@ def main() -> None:
                      total_recharge / nullif(total_recharge_max6, 0) AS recharge_vs_max6,
                      total_usage_data / nullif(total_usage_data_mean6, 0) AS data_vs_mean6,
                      total_usage_data - total_usage_data_lag2 AS data_delta2
-                     {fam_cols} {site_cols}
-              FROM f {fam_join} {site_join}
+                     {fam_cols} {rec_cols} {site_cols}
+              FROM f {fam_join} {rec_join} {site_join}
             ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)"""
     )
     rows, months = con.execute(f"SELECT count(*), count(DISTINCT as_of) FROM '{out}'").fetchone()

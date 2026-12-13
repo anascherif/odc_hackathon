@@ -19,7 +19,7 @@ from pipeline.common import paths
 
 def groups(cols: list[str]) -> dict[str, list[str]]:
     net = [c for c in cols if c.startswith(("s4_", "s5_", "s3_", "s2_", "h_"))]
-    fam = [c for c in cols if c.startswith(("c_typed", "c_tech", "c_com", "c_res", "c_days")) or c in ("months_since_tech", "months_since_res", "months_since_contact")]
+    fam = [c for c in cols if c.startswith(("c_typed", "c_tech", "c_com", "c_res", "c_days")) or c in ("months_since_tech", "months_since_res", "months_since_contact", "contacts_last7d", "contacts_last14d", "contact_days_now", "days_since_last_contact")]
     ctx = [c for c in cols if c in ("site_churn_rate_now", "site_customers", "site_active_share", "offer_churn_rate_now")]
     lag = [c for c in cols if c.endswith(("_lag2", "_mean6")) or c in ("data_vs_mean6", "data_delta2")]
     base = [c for c in cols if c not in set(net + fam + ctx + lag)]
