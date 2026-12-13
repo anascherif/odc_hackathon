@@ -23,7 +23,10 @@ from pipeline.common.db import connect, write_log
 # Columns of the shared customer-month table that are NOT taken into the contact context:
 # identifiers, labels, and counts of typed contacts (they exist only for sampled customers).
 BSS_EXCLUDE = {"msisdn", "as_of", "mi", "home_site", "pdv", "label_next", "ligne_pdt"}
-BSS_EXCLUDE_PREFIX = ("c_typed", "c_tech", "c_com", "c_res", "months_since_tech", "months_since_res")
+# Everything computed from the customer's OWN typed contacts is left out: a test customer of T2 has no typology
+# at all, so these columns would be filled for training customers and empty for test customers.
+BSS_EXCLUDE_PREFIX = ("c_typed", "c_tech", "c_com", "c_res", "c_other", "k_", "months_since_tech", "months_since_com",
+                      "months_since_res", "months_since_susp", "months_since_react", "months_since_bill", "n_contacts_tech")
 CONTACT_CATS = ["product", "type_offre", "offer_name", "prgname", "entity_type_name", "localisation", "contract_status", "contract_status_lag1"]
 
 
