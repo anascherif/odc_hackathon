@@ -1,0 +1,54 @@
+import { useEffect, useState } from 'react';
+import { api } from '@/lib/api';
+import { score } from '@/lib/format';
+import Modal from './Modal';
+import { ErrorAlert, Loading } from './States';
+
+/** Export a target list: the preview gives the row count, columns and a sample; Download confirms. No msisdn is exported. */
+export default function ExportDialog({ filters, sort, name = 'target_list', onClose, onDone }) {
+  const [preview, setPreview] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.post('/exports/preview', { name, filters, sort }).then(setPreview).catch(setError);
+  }, [name, filters, sort]);
+
+  const download = async () => {
+    setBusy(true);
+    try {
+      const blob = await api.post('/exports/confirm', { token: preview.token });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `${name}.csv`; a.click();
+      URL.revokeObjectURL(url);
+      onDone?.(preview.rows); onClose();
+    } catch (e) { setError(e); }
+    setBusy(false);
+  };
+
+  return (
+    <Modal
+      title="Export target list"
+      onClose={onClose}
+      footer={<>
+        <button type="button" className="btn btn-outline-secondary" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn btn-primary" onClick={download} disabled={!preview || busy || !preview.rows}>Download CSV</button>
+      </>}
+    >
+      <ErrorAlert error={error} />
+      {!preview && !error && <Loading lines={3} />}
+      {preview && (
+        <>
+          <p><strong>{preview.rows.toLocaleString('en-US')}</strong> customers will be exported. Customers are identified by reference only; no phone number or hash leaves the app. The export is logged.</p>
+          <p className="caption mb-1">Filters: {Object.entries(preview.filters).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `${k} = ${v}`).join(' · ') || 'none'}</p>
+          <p className="caption">Columns: {preview.columns.join(', ')}</p>
+          <table className="nv-table">
+            <thead><tr><th>Customer</th><th>Zone</th><th className="num">Score</th><th>Verdict</th><th>Action</th></tr></thead>
+            <tbody>{preview.sample.map((r) => <tr key={r.customer_ref}><td>{r.customer_ref}</td><td>{r.gouvernorat}</td><td className="num">{score(r.global)}</td><td>{r.verdict}</td><td>{r.action}</td></tr>)}</tbody>
+          </table>
+        </>
+      )}
+    </Modal>
+  );
+}

@@ -476,53 +476,53 @@ Rules for every task here: split by time, publish the test-period score, write a
 
 # 5. Frontend
 
-Every task here reads `design.md` and `user_workflow.md` first, and builds on mock data through the API.
+Every task here reads `user_workflow.md` first, and builds on mock data through the API.
 
 ### F1 · App shell
 - **Goal:** top bar, tabs, filter bar, breadcrumb, shared store, API client.
-- **Context:** `design.md` sections 2 to 4; `reference/cockpit/src/components/dashboard/TopHeader.jsx`, `Breadcrumb.jsx`, `reference/cockpit/src/admin/adminScope.js`, `reference/cockpit/pages/_app.js`, `reference/cockpit/next.config.js`.
+- **Context:** `reference/cockpit/src/components/dashboard/TopHeader.jsx`, `Breadcrumb.jsx`, `reference/cockpit/src/admin/adminScope.js`, `reference/cockpit/pages/_app.js`, `reference/cockpit/next.config.js`.
 - **Creates:** `frontend/package.json`, `next.config.js` (rewrite `/api/*` to the backend), `pages/_app.jsx`, `_document.jsx`, `src/components/layout/*`, `src/state/*`, `src/lib/api.js`, `src/lib/colours.js`, `src/styles/*`.
 - **Depends on:** B1.
 - **Done when:** six empty tabs render with Boosted styling, filters are shared across tabs, and the "Mock data" badge follows the data mode.
 
 ### F2 · Map with drill-down and layers
 - **Goal:** National → governorate → delegation → site.
-- **Context:** `user_workflow.md` workflow 1; `design.md` (map, buckets); `reference/cockpit/src/components/admin-map/TunisiaMap.jsx`, `mapState.mjs`, `reference/cockpit/src/admin/adminMapLayers.js`, `frontend/public/geo/*`.
+- **Context:** `user_workflow.md` workflow 1; `reference/cockpit/src/components/admin-map/TunisiaMap.jsx`, `mapState.mjs`, `reference/cockpit/src/admin/adminMapLayers.js`, `frontend/public/geo/*`.
 - **Creates:** `pages/zones.jsx`, `src/components/map/TunisiaMap.jsx`, `Legend.jsx`, `LayerSwitch.jsx`.
 - **Depends on:** F1, B2.
 - **Done when:** clicking down and back through the breadcrumb works at every level; five layers switch; grey zones show "not evaluated"; overlapping sites are spread.
 
 ### F3 · Zone and site panels
 - **Goal:** the right-hand panel and the list of a site's customers.
-- **Context:** `design.md` (zone and site panel); plan Part B (side panel); `reference/cockpit/src/components/panels/NationalPanel.jsx`, `GovernoratePanel.jsx`, `DelegationPanel.jsx`.
+- **Context:** plan Part B (side panel); `reference/cockpit/src/components/panels/NationalPanel.jsx`, `GovernoratePanel.jsx`, `DelegationPanel.jsx`.
 - **Creates:** `src/components/panels/ZonePanel.jsx`, `SitePanel.jsx`.
 - **Depends on:** F2, B2.
 - **Done when:** all eight panel items of the brief show, with a source line.
 
 ### F4 · Customer card and search
 - **Goal:** the scorecard.
-- **Context:** `design.md` (customer card); `user_workflow.md` workflow 3; `reference/cockpit/src/admin/adminSearch.js`.
+- **Context:** `user_workflow.md` workflow 3; `reference/cockpit/src/admin/adminSearch.js`.
 - **Creates:** `pages/customers.jsx`, `src/components/panels/CustomerCard.jsx`, search in `TopBar`.
 - **Depends on:** F1, B3.
 - **Done when:** a reference typed in the search opens a card with every block; partial and not-evaluated states render as specified.
 
 ### F5 · Target lists and export
 - **Goal:** filter, rank, preview, confirm, download.
-- **Context:** `user_workflow.md` workflow 4; `design.md` (tables).
+- **Context:** `user_workflow.md` workflow 4.
 - **Creates:** `src/components/lists/TargetList.jsx`, export dialog.
 - **Depends on:** F4, B7.
 - **Done when:** the five ready-made lists load, and an export cannot complete without the confirmation step.
 
 ### F6 · Executive view
 - **Goal:** tiles, matrix, timeline with forecast, predictive tiles, action plan.
-- **Context:** the brief's executive mock-up (PDF, section 7); `user_workflow.md` workflow 2; `design.md` (tile, timeline); `reference/cockpit/src/components/dashboard/TimelineBar.jsx`, `TrendChart.jsx`, `KpiCard.jsx`.
+- **Context:** the brief's executive mock-up (PDF, section 7); `user_workflow.md` workflow 2; `reference/cockpit/src/components/dashboard/TimelineBar.jsx`, `TrendChart.jsx`, `KpiCard.jsx`.
 - **Creates:** `pages/index.jsx`, `src/components/charts/Timeline.jsx`, `Matrix.jsx`, `ScoreTile.jsx`, `src/components/lists/ActionPlan.jsx`.
 - **Depends on:** F1, B4.
 - **Done when:** playback moves the timeline and the map period together; the forecast shows as a dashed line with a band; "n.e." appears where a usage is not observed.
 
 ### F7 · Priorities and digital twin
 - **Goal:** the two ranked lists, the twin panel, the action workflow.
-- **Context:** `user_workflow.md` workflows 5 and 6; `design.md` (digital twin); `reference/cockpit/src/components/panels/SimulationImpactCard.jsx`, `RecommendationCard.jsx`, `CellOperationalPanel.jsx`.
+- **Context:** `user_workflow.md` workflows 5 and 6; `reference/cockpit/src/components/panels/SimulationImpactCard.jsx`, `RecommendationCard.jsx`, `CellOperationalPanel.jsx`.
 - **Creates:** `pages/priorities.jsx`, `src/components/lists/PriorityTable.jsx`, `src/components/twin/FixPicker.jsx`, `BeforeAfter.jsx`.
 - **Depends on:** F1, B5, B6, B7.
 - **Done when:** simulate → create action → approve leaves an action "to validate" in the plan, and every result shows its range and the hypothesis banner.
@@ -536,14 +536,14 @@ Every task here reads `design.md` and `user_workflow.md` first, and builds on mo
 
 ### F9 · Trust screen and proof card
 - **Goal:** quality, formulas, models, audit, and the popover behind every figure.
-- **Context:** `user_workflow.md` workflow 9; `design.md` (proof card).
+- **Context:** `user_workflow.md` workflow 9.
 - **Creates:** `pages/trust.jsx`, `src/components/trust/ProofCard.jsx`, `QualityTable.jsx`, `ModelCard.jsx`.
 - **Depends on:** F1, B8.
 - **Done when:** clicking any figure in the zone panel or customer card opens its proof.
 
 ### F10 · Agent drawer
 - **Goal:** chat, trace, proof links, Approve.
-- **Context:** `design.md` (agent drawer); `architecture.md` section 6 (response shape); `user_workflow.md` workflow 8.
+- **Context:** `architecture.md` section 6 (response shape); `user_workflow.md` workflow 8.
 - **Creates:** `src/components/layout/AgentDrawer.jsx`, `src/components/trust/ToolTrace.jsx`.
 - **Depends on:** F1, B9.
 - **Done when:** `ui_actions` move the map and filters through the same store functions as clicks; a pending action needs Approve; a replayed answer shows the "recorded" tag.
@@ -557,7 +557,7 @@ Every task here reads `design.md` and `user_workflow.md` first, and builds on mo
 
 ### F12 · States and polish
 - **Goal:** loading, empty, error and not-evaluated states everywhere; wording rules applied.
-- **Context:** `design.md` sections 6 and 7.
+- **Context:** `user_workflow.md`.
 - **Creates:** shared state components; a pass over every screen.
 - **Depends on:** F2 to F11.
 - **Done when:** no screen shows a blank area or a raw error, and no label says "caused by".

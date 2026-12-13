@@ -1,0 +1,45 @@
+# The five standard fixes of the digital twin (plan idea 1 and idea 7).
+# recovery: share of the network-caused degradation the fix is expected to remove
+#           (rates from reference/cockpit/backend/core_rules.py).
+# cost_tnd: default cost. NOT in the data: an editable assumption shown as such on screen.
+fixes:
+  - id: load_rebalancing
+    name: Load rebalancing
+    recovery: 0.40
+    spread: 0.10
+    cost_tnd: 2000
+    capex: false
+    cause: saturation
+    description: Move traffic from the loaded cell to neighbours with spare capacity.
+  - id: neighbor_optimization
+    name: Neighbour optimisation
+    recovery: 0.35
+    spread: 0.10
+    cost_tnd: 1500
+    capex: false
+    cause: coverage
+    description: Fix missing or wrong neighbour relations to improve handovers.
+  - id: tilt
+    name: Antenna tilt
+    recovery: 0.15
+    spread: 0.08
+    cost_tnd: 3000
+    capex: false
+    cause: coverage
+    description: Adjust the electrical tilt to reshape the cell footprint.
+  - id: add_band
+    name: Add a band
+    recovery: 0.50
+    spread: 0.12
+    cost_tnd: 45000
+    capex: true
+    cause: saturation
+    description: Add a carrier on an existing sector to increase capacity.
+  - id: add_sector
+    name: Add a sector
+    recovery: 0.85
+    spread: 0.10
+    cost_tnd: 120000
+    capex: true
+    cause: availability
+    description: Add a sector or a new site to cover the area. Last resort (CAPEX).

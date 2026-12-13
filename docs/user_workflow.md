@@ -1,6 +1,6 @@
 # User workflow
 
-Who uses NetVision, what they come to do, and the steps they take. Each workflow names the screen, the data behind it and the brief item it covers. Screens are described in `architecture.md`, section 7; visual rules are in `design.md`.
+Who uses NetVision, what they come to do, and the steps they take. Each workflow names the screen, the data behind it and the brief item it covers. Screens are described in `architecture.md`, section 7.
 
 ## The users
 

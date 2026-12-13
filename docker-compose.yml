@@ -1,0 +1,20 @@
+# Postgres for what users create: actions, saved views, export records.
+# Analytics tables stay in Parquet and are read with DuckDB.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: netvision-db
+    environment:
+      POSTGRES_USER: netvision
+      POSTGRES_PASSWORD: netvision
+      POSTGRES_DB: netvision
+    ports:
+      - "5434:5432"
+    volumes:
+      - netvision-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netvision"]
+      interval: 3s
+      retries: 20
+volumes:
+  netvision-db:

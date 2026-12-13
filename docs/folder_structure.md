@@ -15,7 +15,6 @@ odc_hackathon/
 │   ├── tech_stack.md             Tools and why
 │   ├── folder_structure.md       This file
 │   ├── user_workflow.md          Who uses the app and how
-│   ├── design.md                 Visual rules and components
 │   └── tasks.md                  The work, split by area, with files and context
 │
 ├── config/

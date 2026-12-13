@@ -1,0 +1,103 @@
+# Every threshold and weight of plan Part F, in one place.
+# source: brief | organisers (dictionary) | team (proposal, to calibrate on full data)
+# This file is shown on the Trust screen and on proof cards.
+
+grid:
+  source: brief
+  levels:
+    - {label: Very good, min: 90, colour: "#32c832"}
+    - {label: Satisfactory, min: 80, colour: "#50be87"}
+    - {label: Degraded, min: 65, colour: "#ffcc00"}
+    - {label: Strongly degraded, min: 50, colour: "#ff7900"}
+    - {label: Critical, min: 0, colour: "#cd3c14"}
+  action_threshold: 65
+
+indicator_note:
+  formula: "note = 100 × (good + 0.5 × degraded) / eligible"
+  source: brief
+
+minimum_evidence:
+  data_sessions: {value: 20, source: team}
+  calls: {value: 5, source: team}
+
+global:
+  formula: "Global = 0.4 × behaviour + 0.2 × QoS + 0.4 × QoE"
+  weights: {behaviour: 0.4, qos: 0.2, qoe: 0.4}
+  source: brief
+  partial: "(0.4 × behaviour + 0.2 × QoS) / 0.6 when QoE is not measured; excluded from averages"
+
+qoe:
+  customer_weights:
+    mobile: {data: 50, voice: 30, video: 20}
+    maxbox: {access: 40, data: 40, video: 20}
+  usages:
+    voice:
+      source: brief (re-weighted without audio quality)
+      dimensions:
+        - {name: Call setup success, weight: 43, good: "success", bad: "failure", source: brief}
+        - {name: Setup delay, weight: 21, good: "≤ 3 s", degraded: "3–6 s", bad: "> 6 s", source: brief}
+        - {name: No drop, weight: 36, good: "no radio drop", bad: "radio drop", source: brief}
+    data:
+      source: brief (adapted to the files)
+      dimensions:
+        - {name: Throughput, weight: 35, good: "≥ 80 % of reference", degraded: "50–80 %", bad: "< 50 %", source: brief}
+        - {name: Latency, weight: 25, good: "RTT ≤ 50 ms", degraded: "50–100 ms", bad: "> 100 ms", source: brief}
+        - {name: Reliability, weight: 25, good: "loss ≤ 1 % and retrans ≤ 2 %", degraded: "loss ≤ 3 % and retrans ≤ 5 %", bad: "above", source: team}
+        - {name: Technology continuity, weight: 15, good: "best RAT reached", degraded: "one generation below", bad: "two below", source: team}
+    video:
+      source: team (proxy from video apps)
+      proxy: true
+      dimensions:
+        - {name: Throughput, weight: 60, good: "≥ 5 Mbps", degraded: "2.5–5 Mbps", bad: "< 2.5 Mbps", source: team}
+        - {name: Reliability, weight: 20, source: team}
+        - {name: Latency, weight: 20, source: team}
+    access:
+      source: brief (Maxbox, proxy)
+      proxy: true
+      dimensions:
+        - {name: Availability, weight: 40, source: brief}
+        - {name: Stability, weight: 30, good: "≤ 2 cell changes / day", degraded: "3–6", bad: "> 6", source: team}
+        - {name: Relative throughput, weight: 30, good: "≥ 80 % of offer", degraded: "50–80 %", bad: "< 50 %", source: brief}
+
+qos:
+  formula: "Site QoS = 0.40 × availability + 0.35 × saturation + 0.25 × coverage"
+  family_weights: {availability: 0.40, saturation: 0.35, coverage: 0.25}
+  kpi_thresholds_source: organisers (Dictionnaire Orange AI Hackathon)
+  probable_cause: "family with the lowest note, if below 80"
+  recurrence: "Rec = degraded weeks among the last 4 / 4; a week is degraded when the site is below 65 on at least 3 days"
+  customer: "QoS_customer = Σ share of sessions on cell c × QoS of cell c; else home site; else not evaluated"
+
+behaviour:
+  mobile:
+    - {name: Activity, weight: 25}
+    - {name: Usage trend, weight: 20}
+    - {name: Top-up and revenue trend, weight: 20}
+    - {name: SOS-credit dependence, weight: 10}
+    - {name: Option repurchase, weight: 10}
+    - {name: Complaint pressure, weight: 15}
+  maxbox:
+    - {name: Activity and billing, weight: 35}
+    - {name: Usage trend, weight: 35}
+    - {name: Complaint pressure, weight: 30}
+  source: team
+
+priority:
+  customer:
+    formula: "P_customer = value over 12 months × churn probability × (1 + gravity)"
+    gravity: {"≥ 80": 0, "65–80": 0.5, "50–65": 1, "< 50": 2}
+  site:
+    formula: "P = N × G × (1 + Rec)"
+    terms:
+      N: measured customers below 65 on the site
+      G: mean gravity of those customers (1 for 50–65, 2 below 50)
+      Rec: recurrence over the last 4 weeks
+  source: brief
+
+map_buckets:
+  source: team
+  measure: share of measured customers below 65
+  buckets:
+    - {max: 10, colour: "#32c832"}
+    - {max: 20, colour: "#ffcc00"}
+    - {max: 35, colour: "#ff7900"}
+    - {max: 100, colour: "#cd3c14"}

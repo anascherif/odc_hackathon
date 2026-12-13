@@ -1,0 +1,121 @@
+"""Filters, grid labels and buckets shared by every service."""
+from dataclasses import dataclass, field, asdict
+from typing import Optional
+
+from ..deps import config
+
+LEVELS = {  # level -> (id column, name column) in customer_scores
+    "governorate": ("gov_id", "gouvernorat"),
+    "delegation": ("deleg_id", "ville"),
+    "site": ("home_site", "home_site"),
+}
+
+PRESETS = {
+    "high_value_device": {
+        "name": "High-value customers, QoE below 65, device verdict",
+        "sql": "verdict = 'device' AND qoe < 65 AND value_month >= (SELECT quantile_cont(value_month, 2/3) FROM customer_scores c2 WHERE c2.product = customer_scores.product)",
+        "action": "Device or box replacement campaign",
+    },
+    "half_speed": {
+        "name": "Receiving less than half of their plan speed",
+        "sql": "promise_gap < 0.5",
+        "action": "Proactive compensation or plan change",
+    },
+    "score_drop": {
+        "name": "Global score fell by 15 points or more in a month",
+        "sql": "global_prev - global >= 15",
+        "action": "Retention call",
+    },
+    "bad_start": {
+        "name": "New customers with a bad first month",
+        "sql": "is_new AND global < 65",
+        "action": "Onboarding follow-up",
+    },
+    "silent": {
+        "name": "Silent sufferers: QoE below 65, no complaint in 3 months, high churn risk",
+        "sql": "qoe < 65 AND complaints_3m = 0 AND churn_p >= (SELECT quantile_cont(churn_p, 2/3) FROM customer_scores)",
+        "action": "Proactive care call before they leave",
+    },
+}
+
+
+@dataclass
+class Filters:
+    product: Optional[str] = None
+    gov: Optional[str] = None
+    deleg: Optional[str] = None
+    site: Optional[str] = None
+    offer: Optional[str] = None
+    verdict: Optional[str] = None
+    state: Optional[str] = None
+    score_min: Optional[float] = None
+    score_max: Optional[float] = None
+    is_new: Optional[bool] = None
+    preset: Optional[str] = None
+    q: Optional[str] = None
+
+    def where(self, extra=None):
+        """WHERE clause and parameters over customer_scores."""
+        parts, params = ["1=1"], []
+        for col, val in [("product", self.product), ("gov_id", self.gov), ("deleg_id", self.deleg),
+                         ("home_site", self.site), ("offer_name", self.offer), ("verdict", self.verdict),
+                         ("state", self.state)]:
+            if val:
+                parts.append(f"{col} = ?")
+                params.append(val)
+        if self.score_min is not None:
+            parts.append("global >= ?")
+            params.append(self.score_min)
+        if self.score_max is not None:
+            parts.append("global < ?")
+            params.append(self.score_max)
+        if self.is_new is not None:
+            parts.append("is_new = ?")
+            params.append(self.is_new)
+        if self.preset in PRESETS:
+            parts.append(f"({PRESETS[self.preset]['sql']})")
+        if self.q:
+            parts.append("(customer_ref ILIKE ? OR home_site ILIKE ?)")
+            params += [f"%{self.q}%", f"%{self.q}%"]
+        if extra:
+            parts.append(extra)
+        return " AND ".join(parts), params
+
+    def as_dict(self):
+        return {k: v for k, v in asdict(self).items() if v not in (None, "")}
+
+
+def grid_label(score):
+    if score is None:
+        return "Not evaluated"
+    for lvl in config("thresholds")["grid"]["levels"]:
+        if score >= lvl["min"]:
+            return lvl["label"]
+    return "Critical"
+
+
+def bucket(share_pct):
+    """Map colour bucket for a share (0–100) of measured customers below 65."""
+    if share_pct is None:
+        return "not_evaluated"
+    for i, b in enumerate(config("thresholds")["map_buckets"]["buckets"]):
+        if share_pct < b["max"] or i == 3:
+            return ["lt10", "10to20", "20to35", "ge35"][i]
+
+
+# SQL fragment: aggregate figures over a set of customers (measured only in averages)
+AGG = """
+    count(*)                                                        AS customers,
+    count(*) FILTER (WHERE state = 'measured')                      AS measured,
+    count(*) FILTER (WHERE state = 'measured' AND global < 65)      AS below_65,
+    round(100.0 * count(*) FILTER (WHERE state = 'measured' AND global < 65)
+          / nullif(count(*) FILTER (WHERE state = 'measured'), 0), 1) AS share_below_65,
+    round(avg(global) FILTER (WHERE state = 'measured'), 1)         AS mean_score,
+    round(avg(global_prev) FILTER (WHERE state = 'measured'), 1)    AS mean_prev,
+    round(avg(qoe) FILTER (WHERE state = 'measured'), 1)            AS mean_qoe,
+    round(avg(qos), 1)                                              AS mean_qos,
+    round(avg(behaviour), 1)                                        AS mean_behaviour,
+    round(100.0 * count(*) FILTER (WHERE state = 'measured') / count(*), 1) AS coverage,
+    round(sum(churn_p), 1)                                          AS churn_expected,
+    round(sum(priority_tnd), 0)                                     AS priority_tnd
+"""

@@ -1,0 +1,18 @@
+{
+  "name": "netvision-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "next dev -p 3001",
+    "build": "next build",
+    "start": "next start -p 3001"
+  },
+  "dependencies": {
+    "boosted": "5.3",
+    "chart.js": "^4.6.3",
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-chartjs-2": "^5.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

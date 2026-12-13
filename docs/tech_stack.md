@@ -8,7 +8,7 @@ What the project uses, why, and where each choice comes from. "Reference" means 
 |---|---|
 | Data pipeline | Python 3.12, DuckDB, Parquet (zstd) |
 | Models | LightGBM, scikit-learn; PyTorch on the GPU workspace for the text encoder |
-| Backend | FastAPI, DuckDB (read-only), SQLite for user-created records |
+| Backend | FastAPI, DuckDB (read-only), postgresql for user-created records |
 | Agent | Gemini API with function calling; Amazon Bedrock (Nova Lite) as the second provider |
 | Frontend | Next.js (pages router), React, Boosted (Orange's Bootstrap), MapLibre GL, Chart.js |
 | Infrastructure | One EC2 workspace, one optional GPU workspace, GitHub, SSH tunnel |

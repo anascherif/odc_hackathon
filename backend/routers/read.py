@@ -1,0 +1,115 @@
+"""Read endpoints: meta, health, dashboard, zones, sites, customers, priorities, insights, trust."""
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from .. import audit, store
+from ..deps import DATA_MODE, available_tables, config, query
+from ..services import customers, insights, zones
+from ..services.common import LEVELS, PRESETS, Filters
+
+router = APIRouter(prefix="/api")
+
+
+def filters(product: Optional[str] = None, gov: Optional[str] = None, deleg: Optional[str] = None,
+            site: Optional[str] = None, offer: Optional[str] = None, verdict: Optional[str] = None,
+            state: Optional[str] = None, score_min: Optional[float] = None, score_max: Optional[float] = None,
+            is_new: Optional[bool] = None, preset: Optional[str] = None, q: Optional[str] = None) -> Filters:
+    return Filters(product, gov, deleg, site, offer, verdict, state, score_min, score_max, is_new, preset, q)
+
+
+@router.get("/health")
+def health():
+    return {"status": "ok", "data_mode": DATA_MODE, "tables": available_tables(), "db": store.ping()}
+
+
+@router.get("/meta")
+def meta():
+    return {
+        "data_mode": DATA_MODE,
+        "period": "SmartCare window, 22 Nov – 10 Dec 2026" if DATA_MODE == "real" else "Mock period",
+        "products": [{"id": "mobile", "label": "Mobile"}, {"id": "maxbox", "label": "Maxbox"}],
+        "offers": [r["offer_name"] for r in query("SELECT DISTINCT offer_name FROM customer_scores ORDER BY 1")],
+        "governorates": query("""SELECT DISTINCT gov_id AS id, gouvernorat AS name
+                                 FROM customer_scores ORDER BY name"""),
+        "verdicts": ["network", "device", "customer_side", "undetermined"],
+        "presets": [{"id": k, "name": v["name"], "action": v["action"]} for k, v in PRESETS.items()],
+        "grid": config("thresholds")["grid"],
+    }
+
+
+@router.get("/dashboard")
+def dashboard(f: Filters = Depends(filters)):
+    return zones.dashboard(f)
+
+
+@router.get("/zones")
+def zone_list(level: str = "governorate", f: Filters = Depends(filters)):
+    if level not in LEVELS:
+        raise HTTPException(400, f"level must be one of {list(LEVELS)}")
+    return {"level": level, "filters": f.as_dict(), "rows": zones.list_zones(level, f)}
+
+
+@router.get("/zones/{level}/{zone_id}")
+def zone_panel(level: str, zone_id: str, f: Filters = Depends(filters)):
+    if level not in LEVELS:
+        raise HTTPException(400, f"level must be one of {list(LEVELS)}")
+    panel = zones.site_panel(zone_id, f) if level == "site" else zones.zone_panel(level, zone_id, f)
+    if not panel:
+        raise HTTPException(404, "No customer in this zone for these filters")
+    return panel
+
+
+@router.get("/customers")
+def customer_list(f: Filters = Depends(filters), sort: str = "priority",
+                  limit: int = Query(50, le=500), offset: int = 0):
+    return customers.list_customers(f, sort, limit, offset)
+
+
+@router.get("/customers/{ref}")
+def customer_card(ref: str):
+    c = customers.card(ref)
+    if not c:
+        raise HTTPException(404, f"No customer {ref}")
+    return c
+
+
+@router.get("/priorities/sites")
+def priority_sites(f: Filters = Depends(filters), by: str = "p", limit: int = 20):
+    return insights.priority_sites(f, limit, by)
+
+
+@router.get("/quadrant")
+def quadrant(f: Filters = Depends(filters)):
+    return insights.quadrant(f)
+
+
+@router.get("/insights/complaints")
+def complaint_insights(f: Filters = Depends(filters)):
+    return insights.complaints(f)
+
+
+@router.get("/fixes")
+def fixes():
+    return config("fix_catalog")["fixes"]
+
+
+@router.get("/quality")
+def quality():
+    return insights.quality()
+
+
+@router.get("/formulas")
+def formulas():
+    return config("thresholds")
+
+
+@router.get("/models")
+def models():
+    # Filled by the AI track (model_cards table). Nothing is shown until a model is trained.
+    return {"models": [], "note": "No model card yet: churn, complaints, contact reason and segmentation are being trained."}
+
+
+@router.get("/audit")
+def audit_log(limit: int = 100):
+    return audit.tail(limit)
