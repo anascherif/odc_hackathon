@@ -25,6 +25,26 @@ The REUSE and ADAPT labels were checked against the reference code in `reference
 
 ---
 
+## Measured on the full data (13 December)
+
+These replace earlier assumptions wherever they differ. Details are in the model cards and job logs on the workspace.
+
+| Topic | What the full data shows | Consequence |
+|---|---|---|
+| Volumes | 229 million user-plane sessions, 7.5 million calls, 16.9 million daily cell rows, 99 million hourly rows. The whole lot is extracted in about 6 minutes on the 8-vCPU workspace | The "1 to 3 hours per pass" estimate of Part G was wrong for the larger workspace |
+| KPI dates | Daily KPIs run from 14 February (5G: 1 March) to 10 December with no missing day | Gate B passes: the transfer model can be fitted on real overlap |
+| Churn flag | It is an event, not a state: a line that churned in month m never churns in m + 1. A mobile line can only churn if `flag_30 = 1` the month before; a Maxbox only if `flag_facturation = 1` | The "persistence" note of Part D is wrong. Lines that cannot churn get score 0 |
+| Gate A | Home-site network history does not improve churn prediction on either backtest | Gate A fails: the digital twin shows customers brought above 65 and the value exposed, never "churn avoided" |
+| Video | The full files contain real `Video Streaming` sessions (the sample had none). Stalls are almost always zero | Video QoE is measured, not a proxy; it rests mainly on throughput |
+| Maxbox identities | 130,804 Maxbox customers appear in SmartCare; only 63,921 exist in the BSS file | The others have QoE but no behaviour: "not evaluated". Ask the organisers why |
+| QoE | 162,301 customers measured. Below 65: Maxbox 6.6 %, mobile 7.3 % | — |
+| QoS | Site-day mean 91; 0.2 % of site-days below 65, except July (5.1 %) and August (2.4 %) | A summer dip for the timeline. The network looks green while about 7 % of customers do not: the hook, in real numbers |
+| Global score | Fully measured: 44,038 Maxbox customers (1.7 % below 65) and 21,197 mobile (9.2 %) | Most zones fall in the first map bucket. Governorates above 10 %: Sidi Bou Zid, Kairouan, Kassérine, Zaghouan |
+| Triage | Of 10,637 customers with QoE below 65: about 15 % network, 68 % customer side, 16 % undetermined, under 1 % device | Most bad experiences are not explained by the network of the place |
+| Site geography | 94 % of sites matched to a delegation by name, the rest by position; 58 sites have neither town nor coordinates | All 264 delegations have sites |
+
+---
+
 ## Memo to the agent — read this first
 
 Seven points decide whether this project wins. They come from the brief, from guidance given by a jury member, and from what was measured on the workspace. Treat them as priorities over everything else in this document.
@@ -418,7 +438,7 @@ No model is provided by the organisers. Each one is trained on the given data du
 - **Same-month columns are the label.** `contract_status`, `flag_30`, `flag_facturation` and both churn flags of the target month must never be features. Lags only.
 - **More training rows.** Stack shifted panels from `bss_history.csv` (features up to month t−1, label month t), for all customers including test ones, for months up to September.
 - **Split by time.** Backtest: train on labels up to August, test on September. Final model: add September and the October labels of `train.csv`.
-- **Persistence.** Churn is a monthly state and most churners return. Much of the score will come from "already inactive last month". Report average precision on all customers and on those active in month t−1. Marketing lists use the second group; the first group is a win-back list.
+- **An event, not a state.** A line that churned last month never churns again the next month, and only lines active (mobile) or billed (Maxbox) the month before can churn. Those that cannot churn get score 0; the model is judged on the others. Lines already inactive are a win-back list, not a retention list.
 - **Calibration.** Dinars use the probability directly, so calibrate on the test month and publish the curve.
 - **Reasons per customer.** LightGBM's `pred_contrib=True` gives per-variable contributions without another dependency.
 - **Monotone constraints** on the home-site QoS features, so that a better network never raises predicted churn in the twin.
@@ -627,7 +647,7 @@ Agents write code quickly and in parallel. The limits below are about running it
 | Memory | `t3.medium`: 3.8 GB total, no swap. Available memory was 565 MB at the first check and 245 MB at the second. Editor and agent processes hold the rest | A data job that needs 2 GB is killed, or kills a teammate's session. A 22 MB benchmark was skipped for this reason |
 | CPU | 2 vCPU, burstable, no GPU | Two heavy jobs cannot run at once. The credit mode cannot be read with the student role |
 | S3 | Bandwidth capped at 33 MB/s by a file on the box (`~/.aws-throttle.cfg`) | One pass over the 22 GB lot takes at least 11 minutes of transfer, before parsing. Find out who set the cap and whether it is an organisers' rule |
-| Parsing | About 240 million user-plane rows of 55 columns, gzip | Estimated 1 to 3 hours for one pass on this box. An estimate, not a measurement |
+| Parsing | About 240 million user-plane rows of 55 columns, gzip | Estimated 1 to 3 hours on the small box. Measured on the larger workspace: about 6 minutes for everything |
 | Disk | 48 GB, 40 GB free | The lot cannot be stored uncompressed. Parquet extracts fit |
 | Packages | `duckdb`, `pandas`, `pyarrow`, `scikit-learn` installed; `lightgbm` is not. PyPI is reachable | Install with `~/.venvs/odc-hackathon/bin/python -m pip install` before the first model |
 
