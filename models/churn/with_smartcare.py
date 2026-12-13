@@ -25,7 +25,7 @@ import pandas as pd
 from sklearn.metrics import average_precision_score
 from sklearn.model_selection import StratifiedKFold
 
-from models.churn.train import DROP, NETWORK_PREFIXES, PARAMS, load
+from models.churn.train import DROP, EXCLUDED, PARAMS, load
 from models.common.cards import write_card
 from models.common.submission import write_submission
 from pipeline.common import paths
@@ -75,7 +75,7 @@ def clean_scores(full: pd.DataFrame, feats: list[str]) -> pd.Series:
 def main() -> None:
     t0 = time.time()
     full = load()
-    base_all = [c for c in full.columns if c not in DROP and not c.startswith(NETWORK_PREFIXES)]
+    base_all = [c for c in full.columns if c not in DROP and not c.startswith(EXCLUDED)]
     p_clean = clean_scores(full, base_all)
     df = full[full["as_of"] == 202609].copy()
     df["p_clean"] = p_clean
@@ -83,7 +83,7 @@ def main() -> None:
     df["up_seen"] = df["up_seen"].fillna(0)
     train = pd.read_parquet(paths.SLIM / "task_churn_train.parquet")
     test = pd.read_parquet(paths.SLIM / "task_churn_test.parquet")
-    base = [c for c in df.columns if c not in DROP and not c.startswith(NETWORK_PREFIXES) and c not in SC]
+    base = [c for c in df.columns if c not in DROP and not c.startswith(EXCLUDED) and c not in SC]
     tr = train[["msisdn", "churn_oct"]].merge(df, on="msisdn", how="inner")
     te = test[["msisdn"]].merge(df, on="msisdn", how="left")
     y = tr["churn_oct"].values

@@ -37,13 +37,13 @@ def adversarial(x: pd.DataFrame, is_test: np.ndarray, groups: np.ndarray | None 
 def main() -> None:
     out = {}
     # T1: September rows of train and test customers, clean features
-    from models.churn.train import DROP, NETWORK_PREFIXES, load
+    from models.churn.train import DROP, EXCLUDED, load
     df = load()
     df = df[df["as_of"] == 202609]
     tr = set(pd.read_parquet(paths.SLIM / "task_churn_train.parquet")["msisdn"])
     te = set(pd.read_parquet(paths.SLIM / "task_churn_test.parquet")["msisdn"])
     d = df[df["msisdn"].isin(tr | te)]
-    feats = [c for c in d.columns if c not in DROP and not c.startswith(NETWORK_PREFIXES)]
+    feats = [c for c in d.columns if c not in DROP and not c.startswith(EXCLUDED)]
     out["T1 churn (clean)"] = adversarial(d[feats], d["msisdn"].isin(te).values.astype(int))
     # T3 and T2: contact context
     from models.contact_reason.train import DROP as CDROP, load_context
