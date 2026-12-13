@@ -1,0 +1,9 @@
+# AI and data track. Versions are pinned after the first install on the workspace (see scripts/bootstrap_ec2.sh).
+boto3
+duckdb
+pandas
+pyarrow
+pyyaml
+scikit-learn
+lightgbm
+joblib
