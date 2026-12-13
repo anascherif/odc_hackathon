@@ -9,9 +9,8 @@ Rows: one per customer and month `as_of`, label = churn flag of the next month.
 Backtests, both strictly forward in time:
   A. train on labels up to August, test on September (all customers)
   B. train on labels up to September, test on October (customers of train.csv) -- the task's own setting
-Final model: labels up to October, plus the November labels of the train customers, scored on the
-test customers (whose data stops in September). Adding the panel that follows the target month
-improved the September backtest (mobile +0.016, Maxbox +0.005 average precision), so it is kept.
+Final model: every label up to October (the October labels exist for the train customers only), scored
+on the test customers, whose data stops on 30 September. Nothing dated after September is used for them.
 
 Tested without gain (see churn_experiments.json): home-site network history (Gate A of the plan),
 contact families, site-level churn context. Network columns are therefore left out.
@@ -115,9 +114,9 @@ def main(argv: list[str]) -> None:
         # baseline for context: previous-state rule only
         base = np.where(b_te["at_risk"].fillna(0) > 0, 0.5 + 0.4 * b_te["cs_suspended"].fillna(0), 0.0)
         res_b["baseline_rule_average_precision"] = float(average_precision_score(b_te["label_next"], base))
-        # final: every label up to October, and the November labels of the train customers; several seeds averaged
+        # final: every label up to October; several seeds averaged
         rounds = int(m_b.best_iteration * 1.1) + 1
-        final_rows = d[d["as_of"] <= 202610]
+        final_rows = d[d["as_of"] <= 202609]
         finals = [lgb.train({**PARAMS, "seed": sd}, lgb.Dataset(final_rows[feats], final_rows["label_next"]), rounds) for sd in SEEDS]
         final = finals[0]
         (paths.MODELS / "churn").mkdir(parents=True, exist_ok=True)
@@ -130,7 +129,7 @@ def main(argv: list[str]) -> None:
             "backtest_A_label_sep": {"train_label_months": "202602..202608", **res_a, "best_iteration": int(m_a.best_iteration)},
             "backtest_B_label_oct": {"train_label_months": "202602..202609", **res_b, "best_iteration": int(m_b.best_iteration),
                                      "calibration_deciles": calibration(b_te["label_next"].values, p_b)},
-            "final": {"train_label_months": "202602..202611 (November: train customers only)", "rounds": rounds, "seeds": len(SEEDS), "train_rows": int(len(final_rows))},
+            "final": {"train_label_months": "202602..202610 (October: train customers only)", "rounds": rounds, "seeds": len(SEEDS), "train_rows": int(len(final_rows))},
             "top_features_by_gain": [{"feature": f, "gain_share": round(float(v / imp.sum()), 4)} for f, v in imp.head(15).items()],
         }
         print(f"[{key}] A(Sep) AP={res_a['average_precision']:.4f}  B(Oct) AP={res_b['average_precision']:.4f} "
