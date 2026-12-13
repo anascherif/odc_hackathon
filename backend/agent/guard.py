@@ -10,7 +10,8 @@ import json
 import re
 
 ALLOWED = {0, 0.2, 0.4, 0.5, 1, 2, 3, 4, 5, 7, 10, 12, 20, 35, 50, 65, 80, 90, 100, 2026}
-NUM = re.compile(r"(?<![A-Za-z_\-])-?\d[\d,  ]*(?:\.\d+)?")
+# a minus sign counts only at the start of a token, so "10-20 %" reads as 10 and 20, not 10 and -20
+NUM = re.compile(r"(?:(?<=\s)|(?<=^)|(?<=[(=:]))-\d[\d,]*(?:\.\d+)?|(?<![A-Za-z_\d.,])\d[\d,]*(?:\.\d+)?")
 
 
 def _to_float(s: str) -> float | None:
@@ -64,3 +65,35 @@ def unsupported_numbers(answer: str, results: list[dict]) -> list[str]:
 
 def to_json(results: list[dict]) -> str:
     return json.dumps(results, default=str)
+
+
+# optional filters the model may add on its own; each is kept only if the question mentions it
+GROUNDING = {
+    "product": {"mobile": ("mobile", "prepaid", "prepaye", "hybrid"), "maxbox": ("maxbox", "box", "fwa", "fixed")},
+    "verdict": {"network": ("network", "reseau"), "device": ("device", "handset", "terminal", "phone"),
+                "customer_side": ("customer side", "customer-side", "cote client"), "undetermined": ("undetermined",)},
+    "value": {"high": ("high-value", "high value", "valuable", "forte valeur", "haute valeur", "top value")},
+    "churn_risk": {"high": ("churn", "risk", "risque", "leave", "depart", "partir")},
+    "silent_sufferers": {True: ("silent", "silencieu", "never complained", "did not complain")},
+}
+
+
+def ground_args(question: str, args: dict) -> tuple[dict, dict]:
+    """Drop optional filter arguments that the question does not mention. Returns (kept, dropped)."""
+    import unicodedata
+    q = unicodedata.normalize("NFKD", question).encode("ascii", "ignore").decode().lower()
+    kept, dropped = {}, {}
+    for k, v in (args or {}).items():
+        rule = GROUNDING.get(k)
+        if rule is None:
+            kept[k] = v
+            continue
+        key = v if not isinstance(v, str) else v.lower()
+        if key in ("all", "", None, False):
+            continue
+        words = rule.get(key)
+        if words and any(w in q for w in words):
+            kept[k] = v
+        else:
+            dropped[k] = v
+    return kept, dropped

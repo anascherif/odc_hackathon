@@ -198,9 +198,22 @@ def query_metric(metric: str, zone: str = "national", product: str = "all", mont
                 "proof": _proof("agg_zone", {"zone": s.get("zone"), "product": product}, "aggregate of customer_scores, measured customers only")}
     f = {"zone": zone, **({"product": product} if product in ("mobile", "maxbox") else {})}
     if metric == "silent_sufferers":
-        n = data.population({**f, "silent_sufferers": True}, count_only=True)
-        return {"result": {"metric": metric, "zone": z["zone_name"], "value": n["customers"]},
-                "proof": _proof("silent_sufferers", f, "QoE below 65, no contact in 3 months, churn risk in the top third of the product line")}
+        where = {"national": "TRUE", "governorate": "d.gov_id = ?", "delegation": "d.deleg_id = ?", "site": "s.site_code = ?"}[z["level"]]
+        params = [] if z["level"] == "national" else [z["zone_id"]]
+        by = data.rows(f"""SELECT s.product, count(*) AS n, sum(12 * s.value_month_tnd * s.churn_p) AS tnd
+                           FROM {data.t('silent_sufferers')} s LEFT JOIN {data.t('dim_site')} d USING (site_code) WHERE {where} GROUP BY 1 ORDER BY 1""", params)
+        if product in ("mobile", "maxbox"):
+            by = [b for b in by if b["product"] == product]
+        total, tnd = sum(b["n"] for b in by), sum(b["tnd"] or 0 for b in by)
+        res = {"metric": metric, "zone": z["zone_name"], "silent_sufferers": total, "value_at_churn_risk_tnd_per_year": data.r1(tnd, 0),
+               "by_product": {b["product"]: {"customers": b["n"], "value_at_churn_risk_tnd_per_year": data.r1(b["tnd"], 0)} for b in by},
+               "definition": "QoE below 65, no contact in the last 3 months, churn risk in the top third of the product line"}
+        say = (f"{total} silent sufferers in {z['zone_name']}: customers with a QoE below 65 who did not contact us in 3 months and whose churn risk is in the top third. "
+               + ", ".join(f"{b['n']} on {b['product']}" for b in by)
+               + f". Value at churn risk: about {tnd:.0f} TND per year (Maxbox value uses an assumed price; mobile is a sample).")
+        return {"say": say, "result": res,
+                "proof": _proof("silent_sufferers", f, "QoE below 65, no contact in 3 months, churn risk in the top third of the product line"),
+                "ui_actions": [{"type": "set_filters", "filters": {"layer": "silent_sufferers"}}]}
     if metric in ("expected_churners", "value_at_churn_risk"):
         where = {"national": "TRUE", "governorate": "d.gov_id = ?", "delegation": "d.deleg_id = ?", "site": "p.site_code = ?"}[z["level"]]
         params = [] if z["level"] == "national" else [z["zone_id"]]

@@ -29,17 +29,18 @@ def ask(question: str, record: bool = False, use_cache_on_failure: bool = True) 
                 batch = []
                 for call in turn.calls:
                     s = time.time()
+                    call["args"], dropped = guard.ground_args(question, call["args"])
                     out = tools.call(call["name"], call["args"])
                     res = out.get("result") if "error" not in out else {"error": out["error"]}
                     batch.append((call, res))
                     results.append(res)
-                    trace.append({"tool": call["name"], "args": call["args"], "ok": "error" not in out,
+                    trace.append({"tool": call["name"], "args": call["args"], "dropped_args_not_in_question": dropped or None, "ok": "error" not in out,
                                   "ms": int(1000 * (time.time() - s)), "error": out.get("error")})
                     ui_actions += out.get("ui_actions") or []
                     if out.get("proof"):
                         proofs.append({"tool": call["name"], **out["proof"]})
                     pending = out.get("pending_action") or pending
-                    if out.get("say"):
+                    if out.get("say") and out["say"] not in says:
                         says.append(out["say"])
                 llm.add_results(messages, batch)
                 continue
