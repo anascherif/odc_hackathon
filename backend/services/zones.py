@@ -149,25 +149,35 @@ def timeline(product=None):
     rows = query("""SELECT week, mean_score, share_below_65, measured, event FROM timeline_national
                     WHERE product = ? ORDER BY week""", ["all" if DATA_MODE == "real" else (product or "all")])
     if DATA_MODE == "real":
-        # Flag the three worst weeks found in the data (local peaks of the weak-site share).
-        peaks = sorted((r for i, r in enumerate(rows) if 0 < i < len(rows) - 1
-                        and r["share_below_65"] >= rows[i - 1]["share_below_65"]
-                        and r["share_below_65"] >= rows[i + 1]["share_below_65"]),
-                       key=lambda r: -r["share_below_65"])[:3]
-        for r in peaks:
-            r["event"] = f"Peak: {r['share_below_65']} % of sites weak"
-        # dated events (config/ai/events_calendar.csv, M8): the multi-day ones, on the week they start
-        for e in _events():
+        # Flag the three lowest weeks of the network score found in the data (local minima).
+        lows = sorted((r for i, r in enumerate(rows) if 0 < i < len(rows) - 1
+                       and r["mean_score"] <= rows[i - 1]["mean_score"] and r["mean_score"] <= rows[i + 1]["mean_score"]),
+                      key=lambda r: r["mean_score"])[:3]
+        for r in lows:
+            r["event"] = f"Low point: {r['mean_score']}"
+        # dated events: D16's event_effects (official before / during / after), else the M8 calendar
+        effects = query("SELECT * FROM m_event_effects ORDER BY date_from") if "m_event_effects" in available_tables() else []
+        for e in (effects or _events()):
             for r in rows:
                 if r["week"] <= e["date_from"] < r["week"] + timedelta(days=7):
                     r["event"] = e["event"] if not r["event"] else f"{e['event']} · {r['event']}"
                     break
         forecast = []
-        if "m_forecast_site_day" in available_tables():  # M8: P10 / P50 / P90 of each site, averaged per week
+        if "m_timeline_national" in available_tables():  # D16: national forecast band, already averaged
+            forecast = query("""SELECT date_trunc('week', date)::DATE AS week, round(avg(forecast_p10), 1) AS p10,
+                                       round(avg(forecast_p50), 1) AS p50, round(avg(forecast_p90), 1) AS p90
+                                FROM m_timeline_national WHERE is_forecast GROUP BY 1 ORDER BY 1""")
+        elif "m_forecast_site_day" in available_tables():  # M8: P10 / P50 / P90 of each site, averaged per week
             forecast = query("""SELECT date_trunc('week', date)::DATE AS week, round(avg(p10), 1) AS p10,
                                        round(avg(p50), 1) AS p50, round(avg(p90), 1) AS p90, count(DISTINCT site_code) AS sites
                                 FROM m_forecast_site_day GROUP BY 1 ORDER BY 1""")
-        return {"rows": rows, "labels": {"score": "Network score", "share": "Sites below 80"},
+        event_table = [{"event": e["event"], "date_from": e["date_from"], "date_to": e["date_to"],
+                        "before": round(e["qos_before"], 1) if e["qos_before"] is not None else None,
+                        "during": round(e["qos_during"], 1) if e["qos_during"] is not None else None,
+                        "after": round(e["qos_after"], 1) if e["qos_after"] is not None else None,
+                        "days_before": e["days_before_available"]} for e in effects]
+        share_label = "Sites below 65" if "m_timeline_national" in available_tables() else "Sites below 80"
+        return {"rows": rows, "events": event_table, "labels": {"score": "Network score", "share": share_label},
                 "scope": "Network, all sites", "unit_share": "% of sites with a weekly network score under 80",
                 "note": "Customer QoE exists only for the SmartCare window (22 Nov to 10 Dec); the year is shown with the network score of every site. Flags: dated events (approximate religious dates) and the worst weeks found in the data. A gap around an event is associated with it, not caused by it.",
                 "forecast": forecast,

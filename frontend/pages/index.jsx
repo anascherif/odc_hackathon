@@ -110,7 +110,7 @@ export default function Executive() {
                 <div className="nv-box h-100 mb-0">
                   <h2><span className="icon">timeline</span>The year, week by week<span className="caption ms-auto">{tl.data?.scope === 'Network, all sites' ? 'Network, all sites' : `National, ${filters.product ? (filters.product === 'maxbox' ? 'Maxbox' : 'Mobile') : 'all product lines'} · measured customers`}</span></h2>
                   <Async q={tl} lines={6}>
-                    {(t) => (t.rows.length ? <Timeline key={filters.product || 'all'} rows={t.rows} labels={t.labels} forecast={t.forecast} /> : <Empty icon="timeline">The weekly series appears when timeline_national is built.</Empty>)}
+                    {(t) => (t.rows.length ? <Timeline key={filters.product || 'all'} rows={t.rows} labels={t.labels} forecast={t.forecast} effects={t.events} /> : <Empty icon="timeline">The weekly series appears when timeline_national is built.</Empty>)}
                   </Async>
                   {tl.data?.note && <div className="caption mt-2">{tl.data.note}</div>}
                   {tl.data?.forecast_note && <div className="caption mt-2"><span className="icon" style={{ fontSize: 14, verticalAlign: -2 }}>schedule</span> {tl.data.forecast_note}</div>}

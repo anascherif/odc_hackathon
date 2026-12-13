@@ -115,7 +115,27 @@ def complaints(f: Filters):
         WITH m AS (SELECT DISTINCT msisdn, family, date_trunc('month', creation_date) AS mo FROM complaints WHERE {scope})
         SELECT count(DISTINCT a.msisdn) AS n FROM m a JOIN m b
           ON a.msisdn = b.msisdn AND a.family = b.family AND b.mo = a.mo + INTERVAL 1 MONTH""", params)["n"]
-    return {"by_family": by_family, "per_1000": per_1000, "confirmed": confirmed, "monthly": monthly,
+    scope_ids = f"msisdn IN (SELECT msisdn FROM customer_scores WHERE {where})"
+    if "m_complaint_flags" in available_tables():  # D11: official multi-complainer and unresolved flags
+        fl = query_one(f"""SELECT count(DISTINCT msisdn) FILTER (WHERE multi_complainer = 1) AS multi,
+                                  count(DISTINCT msisdn) FILTER (WHERE unresolved = 1) AS unresolved
+                           FROM m_complaint_flags WHERE {scope_ids}""", params)
+        multi, unresolved = fl["multi"], fl["unresolved"]
+    journeys = None
+    if "m_bad_starts" in available_tables() and "m_trajectories" in available_tables():  # M10
+        bs = query_one(f"SELECT count(*) FILTER (WHERE bad_start = 1) AS n, count(*) AS new FROM m_bad_starts WHERE {scope_ids}", params)
+        reasons = query(f"""SELECT CASE WHEN trim(r) LIKE '% contacts with customer care' THEN 'repeated contacts with customer care'
+                                   ELSE trim(r) END AS reason, count(*) AS n FROM (
+                              SELECT unnest(string_split(reasons, ';')) AS r FROM m_bad_starts WHERE bad_start = 1 AND {scope_ids})
+                            GROUP BY 1 ORDER BY n DESC LIMIT 6""", params)
+        profiles = query(f"""SELECT profile, count(*) AS n, count(break_month) AS broke FROM m_trajectories
+                             WHERE {scope_ids} GROUP BY 1 ORDER BY n DESC""", params)
+        breaks = query(f"""SELECT break_month AS month, count(*) AS n FROM m_trajectories
+                           WHERE break_month IS NOT NULL AND {scope_ids} GROUP BY 1 ORDER BY 1""", params)
+        bad_starts = bs["n"]
+        journeys = {"bad_starts": bs["n"], "new_customers": bs["new"], "reasons": reasons,
+                    "profiles": profiles, "breaks": breaks}
+    return {"by_family": by_family, "per_1000": per_1000, "confirmed": confirmed, "monthly": monthly, "journeys": journeys,
             "unresolved": unresolved,
             "multi_complainers": multi, "silent_sufferers": silent,
             "unhappy_complainers": complainers, "bad_starts": bad_starts}

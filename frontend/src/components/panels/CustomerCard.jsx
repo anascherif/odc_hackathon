@@ -137,6 +137,14 @@ export default function CustomerCard({ customerRef, onClose, onToast }) {
           </div>
 
           <Segment id={c.segment} segments={meta?.segments} />
+          {(c.trajectory || c.bad_start_reasons) && (
+            <div className="nv-box flat">
+              <h3>Journey</h3>
+              {c.trajectory && <div className="nv-kv"><span>Usage trajectory</span><strong>{c.trajectory}</strong></div>}
+              {c.break_month && <div className="nv-kv"><span>Pattern broke in</span><strong>{new Date(`${String(c.break_month).slice(0, 4)}-${String(c.break_month).slice(4)}-01`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</strong></div>}
+              {c.bad_start && c.bad_start_reasons && <div className="mt-2"><div className="caption mb-1">Bad start, because:</div><ul className="ps-3 nv-why mb-0">{c.bad_start_reasons.split(';').map((r) => <li key={r} className="caption">{r.trim()}</li>)}</ul></div>}
+            </div>
+          )}
 
           <div className="nv-box flat">
             <h3>Value at risk</h3>

@@ -27,8 +27,8 @@ PRESETS = {
         "action": "Retention call",
     },
     "bad_start": {
-        "name": "New customers with a bad first month",
-        "sql": "is_new AND global < 65",
+        "name": "New customers with a bad start",
+        "sql": "bad_start",  # M10 detection in real mode (reasons on the card); new and below 65 on mock data
         "action": "Onboarding follow-up",
     },
     "silent": {

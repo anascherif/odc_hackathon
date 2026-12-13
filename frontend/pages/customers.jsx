@@ -21,7 +21,8 @@ export default function Customers() {
   const { ref, preset = '', sort = 'priority', page = '0', label } = router.query;
   // filters the assistant can set (same definitions as its population tool)
   const agentScope = Object.fromEntries(['value', 'churn_risk', 'max_qoe', 'silent'].filter((k) => router.query[k]).map((k) => [k, router.query[k]]));
-  const below = router.query.below ?? (Object.keys(agentScope).length ? '0' : '1');
+  // ready-made lists and the assistant's populations carry their own definition: no extra "below 65" cut by default
+  const below = router.query.below ?? (Object.keys(agentScope).length || preset ? '0' : '1');
   const scope = Object.fromEntries(SCOPE_KEYS.filter((k) => router.query[k]).map((k) => [k, router.query[k]]));
   const params = { ...filters, ...scope, ...agentScope, preset, sort, score_max: below === '1' ? 65 : undefined, state: below === '1' && !filters.state ? 'measured' : filters.state || undefined, limit: PAGE, offset: Number(page) * PAGE };
   const q = useApi(router.isReady ? '/customers' : null, params);

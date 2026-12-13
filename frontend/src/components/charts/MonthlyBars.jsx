@@ -3,8 +3,8 @@ import { Bar } from 'react-chartjs-2';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
-const COLOURS = { technical: '#ff7900', commercial: '#4fc3f7', termination: '#ef5350', billing: '#b39ddb', unclassified: '#5a5a5a' };
-const NAMES = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing', unclassified: 'Not classified yet' };
+const COLOURS = { technical: '#ff7900', commercial: '#4fc3f7', termination: '#ef5350', billing: '#b39ddb', unclassified: '#5a5a5a', other: '#8d6e63' };
+const NAMES = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing', unclassified: 'Not classified yet', other: 'Other' };
 
 /** Contacts per month, stacked by family. */
 export default function MonthlyBars({ rows }) {

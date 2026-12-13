@@ -13,7 +13,7 @@ const fmtWeek = (w) => new Date(w).toLocaleDateString('en-GB', { day: 'numeric',
 const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 
 /** National weekly series: play it, read any week, open an event's before / after. */
-export default function Timeline({ rows, labels, forecast = [] }) {
+export default function Timeline({ rows, labels, forecast = [], effects = [] }) {
   const [metric, setMetric] = useState('score');
   const [cursor, setCursor] = useState(rows.length - 1);
   const [playing, setPlaying] = useState(false);
@@ -102,7 +102,9 @@ export default function Timeline({ rows, labels, forecast = [] }) {
 
   const cur = rows[cursor];
   const prev = rows[Math.max(0, cursor - 4)];
-  const ba = event && (() => {
+  // official before / during / after (D16 event_effects) when the event is in that table
+  const official = event && metric === 'score' && effects.find((e) => event.label.split(' · ').includes(e.event));
+  const ba = event && !official && (() => {
     const before = mean(values.slice(Math.max(0, event.i - 4), event.i).filter(isNum));
     const after = mean(values.slice(event.i, event.i + 4).filter(isNum));
     return { before, after };
@@ -134,6 +136,16 @@ export default function Timeline({ rows, labels, forecast = [] }) {
           </button>
         ))}
       </div>
+      {official && (
+        <div className="nv-beforeafter">
+          <div><span className="caption">Before</span><strong>{official.before ?? '—'}</strong></div>
+          <span className="icon">arrow_forward</span>
+          <div><span className="caption">During</span><strong>{official.during ?? '—'}</strong></div>
+          <span className="icon">arrow_forward</span>
+          <div><span className="caption">After</span><strong>{official.after ?? '—'}</strong></div>
+          <div className="caption ms-auto" style={{ maxWidth: 300 }}>Network score <em>associated with</em> “{official.event}” ({official.date_from} to {official.date_to}){official.days_before < 14 ? `; only ${official.days_before} days of data before it` : ''}. Not a proven cause.</div>
+        </div>
+      )}
       {ba && isNum(ba.before) && isNum(ba.after) && (
         <div className="nv-beforeafter">
           <div><span className="caption">4 weeks before</span><strong>{m.fmt(ba.before)}</strong></div>
