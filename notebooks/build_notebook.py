@@ -240,7 +240,7 @@ python -m pipeline.run_all                        # joins, scores, insights, agg
 Model trainings are run one at a time, in the order listed at the top of `pipeline/run_all.py`. Thresholds and weights: `config/thresholds.yaml`. Table reference: `docs/data_tables.md`.
 """)
 
-nb = {"cells": cells, "metadata": {"kernelspec": {"display_name": "ODC Hackathon (EC2)", "language": "python", "name": "python3"},
+nb = {"cells": cells, "metadata": {"kernelspec": {"display_name": "ODC Hackathon (EC2)", "language": "python", "name": "odc-hackathon"},
                                   "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}
 out = Path(__file__).parent / "netvision_submission.ipynb"
 out.write_text(json.dumps(nb, indent=1))
