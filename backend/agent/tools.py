@@ -201,6 +201,96 @@ def create_action(site: str, fix: str = "", note: str = "") -> dict:
             "pending_action": {"type": "create_action", "preview": preview}}
 
 
+ZONE_METRICS = {   # metric -> (column of agg_zone, worst is the highest value?, unit, plain name)
+    "share_below_65": ("100 * share_below_65", True, "%", "share of measured customers with a global score below 65"),
+    "qoe_share_below_65": ("100 * qoe_share_below_65", True, "%", "share of measured customers with a QoE below 65"),
+    "customers_below_65": ("below_65", True, "customers", "measured customers with a global score below 65"),
+    "mean_score": ("mean_score", False, "/100", "mean global score"),
+    "mean_qoe": ("mean_qoe", False, "/100", "mean QoE"),
+    "mean_qos": ("mean_qos", False, "/100", "mean network score"),
+}
+
+
+def rank_zones(metric: str = "share_below_65", level: str = "governorate", product: str = "all", limit: int = 5,
+               order: str = "worst", parent: str = "") -> dict:
+    """Zones of one level ranked by a metric, worst first by default. One call answers 'which zone is worst / best'."""
+    if metric not in ZONE_METRICS:
+        return {"error": f"unknown metric '{metric}'. Available: {list(ZONE_METRICS)}"}
+    if level not in ("governorate", "delegation", "site"):
+        return {"error": "level must be governorate, delegation or site"}
+    col, worst_is_high, unit, plain = ZONE_METRICS[metric]
+    product = product if product in ("mobile", "maxbox") else "all"
+    best = order.lower() in ("best", "top", "asc_bad")
+    direction = "DESC" if (worst_is_high != best) else "ASC"
+    where, params = ["level = ?", "product = ?", "measured >= 20"], [level, product]
+    scope = "Tunisia"
+    if parent:
+        pz = data.resolve_zone(parent)
+        if pz and pz["level"] != "national":
+            scope = pz["zone_name"]
+            if level == "delegation" and pz["level"] == "governorate":
+                where.append("parent_id = ?"); params.append(pz["zone_id"])
+            elif level == "site":
+                key = "gov_id" if pz["level"] == "governorate" else "deleg_id"
+                where.append(f"zone_id IN (SELECT site_code FROM {data.t('dim_site')} WHERE {key} = ?)"); params.append(pz["zone_id"])
+    n = min(max(int(limit), 1), 24)
+    out = data.rows(f"""SELECT zone_id, zone_name, measured, below_65, {col} AS value, bucket FROM {data.t('agg_zone')}
+                        WHERE {' AND '.join(where)} AND {col} IS NOT NULL ORDER BY value {direction}, measured DESC LIMIT {n}""", params)
+    if not out:
+        return {"error": f"no {level} with at least 20 measured customers in {scope}"}
+    colour = {"lt10": "green", "10_20": "yellow", "20_35": "orange", "ge35": "red"}
+    zones = [{"rank": i + 1, "zone": o["zone_name"], "value": data.r1(o["value"]), "unit": unit, "measured_customers": o["measured"],
+              "customers_below_65": o["below_65"], "map_colour": colour.get(o["bucket"], "grey")} for i, o in enumerate(out)]
+    word = "best" if best else "worst"
+    say = (f"By {plain}, the {word} {level} in {scope} is {zones[0]['zone']} at {zones[0]['value']} {unit} "
+           f"({zones[0]['customers_below_65']} of {zones[0]['measured_customers']} measured customers below 65; {zones[0]['map_colour']} on the map)."
+           + (" Next: " + ", ".join(f"{z['zone']} ({z['value']} {unit})" for z in zones[1:4]) + "." if len(zones) > 1 else "")
+           + " Only zones with at least 20 measured customers are ranked.")
+    return {"say": say, "result": {"metric": metric, "meaning": plain, "level": level, "scope": scope, "product": product, "order": word, "zones": zones},
+            "proof": _proof("agg_zone", {"level": level, "product": product, "scope": scope, "min_measured": 20}, f"zones ordered by {plain}; aggregate of customer_scores, measured customers only"),
+            "ui_actions": [{"type": "map_navigate", "level": level, "id": out[0]["zone_id"]}]}
+
+
+def get_forecast(zone: str = "national") -> dict:
+    """Network-score forecast for the next 4 weeks: for a site, its range; for a zone, the sites whose low range goes under 65."""
+    z = data.resolve_zone(zone)
+    if not z:
+        return {"error": f"zone '{zone}' not found"}
+    card = data.model_card("forecast") or {}
+    quality = {str(k): {"mean_error_points": data.r1(v["mae_model"], 2), "error_of_same_weekday_reference": data.r1(v["mae_same_weekday_last_known_week"], 2),
+                        "share_of_real_values_inside_the_range_pct": data.r1(100 * v["share_inside_p10_p90"])} for k, v in (card.get("by_lead_days") or {}).items()}
+    period = f"{card.get('forecast_from')} to {card.get('forecast_to')}"
+    if z["level"] == "site":
+        f = data.rows(f"""SELECT min(p10) AS low, avg(p50) AS mid, max(p90) AS high, sum(at_risk) AS days_at_risk, count(*) AS days
+                          FROM {data.t('forecast_site_day')} WHERE site_code = ?""", [z["zone_id"]])[0]
+        if not f["days"]:
+            return {"error": f"no forecast for site {z['zone_id']}"}
+        say = (f"Forecast for site {z['zone_id']}, {period}: network score around {data.r1(f['mid'])}, with a range from {data.r1(f['low'])} to {data.r1(f['high'])}. "
+               f"{int(f['days_at_risk'])} of {f['days']} days have a low range under 65. This is a forecast, not a certainty: on its 8 test weeks the model's mean error was "
+               f"{quality.get('7', {}).get('mean_error_points')} points one week ahead and {quality.get('28', {}).get('mean_error_points')} points four weeks ahead.")
+        res = {"site": z["zone_id"], "period": period, "expected_score": data.r1(f["mid"]), "range_low": data.r1(f["low"]), "range_high": data.r1(f["high"]),
+               "days_with_low_range_under_65": int(f["days_at_risk"]), "days": f["days"], "test_period_quality_by_lead_days": quality}
+    else:
+        where = {"national": "TRUE", "governorate": "d.gov_id = ?", "delegation": "d.deleg_id = ?"}[z["level"]]
+        params = [] if z["level"] == "national" else [z["zone_id"]]
+        agg = data.rows(f"""SELECT count(DISTINCT f.site_code) AS sites, count(DISTINCT f.site_code) FILTER (f.at_risk = 1) AS sites_at_risk, avg(f.p50) AS mid
+                            FROM {data.t('forecast_site_day')} f LEFT JOIN {data.t('dim_site')} d USING (site_code) WHERE {where}""", params)[0]
+        top = data.rows(f"""SELECT f.site_code, d.deleg_name, min(f.p10) AS low, avg(f.p50) AS mid, sum(f.at_risk) AS days_at_risk
+                            FROM {data.t('forecast_site_day')} f LEFT JOIN {data.t('dim_site')} d USING (site_code) WHERE {where}
+                            GROUP BY 1, 2 ORDER BY low ASC LIMIT 5""", params)
+        sites = [{"site": t_["site_code"], "delegation": t_["deleg_name"], "range_low": data.r1(t_["low"]), "expected_score": data.r1(t_["mid"]),
+                  "days_with_low_range_under_65": int(t_["days_at_risk"])} for t_ in top]
+        say = (f"Forecast for {z['zone_name']}, {period}: mean network score around {data.r1(agg['mid'])}; {agg['sites_at_risk']} of {agg['sites']} sites have at least one day "
+               f"whose low range goes under 65. The weakest: " + ", ".join(f"{x['site']} (low range {x['range_low']})" for x in sites[:3])
+               + f". A forecast, not a certainty: mean error on the test weeks was {quality.get('7', {}).get('mean_error_points')} to {quality.get('28', {}).get('mean_error_points')} points, "
+               f"and {quality.get('28', {}).get('share_of_real_values_inside_the_range_pct')} % of real values fell inside the range.")
+        res = {"zone": z["zone_name"], "period": period, "mean_expected_score": data.r1(agg["mid"]), "sites": agg["sites"],
+               "sites_with_a_day_at_risk": agg["sites_at_risk"], "weakest_sites": sites, "test_period_quality_by_lead_days": quality}
+    return {"say": say, "result": res,
+            "proof": _proof("forecast_site_day, model card forecast", {"zone": z["zone_name"]}, "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks"),
+            "ui_actions": [{"type": "map_navigate", "level": z["level"], "id": z["zone_id"]}, {"type": "set_filters", "filters": {"layer": "forecast"}}]}
+
+
 def simulate_fix(site: str = "", zone: str = "", fix: str = "") -> dict:
     """Digital twin: effect of a fix on a site, as a range. If no site is given, the first-priority site of the zone is used."""
     from simulation import twin
@@ -343,6 +433,12 @@ TOOLS = {
     "get_network_cause": (get_network_cause, "Probable network cause of a site: availability, saturation or coverage, with degraded KPIs.",
                           {"site": ("string", "Site code such as Z55_0134", True)}),
     "compare": (compare, "Two zones side by side.", {"zone_a": ("string", "First zone", True), "zone_b": ("string", "Second zone", True), "product": ("string", "all, mobile or maxbox", False)}),
+    "rank_zones": (rank_zones, "Which governorate, delegation or site is worst or best: ranks all zones of one level by a metric in ONE call. Use this for any 'which zone has the highest / lowest ...' question. Metrics: share_below_65, qoe_share_below_65, customers_below_65, mean_score, mean_qoe, mean_qos.",
+                   {"metric": ("string", "Metric name (default share_below_65)", False), "level": ("string", "governorate, delegation or site", False),
+                    "product": ("string", "all, mobile or maxbox", False), "limit": ("integer", "How many (max 24)", False),
+                    "order": ("string", "'worst' (default) or 'best'", False), "parent": ("string", "Restrict to a governorate or delegation", False)}),
+    "get_forecast": (get_forecast, "Network-score forecast for the next 4 weeks, as a range, for a site or a zone, with the model's test-period error.",
+                     {"zone": ("string", "Site code, zone name or 'national'", False)}),
     "rank_sites": (rank_sites, "Sites to fix first in a zone, by the displayed rule P = N x G x (1 + Rec).",
                    {"zone": ("string", "Zone name or 'national'", False), "limit": ("integer", "How many (max 20)", False)}),
     "rank_customers": (rank_customers, "Customers to treat first, by the displayed rule in dinars, with optional filters.",
