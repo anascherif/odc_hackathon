@@ -22,8 +22,36 @@ Settings come from the environment or `.env` (never committed):
 | `DATA_MODE` | `mock` | `mock` reads `data/mock`, `real` reads `data/marts` |
 | `DATABASE_URL` | `postgresql://netvision:netvision@localhost:5434/netvision` | Postgres for actions, exports, views |
 | `TEST_DATABASE_URL` | unset | Postgres for the tests (they use their own `nv_test` schema) |
+| `NV_BEDROCK_RELAY` | unset | URL of `scripts/agent_relay.py` (through an SSH tunnel) when this machine may not call Bedrock |
+| `NV_LLM` | `bedrock` | Agent model provider: `bedrock` or `gemini` (needs `GEMINI_API_KEY`) |
 
 Without Postgres the read endpoints still work; actions, exports and views answer with an error.
+
+## Real data
+
+The real tables are built by the `ai` branch on the `odc-data` workspace (schemas: `docs/data_tables.md` on `main`).
+`scripts/fetch_marts.sh` copies what the app reads into `data/marts` and the model cards and M7 transfer models into
+`data/models` (all git-ignored); two small per-site and per-cell KPI tables are built on the workspace first (see the
+notes at the end of the script). Then start with `DATA_MODE=real`.
+
+In real mode `backend/deps.py` builds the views the API reads (`customer_scores`, `dim_site`, `complaints`,
+`kpi_site`, `timeline_national`) from the real tables, so every endpoint keeps the same shape as on mock data.
+Priorities, the quadrant and silent sufferers read the real D14/D15 tables; the digital twin runs the per-cell
+engine of the `ai` branch (`simulation/twin_cells.py`, with the M7 transfer models). Gate A failed, so the twin
+never shows churn avoided.
+
+## Agent
+
+`POST /api/agent/chat` runs the agent of the `ai` branch (`backend/agent/`). Laptops cannot call Bedrock; EC2
+workspaces can. To answer live from a laptop:
+
+```bash
+# on a workspace (once): python scripts/agent_relay.py      # listens on 127.0.0.1:8765 only
+ssh -N -L 8765:127.0.0.1:8765 odc-hackathon-big             # on the laptop, keep it open
+NV_BEDROCK_RELAY=http://127.0.0.1:8765 DATA_MODE=real uvicorn backend.main:app --port 8000
+```
+
+Without a model the agent replays its recorded demo answers, tagged `recorded`, and says it cannot answer others.
 
 ## Rules the API keeps
 
@@ -32,6 +60,7 @@ Without Postgres the read endpoints still work; actions, exports and views answe
 - **Customers appear as `customer_ref` only.** No msisdn appears in any response or export.
 - **Not evaluated means never averaged.** Customers without QoE count in `customers` but not in any mean or share.
 - **Digital twin answers are simulations.** Each one carries that label.
+- **The agent never acts alone.** Its exports and actions come back as `pending_action`; the screen opens the same preview → confirm as a click.
 
 ## Tests
 
