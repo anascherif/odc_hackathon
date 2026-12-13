@@ -1,0 +1,75 @@
+/* NetVision on Boosted 5.3: black and white first, orange as highlight, flat and square (design.md). */
+
+:root {
+  --nv-orange: #ff7900;
+  --nv-orange-text: #f16e00;
+  --nv-grey-ne: #ccc;
+  --nv-side-width: 420px;
+  --nv-font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+html, body { min-width: 1280px; }
+body { font-family: var(--nv-font); font-size: 0.875rem; background: #fff; color: #000; }
+* { border-radius: 0 !important; box-shadow: none !important; }
+
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Top bar */
+.nv-topbar { display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 16px; background: #000; color: #fff; }
+.nv-brand { display: flex; align-items: baseline; gap: 8px; color: #fff; text-decoration: none; font-weight: 700; font-size: 1.125rem; }
+.nv-brand:hover { color: #fff; }
+.nv-brand-mark { width: 14px; height: 14px; background: var(--nv-orange); align-self: center; }
+.nv-brand-sub { font-weight: 400; color: #999; font-size: 0.75rem; }
+.nv-tabs { display: flex; gap: 4px; height: 100%; }
+.nv-tab { display: flex; align-items: center; padding: 0 12px; color: #fff; text-decoration: none; border-bottom: 3px solid transparent; font-weight: 700; }
+.nv-tab:hover { color: var(--nv-orange); }
+.nv-tab.active { border-bottom-color: var(--nv-orange); color: var(--nv-orange); }
+.nv-topbar-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.nv-search input { width: 240px; background: #fff; }
+.nv-badge-mock { border: 1px solid var(--nv-orange); color: var(--nv-orange); padding: 2px 8px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+
+/* Filter bar and breadcrumb */
+.nv-filterbar { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; padding: 8px 16px; border-bottom: 1px solid #ddd; min-height: 52px; background: #fff; }
+.nv-filter { display: flex; flex-direction: column; gap: 2px; }
+.nv-filter label, .nv-filter-label { font-size: 0.75rem; color: #666; min-height: 1em; }
+.nv-filter .form-select { min-width: 130px; }
+.nv-reset { margin-left: auto; }
+.nv-breadcrumb { padding: 8px 16px; border-bottom: 1px solid #eee; }
+.nv-crumb { font-size: 0.875rem; color: #000; text-decoration: underline; }
+.nv-crumb:hover { color: var(--nv-orange-text); }
+
+/* Body */
+.nv-body { display: flex; min-height: calc(100vh - 160px); }
+.nv-main { flex: 1; padding: 16px; min-width: 0; }
+.nv-side { width: var(--nv-side-width); border-left: 1px solid #ddd; padding: 16px; overflow-y: auto; }
+.nv-page-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 12px; }
+.nv-panel-title { font-size: 1.125rem; font-weight: 700; }
+.nv-caption { font-size: 0.75rem; color: #666; }
+.nv-empty { color: #666; padding: 24px 0; }
+.nv-error { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.nv-source { font-size: 0.75rem; color: #666; border-top: 1px solid #eee; margin-top: 12px; padding-top: 6px; }
+
+/* Chips, badges, tiles */
+.nv-chip { display: inline-block; min-width: 2.5em; padding: 1px 6px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.nv-chip.partial { background: repeating-linear-gradient(45deg, #ddd, #ddd 4px, #eee 4px, #eee 8px) !important; color: #333; }
+.nv-badge { display: inline-block; border: 1px solid #999; color: #666; font-size: 0.6875rem; padding: 0 5px; text-transform: uppercase; letter-spacing: 0.04em; }
+.nv-tile { border: 1px solid #ddd; padding: 12px; }
+.nv-tile-figure { font-size: 2rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.nv-tile-figure small { font-size: 1rem; color: #666; font-weight: 400; }
+.nv-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Tables */
+.nv-table { font-size: 0.8125rem; }
+.nv-table thead th { position: sticky; top: 0; background: #fff; border-bottom: 2px solid #000; white-space: nowrap; }
+.nv-table tbody tr { cursor: default; }
+.nv-table tbody tr.clickable { cursor: pointer; }
+.nv-table tbody tr.clickable:hover { background: #f6f6f6; }
+.nv-rule { font-size: 0.8125rem; background: #f6f6f6; padding: 6px 10px; margin-bottom: 8px; font-family: ui-monospace, monospace; }
+
+/* Agent drawer: slides over the side panel */
+.nv-drawer { position: fixed; top: 56px; right: 0; bottom: 0; width: var(--nv-side-width); background: #fff; border-left: 2px solid #000; padding: 16px; z-index: 1040; overflow-y: auto; }
+.nv-drawer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+
+/* Primary button: Boosted orange */
+.btn-primary { background: var(--nv-orange); border-color: var(--nv-orange); color: #000; font-weight: 700; }
+.btn-primary:hover, .btn-primary:focus { background: #000; border-color: #000; color: #fff; }

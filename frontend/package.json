@@ -1,0 +1,20 @@
+{
+  "name": "netvision-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "engines": { "node": ">=22.5.0" },
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000"
+  },
+  "dependencies": {
+    "@turf/turf": "^7.3.1",
+    "boosted": "^5.3.7",
+    "chart.js": "^4.5.1",
+    "maplibre-gl": "^5.15.0",
+    "next": "15.5.15",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  }
+}
