@@ -160,19 +160,20 @@ function Predictive({ d }) {
       <div className="nv-pred">
         {d.kpis.map((k) => (
           <div key={k.kpi} className="nv-pred-tile">
-            <div className="caption text-uppercase fw-semibold" style={{ letterSpacing: '.08em' }}>{k.label}</div>
+            <span className="l">{k.label}</span>
             {k.forecast && (
-              <div className="d-flex align-items-baseline gap-2 mt-1">
-                <strong className="big">{k.forecast.value}</strong><span className="caption">{k.unit} in {PERIOD(k.forecast.period)}</span>
-              </div>
+              <span className="v">{k.forecast.value}<small>{k.unit}</small><span className="caption ms-2">in {PERIOD(k.forecast.period)}</span></span>
             )}
-            {k.forecast?.low != null && <div className="caption">range {k.forecast.low} – {k.forecast.high} {k.unit}</div>}
+            {k.forecast?.low != null && (
+              <span className="nv-pred-range" title={`Range ${k.forecast.low} – ${k.forecast.high} ${k.unit}`}>
+                {k.forecast.low} – {k.forecast.high} {k.unit}
+              </span>
+            )}
             {k.backtest && (
-              <div className="nv-pred-check">
-                <span className="icon">fact_check</span>
-                <span>Checked on {PERIOD(k.backtest.period)}: predicted <b>{k.backtest.predicted}</b>, observed <b>{k.backtest.observed}</b>
-                  {k.backtest.inside_range_pct != null && <> · {k.backtest.inside_range_pct} % of zones inside the range</>}</span>
-              </div>
+              <span className="nv-pred-check">
+                Last check, {PERIOD(k.backtest.period)}: predicted <b>{k.backtest.predicted}</b>, observed <b>{k.backtest.observed}</b>
+                {k.backtest.inside_range_pct != null && <> · {k.backtest.inside_range_pct} % of zones inside the range</>}
+              </span>
             )}
           </div>
         ))}
@@ -253,13 +254,15 @@ export default function Executive() {
             <Briefing key={JSON.stringify(filters)} items={briefing(d, router, openVerdict)} />
 
             <div className="nv-box">
-              <h2><span className="icon">timeline</span>The year, week by week<span className="caption ms-auto">National · {filters.product ? (filters.product === 'maxbox' ? 'Maxbox' : 'Mobile') : 'all product lines'} · measured customers</span></h2>
+              <h2><span className="icon">timeline</span>The year, week by week<span className="caption ms-auto">{tl.data?.scope === 'Network, all sites' ? 'Network, all sites' : `National · ${filters.product ? (filters.product === 'maxbox' ? 'Maxbox' : 'Mobile') : 'all product lines'} · measured customers`}</span></h2>
               <Async q={tl} lines={6}>
                 {(t) => (t.rows.length ? <Timeline key={filters.product || 'all'} rows={t.rows} labels={t.labels} forecast={t.forecast} effects={t.events} /> : <Empty icon="timeline">The weekly series appears when timeline_national is built.</Empty>)}
               </Async>
               {tl.data?.note && <div className="caption mt-2">{tl.data.note}</div>}
               {tl.data?.forecast_note && <div className="caption mt-2"><span className="icon" style={{ fontSize: 14, verticalAlign: -2 }}>schedule</span> {tl.data.forecast_note}</div>}
             </div>
+
+            {pred.data?.kpis?.length > 0 && <Predictive d={pred.data} />}
 
             <div className="row g-3">
               <div className="col-7">
