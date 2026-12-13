@@ -180,6 +180,36 @@ def cells() -> None:
     print(f"qoe_cell_daily rows={n[0]:,} cells={n[1]:,} {n[2]}..{n[3]} {time.time() - t0:,.0f}s")
 
 
+def promise() -> None:
+    """Promise gap per customer: the median of (session throughput / reference) over the sessions that measure speed.
+
+    Reference = national median of the technology (mobile) or median of the offer (Maxbox), frozen in qoe_refs.
+    1.0 means "receives what customers on the same offer or technology typically receive"; 0.5 means half of it.
+    The lot gives no sold speed per customer, so this is a gap to the typical delivery, not to a contract figure.
+    """
+    T = thresholds()["qoe"]["data"]["throughput"]
+    con = connect()
+    t0 = time.time()
+    up = f"read_parquet('{paths.SLIM}/up/*/*.parquet', hive_partitioning = true)"
+    out = paths.mart("customer_promise")
+    con.execute(f"""
+      COPY (
+        SELECT u.msisdn, u.product, count(*) AS speed_sessions,
+               approx_quantile(u.dl_thr_kbps, 0.5) AS median_kbps,
+               approx_quantile(r.ref_kbps, 0.5) AS reference_kbps,
+               approx_quantile(u.dl_thr_kbps / r.ref_kbps, 0.5) AS promise_ratio
+        FROM {up} u LEFT JOIN '{paths.mart('dim_customer')}' c USING (msisdn)
+        LEFT JOIN '{paths.mart('qoe_refs')}' r ON r.product = u.product
+             AND r.ref_key = CASE WHEN u.product = 'mobile' THEN u.rat ELSE coalesce(c.offer_name, 'unknown offer') END
+        WHERE u.dl_traffic_kb >= {T['min_traffic_kb']} AND u.dl_thr_kbps IS NOT NULL AND r.ref_kbps IS NOT NULL
+        GROUP BY 1, 2 HAVING count(*) >= 5
+      ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)""")
+    res = con.execute(f"""SELECT product, count(*), round(median(promise_ratio), 2), round(100 * avg((promise_ratio < 0.5)::INT), 1), round(100 * avg((promise_ratio < 0.8)::INT), 1)
+                          FROM '{out}' GROUP BY 1 ORDER BY 1""").fetchall()
+    write_log("qoe_promise", {"by_product": res, "seconds": round(time.time() - t0, 1)})
+    print("promise gap (product, customers, median ratio, % under half, % under 80 %):", res, f"{time.time() - t0:,.0f}s")
+
+
 def note(g: str, dgr: str, e: str) -> str:
     return f"100.0 * (sum({g}) + 0.5 * sum({dgr})) / nullif(sum({e}), 0)"
 
@@ -274,6 +304,8 @@ if __name__ == "__main__":
         counts()
     if args and args[0] == "cells":
         cells()
+    if args and args[0] == "promise":
+        promise()
     if not args or args[0] == "score":
         score(args[1] if len(args) > 1 else None)
         if len(args) <= 1:

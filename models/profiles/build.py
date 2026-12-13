@@ -67,8 +67,10 @@ def trajectories(con) -> dict:
         centres = x.groupby(km.labels_).mean()
         names = {}
         for c, r in centres.iterrows():      # a name is read off the centre, in this order of precedence
-            if r["zero_share"] > 0.6 or r["active_share"] < 0.3:
-                n = "dormant line"
+            if r["zero_share"] > 0.9 or r["active_share"] < 0.15:
+                n = "dormant all year"
+            elif r["end_vs_start"] < 0.2 and r["zero_share"] > 0.4:
+                n = "went silent during the year"
             elif product == "mobile" and r.get("sos_share", 0) > 0.25:
                 n = "SOS-credit dependent"
             elif r["end_vs_start"] < 0.6 and r["worst_month_ratio"] < 0.35:

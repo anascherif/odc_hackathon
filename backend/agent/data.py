@@ -157,6 +157,10 @@ def customer(ref: str) -> dict | None:
         "behaviour_components": {"activity": r1(c["b_activity"]), "usage_trend": r1(c["b_usage"]), "top_up_trend": r1(c["b_recharge"]),
                                  "sos_credit": r1(c["b_sos"]), "options": r1(c["b_options"]), "complaints": r1(c["b_complaints"])},
         "contacts_last_3_months": c["contacts_3"],
+        "promise_gap": None if c.get("promise_gap") is None else {
+            "received_vs_reference_pct": r1(100 * c["promise_gap"], 0), "received_median_mbps": r1(c["received_median_kbps"] / 1000, 1),
+            "reference_mbps": r1(c["reference_kbps"] / 1000, 1),
+            "reference_meaning": "what customers on the same offer (Maxbox) or technology (mobile) typically receive; the lot has no sold speed per customer"},
         "triage": None if c["verdict"] is None else {
             "probable_verdict": c["verdict"], "own_qoe": r1(c["qoe"]), "same_cell_peers_qoe": r1(c["peer_qoe"]),
             "peers": r1(c["peers"], 0), "gap_to_peers": r1(c["residual"]), "device": f"{c['device_brand']} {c['device_model']}",

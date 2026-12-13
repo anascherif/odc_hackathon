@@ -40,7 +40,7 @@ def main(argv: list[str]) -> None:
 
 def _qoe() -> None:
     from pipeline.scores import qoe
-    qoe.counts(); qoe.cells(); qoe.score(); qoe.score("2026-11-30", "customer_qoe_to_nov30")
+    qoe.counts(); qoe.cells(); qoe.promise(); qoe.score(); qoe.score("2026-11-30", "customer_qoe_to_nov30")
 
 
 if __name__ == "__main__":

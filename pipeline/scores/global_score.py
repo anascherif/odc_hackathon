@@ -60,13 +60,15 @@ def main() -> None:
                  q.qoe, q.qoe_data, q.qoe_video, q.qoe_voice, q.qoe_access,
                  q.data_throughput, q.data_latency, q.data_reliability, q.data_continuity, q.video_throughput, q.video_no_stall,
                  q.voice_setup, q.voice_delay, q.voice_no_drop, q.access_availability, q.access_stability,
-                 q.data_sessions, q.video_sessions, q.calls, q.data_days
+                 q.data_sessions, q.video_sessions, q.calls, q.data_days,
+                 pr.promise_ratio AS promise_gap, pr.median_kbps AS received_median_kbps, pr.reference_kbps AS reference_kbps
           FROM ids
           LEFT JOIN '{M}/dim_customer.parquet' c USING (msisdn)
           LEFT JOIN '{M}/customer_qoe.parquet' q USING (msisdn)
           LEFT JOIN '{M}/behaviour_month.parquet' b ON b.msisdn = ids.msisdn AND b.month = {LAST_MONTH}
           LEFT JOIN cq ON cq.msisdn = ids.msisdn
           LEFT JOIN siteq hs ON hs.site_code = c.home_site
+          LEFT JOIN '{M}/customer_promise.parquet' pr ON pr.msisdn = ids.msisdn
         ), k AS (
           SELECT j.*,
                  CASE WHEN behaviour IS NOT NULL AND qos IS NOT NULL AND qoe IS NOT NULL THEN 'measured'
