@@ -134,7 +134,7 @@ Churn probability for December per customer, with the top reasons (JSON). Rows: 
 
 ## `complaint_check`
 
-Each technical contact against the measurements of the 7 days before. Rows: 13,179.
+Each technical contact against the measurements of the 7 days before. Rows: 13,231.
 
 | Column | Type |
 |---|---|
@@ -260,6 +260,9 @@ One row per contact: family, where the family comes from (organisers, CRM, our m
 | `video_sessions` | DOUBLE |
 | `calls` | DOUBLE |
 | `data_days` | BIGINT |
+| `promise_gap` | DOUBLE |
+| `received_median_kbps` | DOUBLE |
+| `reference_kbps` | DOUBLE |
 | `state` | VARCHAR |
 | `global` | DOUBLE |
 | `grid_label` | VARCHAR |
@@ -332,6 +335,19 @@ Most frequent device per customer. Rows: 150,281.
 | `device_model` | VARCHAR |
 | `device_os` | VARCHAR |
 | `device_models` | BIGINT |
+
+## `customer_promise`
+
+Promise gap per customer: median of (session throughput / reference). 1.0 = receives what customers on the same offer or technology typically receive. Rows: 146,610.
+
+| Column | Type |
+|---|---|
+| `msisdn` | VARCHAR |
+| `product` | VARCHAR |
+| `speed_sessions` | BIGINT |
+| `median_kbps` | DOUBLE |
+| `reference_kbps` | DOUBLE |
+| `promise_ratio` | DOUBLE |
 
 ## `customer_qoe`
 
@@ -444,6 +460,9 @@ Same, cut at 30 November (the segmentation task's rule). Rows: 29,705.
 | `video_sessions` | DOUBLE |
 | `calls` | DOUBLE |
 | `data_days` | BIGINT |
+| `promise_gap` | DOUBLE |
+| `received_median_kbps` | DOUBLE |
+| `reference_kbps` | DOUBLE |
 | `state` | VARCHAR |
 | `global` | DOUBLE |
 | `grid_label` | VARCHAR |
@@ -601,6 +620,24 @@ Forecast of each site's network score for the next 28 days: low (P10), expected 
 | `p90` | DOUBLE |
 | `at_risk` | BIGINT |
 | `ev_holiday` | BIGINT |
+
+## `model_cards`
+
+One row per model: what it predicts, how it was split, headline result next to its reference, and the full card as JSON. Rows: 9.
+
+| Column | Type |
+|---|---|
+| `model` | VARCHAR |
+| `name` | VARCHAR |
+| `predicts` | VARCHAR |
+| `split` | VARCHAR |
+| `metric` | VARCHAR |
+| `value` | DOUBLE |
+| `reference` | DOUBLE |
+| `reference_meaning` | VARCHAR |
+| `note` | VARCHAR |
+| `written_at` | VARCHAR |
+| `card_json` | VARCHAR |
 
 ## `priority_customers`
 
@@ -837,7 +874,7 @@ August to November: hours not normal per site and day, by family, from the hourl
 
 ## `silent_sufferers`
 
-Bad QoE, no contact in 3 months, churn risk in the top third. Rows: 1,653.
+Bad QoE, no contact in 3 months, churn risk in the top third. Rows: 1,864.
 
 | Column | Type |
 |---|---|
@@ -875,6 +912,23 @@ Sites by network score and customer pain, with quadrant name. Rows: 2,595.
 | `gov_name` | VARCHAR |
 | `deleg_name` | VARCHAR |
 | `quadrant` | VARCHAR |
+
+## `threshold_calibration`
+
+Each threshold in force and the share of real events it classes good, degraded and bad. Rows: 42.
+
+| Column | Type |
+|---|---|
+| `score` | VARCHAR |
+| `scope` | VARCHAR |
+| `indicator` | VARCHAR |
+| `good_threshold` | VARCHAR |
+| `degraded_threshold` | VARCHAR |
+| `source` | VARCHAR |
+| `events` | BIGINT |
+| `pct_good` | DOUBLE |
+| `pct_degraded` | DOUBLE |
+| `pct_bad` | DOUBLE |
 
 ## `timeline_national`
 
@@ -916,7 +970,7 @@ Usage trajectory profile per customer (named from cluster centres) and the month
 
 ## `triage`
 
-One row per customer with QoE below 65: probable verdict and its evidence. Rows: 10,637.
+One row per customer with QoE below 65: probable verdict and its evidence. Rows: 11,915.
 
 | Column | Type |
 |---|---|
