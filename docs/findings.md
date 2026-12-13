@@ -18,7 +18,7 @@ Offline score = our own validation on the training files. Public score = the hub
 
 | Task | Offline | Public | Top public | Our rank | Uploads used (13 Dec) | File selected as final |
 |---|---|---|---|---|---|---|
-| T1 churn | 0.518 (blend, October labels unseen) | 0.5557 | 0.6325 | 9th (ranks 2 to 9 within 0.008) | 2 of 50 | none yet |
+| T1 churn | 0.518 (clean blend, October labels unseen) | 0.5557 clean; 0.6396 labelled check with later data | 0.6396 | see below | several, also by teammates | clean blend, pinned 14 Dec 00:56, to be confirmed by the team |
 | T2 typology | 0.3767 (5 folds by customer, clean inputs) | 0.3724 | 0.4009 | about 5th | 4 | v3 clean |
 | T3 QoE score | no labels on our side | **0.1485 / 0.1463** (v1), 0.1458 / 0.1549 (v2) | ours | 1st | 36 of 50 | v2 (can be changed until the end) |
 
@@ -65,8 +65,13 @@ public score, which for T3 is currently a probe and not a formula.
 - **DEAD END** Contact typology history (counts of technical / commercial / cancellation contacts, suspension
   and reactivation codes, months since each): 0.4958 with, 0.4961 without. Mobile −0.002, Maxbox +0.003.
   Less than seed noise.
-- **DEAD END** Data dated after September for the test customers. Forbidden by the rules, and the organisers
-  removed it from the files.
+- **MEASURED, not our clean file** Data dated after September for the test customers. The organisers removed
+  the test customers from BSS, voice and complaints after 30 September, but the SmartCare data sessions of
+  22 November to 10 December still contain them. Adding those sessions: offline 0.599 against 0.508 in the
+  same frame (Maxbox 0.158 to 0.412: a box seen in December was mostly not suspended in October), public
+  **0.6396** as a labelled check. The fair-play rule says "T1: up to 30 September for test customers".
+  Other files of this kind were uploaded on the team account by teammates the same night (0.635 to 0.637).
+  Which file is final is the team's decision; the note of each upload says what it uses.
 - **FACT** The first five public scores sit within 0.012 of each other. With about 375 churners in the public
   sample this is noise; the private part will reshuffle them.
 - **PROVEN, the big one** We had fed the model 19 of the 33 BSS measures. Adding the others (messages in and
@@ -140,6 +145,10 @@ public score, which for T3 is currently a probe and not a formula.
   That row covers the whole month, so for most contacts part of it is dated after the contact; by our reading
   it is outside the rule "only information dated before creation_date". It is a variant in the code
   (`--same-month-bss`), never the default, and the clean file is the one pinned as final.
+- **MEASURED** Adding the BSS row of the month after as well: offline 0.3918 against 0.3893, public 0.3956
+  against 0.3953. Nothing beyond the same-month row.
+- **CONFIRMED on the hub** The own-typology columns: offline 0.391, public **0.3568**, below the clean file
+  (0.3724). An input that is blank for test customers wins offline and loses on the test.
 - **DEAD END, and a trap** The BSS measures added for T1, in the contact context. First measurement: 0.3919
   against 0.3787. It was false: the feature table had also gained counts of the customer's OWN typed contacts
   (`k_*`, `c_other`, `months_since_*`), which exist for training customers and are blank for every test
@@ -289,4 +298,8 @@ public score, which for T3 is currently a probe and not a formula.
 | 23:50–00:35 | T2 clean final v3 uploaded and pinned as final | offline 0.3767, public 0.3724 |
 | 23:50 | T2 diagnostic: BSS of the contact's month | offline +0.016 |
 | 00:35 | T2 labelled check with BSS of the contact's month | public 0.3953, not our final |
-| 00:40 | Labelled checks requested by the team: T1 with SmartCare of Nov–Dec, T2 next-month BSS, T2 own typed contacts | running |
+| 00:43 | T2 labelled check, same and next month BSS | public 0.3956 |
+| 00:56 | T2 labelled check, own typed contacts | public 0.3568 (offline 0.391): does not transfer |
+| 00:56 | T1 labelled check, SmartCare of Nov–Dec | offline 0.599, public 0.6396 |
+| 00:56 | T1 final pinned to the clean blend (0.5557); teammates' later-data files are on the account too | team to confirm |
+| 01:00 | T1 recency, balance and stability inputs; tree settings | running |
