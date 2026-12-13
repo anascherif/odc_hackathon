@@ -31,6 +31,7 @@ CATS = ["ligne_pdt", "type_offre", "offer_name", "prgname", "entity_type_name", 
 def build_sql() -> str:
     w = "PARTITION BY msisdn ORDER BY mi"
     cur = ",\n  ".join(f"{c}" for c in NUM)
+    raw_measures = ", ".join(f"TRY_CAST(b.{c} AS DOUBLE) AS {c}" for c in NUM if c not in ("sos_buy", "sos_repay"))
     lag1 = ",\n  ".join(f"max({c}) OVER ({w} RANGE BETWEEN 1 PRECEDING AND 1 PRECEDING) AS {c}_lag1" for c in TREND)
     mean3 = ",\n  ".join(f"avg({c}) OVER ({w} RANGE BETWEEN 3 PRECEDING AND 1 PRECEDING) AS {c}_mean3" for c in TREND)
     max6 = ",\n  ".join(f"max({c}) OVER ({w} RANGE BETWEEN 6 PRECEDING AND 1 PRECEDING) AS {c}_max6" for c in ("total_usage_data", "total_recharge", "usage_voix"))
@@ -49,13 +50,14 @@ WITH comp AS (
 ), base AS (
   SELECT b.msisdn, b.month AS as_of, (b.month // 100) * 12 + b.month % 100 AS mi,
          b.ligne_pdt, b.type_offre, b.offer_name, b.prgname, b.entity_type_name, b.localisation, b.contract_status,
-         b.site AS home_site, b.life_time, b.flag_30, b.flag_facturation, b.contrat_change,
+         b.site AS home_site,
+         -- columns that are empty in one of the two BSS files are read as text there, so cast every measure
+         TRY_CAST(b.life_time AS DOUBLE) AS life_time, TRY_CAST(b.flag_30 AS DOUBLE) AS flag_30,
+         TRY_CAST(b.flag_facturation AS DOUBLE) AS flag_facturation, TRY_CAST(b.contrat_change AS DOUBLE) AS contrat_change,
          CASE WHEN b.ligne_pdt = 'Mobile' THEN b.churn_mobile ELSE b.churn_max END AS churn,
-         b.usage_voix, b.total_in, b.total_contacts, b.outgoing_contacts, b.incoming_contacts,
-         b.total_usage_data, b.total_option, b.total_sos, b.total_bonus, b.total_transfert, b.total_forfait,
-         b.revenu_op_voix, b.revenu_op_data, b.revenu_op_2en1, b.revenu_conso, b.revenu_total, b.total_recharge,
-         coalesce(b.montant_achat_sos_data, 0) + coalesce(b.montant_achat_sos_voix, 0) + coalesce(b.montant_achat_sos_2en1, 0) AS sos_buy,
-         coalesce(b.montant_remb_sos_data, 0) + coalesce(b.montant_remb_sos_voix, 0) + coalesce(b.montant_remb_sos_2en1, 0) AS sos_repay,
+         {raw_measures},
+         coalesce(TRY_CAST(b.montant_achat_sos_data AS DOUBLE), 0) + coalesce(TRY_CAST(b.montant_achat_sos_voix AS DOUBLE), 0) + coalesce(TRY_CAST(b.montant_achat_sos_2en1 AS DOUBLE), 0) AS sos_buy,
+         coalesce(TRY_CAST(b.montant_remb_sos_data AS DOUBLE), 0) + coalesce(TRY_CAST(b.montant_remb_sos_voix AS DOUBLE), 0) + coalesce(TRY_CAST(b.montant_remb_sos_2en1 AS DOUBLE), 0) AS sos_repay,
          coalesce(c.n_contacts, 0) AS n_contacts, coalesce(c.n_contacts_tech, 0) AS n_contacts_tech,
          coalesce(i.site_incidents, 0) AS site_incidents, coalesce(i.site_incident_min, 0) AS site_incident_min
   FROM '{paths.SLIM}/bss_month.parquet' b
