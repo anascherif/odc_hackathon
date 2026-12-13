@@ -106,13 +106,23 @@ def main() -> None:
       FROM c2 c JOIN inc i ON i.site_code = c.home_site AND i.s < c.es AND i.s >= c.es - 2592000
       GROUP BY 1""")
     out = F / "contact_context.parquet"
+    # network state of the home site on the day before the contact, and how unusual that day was
+    site_day = F / "site_day.parquet"
+    sd_join, sd_cols = "", ""
+    if site_day.exists():
+        names = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM '{site_day}'").fetchall() if r[0] not in ("site_code", "date")]
+        sd_cols = ", " + ", ".join(f"sd.{c} AS prev_{c}" for c in names)
+        sd_cols += ", sd.d4_prb - sd.d4_prb_d7 AS prev_prb_jump, sd.d4_thr / nullif(sd.d4_thr_d7, 0) AS prev_thr_ratio"
+        sd_cols += ", sd.d4_users / nullif(sd.d4_users_d7, 0) AS prev_users_ratio, sd.d5_thr / nullif(sd.d5_thr_d7, 0) AS prev_thr5_ratio"
+        sd_join = f"LEFT JOIN '{site_day}' sd ON sd.site_code = c2.home_site AND sd.date = c2.ts::DATE - INTERVAL 1 DAY"
     con.execute(f"""
       COPY (
-        SELECT c2.* EXCLUDE (es, site_mentionne, mois_crm),
+        SELECT c2.* EXCLUDE (site_mentionne, mois_crm),
                coalesce(ci.inc_started_1d, 0) AS inc_started_1d, coalesce(ci.inc_started_7d, 0) AS inc_started_7d,
                coalesce(ci.inc_started_30d, 0) AS inc_started_30d, coalesce(ci.inc_ongoing, 0) AS inc_ongoing,
                ci.secs_since_last_incident, coalesce(ci.inc_seconds_7d, 0) AS inc_seconds_7d
-        FROM c2 LEFT JOIN ci USING (contact_id)
+               {sd_cols}
+        FROM c2 LEFT JOIN ci USING (contact_id) {sd_join}
       ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)""")
     rows, with_bss, with_site = con.execute(
         f"SELECT count(*), sum(has_bss_prev_month), count(home_site) FROM '{out}'").fetchone()
