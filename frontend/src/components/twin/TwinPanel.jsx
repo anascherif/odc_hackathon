@@ -51,6 +51,16 @@ function Result({ r: initial, site, onToast }) {
       <KpiRow label="Site health" before={n.before.health} after={n.after.health} better="up" />
       <div className="caption">{n.before.issue} → {n.after.issue} · {n.band}, tilt {n.tilt}° · confidence {Math.round(r.confidence * 100)} %</div>
 
+      {r.transfer?.notes && (
+        <>
+          <h3 className="mt-3">Customer QoE notes <span className="nv-m7">M7 model</span></h3>
+          <KpiRow label="Throughput" before={r.transfer.notes.throughput[0]} after={r.transfer.notes.throughput[1]} better="up" />
+          <KpiRow label="Latency" before={r.transfer.notes.latency[0]} after={r.transfer.notes.latency[1]} better="up" />
+          <KpiRow label="Reliability" before={r.transfer.notes.reliability[0]} after={r.transfer.notes.reliability[1]} better="up" />
+          <div className="caption">Predicted from the site's 4G KPIs before and after the fix; QoE gain {r.transfer.qoe_delta > 0 ? '+' : ''}{r.transfer.qoe_delta} for network-verdict customers. Held-out-site R²: {Object.entries(r.transfer.r2_held_out_sites || {}).map(([k, v]) => `${k} ${v}`).join(', ')}.</div>
+        </>
+      )}
+
       <h3 className="mt-3">Customers</h3>
       <div className="nv-figs" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginTop: 0 }}>
         <div><div className="caption">Below 65 now</div><div className="fig" style={{ color: 'var(--bad)' }}>{num(c.below_65_now)}</div><div className="caption">{c.network_below_65} network verdict</div></div>

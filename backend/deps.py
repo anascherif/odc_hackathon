@@ -91,7 +91,7 @@ def _real_views(con, d):
         _present.add("complaints")
     if has("kpi_site"):
         con.execute(f"""CREATE VIEW kpi_site AS
-            SELECT site_code, prb_load, cqi, throughput_kbps, active_users, tilt, TRY_CAST(bande AS INTEGER) AS band
+            SELECT * EXCLUDE (bande), TRY_CAST(bande AS INTEGER) AS band
             FROM {f('kpi_site')} WHERE prb_load IS NOT NULL""")
         _present.add("kpi_site")
     if has("qos_site_week"):

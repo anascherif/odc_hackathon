@@ -18,7 +18,7 @@ from backend.deps import ROOT, config, query, query_one
 
 from . import simulator as sim
 
-TRANSFER = 1.1          # QoE points per site-health point (assumption until M7)
+TRANSFER = 1.1          # QoE points per site-health point: fallback when the M7 model or its inputs are missing
 WORKS_SHARE = 0.5       # a fix "works" if it lifts half the network-impacted customers above 65
 WEIGHTS = {"behaviour": 0.4, "qos": 0.2, "qoe": 0.4}
 
@@ -38,6 +38,59 @@ def _neighbour_load(site):
 def _customers(site_code):
     return query("""SELECT customer_ref, verdict, qoe, qos, behaviour, global, value_month, churn_p
                     FROM customer_scores WHERE home_site = ? AND state = 'measured'""", [site_code])
+
+
+# ---------------------------------------------------------------- M7 transfer model
+_M7 = {}
+M7_TARGETS = {"throughput": 35, "latency": 25, "reliability": 25}  # data QoE dimension weights (Trust › QoE dimensions)
+
+
+def _m7():
+    """The 4G KPI -> QoE-note models (models/transfer, ai branch), loaded once. {} if unavailable."""
+    if "models" not in _M7:
+        models, card = {}, None
+        try:
+            import joblib
+            d = ROOT / "data" / "models" / "transfer"
+            for t in M7_TARGETS:
+                f = d / f"transfer_4g_{t}.joblib"
+                if f.exists():
+                    models[t] = joblib.load(f)
+            c = ROOT / "data" / "models" / "cards" / "transfer.json"
+            card = json.loads(c.read_text(encoding="utf-8")) if c.exists() else None
+        except Exception:  # lightgbm missing or files unreadable: the twin falls back to TRANSFER
+            models = {}
+        _M7.update(models=models if len(models) == len(M7_TARGETS) else {}, card=card)
+    return _M7
+
+
+def _qoe_delta(site, before, after):
+    """QoE change from M7: the site's mean 4G cell KPIs, moved like the simulated site state."""
+    m = _m7()
+    if not m["models"]:
+        return None
+    feats = m["models"]["throughput"]["features"]
+    base = {f: site.get(f"m_{f}") for f in feats}
+    if any(v is None for v in base.values()):
+        return None
+    ratio = lambda a, b: (a / b) if b else 1.0
+    load_r = ratio(after["load"], before["load"])
+    moved = dict(base)
+    moved["dl_prb_load_pct"] = base["dl_prb_load_pct"] * load_r
+    moved["ul_prb_load_pct"] = base["ul_prb_load_pct"] * load_r
+    moved["avg_ue_queued_dl"] = base["avg_ue_queued_dl"] * load_r
+    moved["dl_user_thr_mbps"] = base["dl_user_thr_mbps"] * ratio(after["throughput"], before["throughput"])
+    moved["avg_cqi"] = base["avg_cqi"] + (after["cqi"] - before["cqi"])
+    moved["avg_rrc_users"] = base["avg_rrc_users"] * ratio(after.get("active_users", 1), before.get("active_users", 1))
+    import pandas as pd
+    x = pd.DataFrame([base, moved])[feats]
+    notes = {t: [float(v) for v in m["models"][t]["model"].predict(x)] for t in M7_TARGETS}
+    delta = sum(w * (notes[t][1] - notes[t][0]) for t, w in M7_TARGETS.items()) / sum(M7_TARGETS.values())
+    r2 = None
+    if m["card"]:
+        tg = m["card"].get("technologies", {}).get("4g", {}).get("targets", {})
+        r2 = {t: round(tg[t]["held_out_sites"]["r2"], 2) for t in M7_TARGETS if t in tg}
+    return {"qoe_delta": round(delta, 2), "notes": {t: [round(a, 1), round(b, 1)] for t, (a, b) in notes.items()}, "r2_held_out_sites": r2}
 
 
 def _state(site):
@@ -90,14 +143,15 @@ def gate_a():
     return text.lower().startswith("passed"), f"Gate A {text}"
 
 
-def _impact(customers, health_gain, factor, churn_link):
+def _impact(customers, health_gain, factor, churn_link, qoe_gain=None):
     """Customers below 65 and value after the fix, for one point of the range."""
     below, helped, value = 0, 0, 0.0
     for c in customers:
         g = c["global"]
-        if c["verdict"] == "network" and health_gain > 0:
-            qos = min(100, c["qos"] + health_gain * factor)
-            qoe = min(100, c["qoe"] + TRANSFER * health_gain * factor)
+        dq = qoe_gain if qoe_gain is not None else TRANSFER * health_gain
+        if c["verdict"] == "network" and (health_gain > 0 or dq > 0):
+            qos = min(100, c["qos"] + max(0.0, health_gain) * factor)
+            qoe = min(100, c["qoe"] + max(0.0, dq) * factor)
             g = WEIGHTS["behaviour"] * c["behaviour"] + WEIGHTS["qos"] * qos + WEIGHTS["qoe"] * qoe
         if g < 65:
             below += 1
@@ -138,7 +192,9 @@ def simulate(site_code, fix_id, cost_tnd=None):
     lo_f = max(0.0, (fix["recovery"] - fix["spread"]) / fix["recovery"])
     hi_f = (fix["recovery"] + fix["spread"]) / fix["recovery"]
     churn_link, gate_text = gate_a()
-    rng = {k: _impact(customers, gain, f, churn_link) for k, f in (("low", lo_f), ("mid", 1.0), ("high", hi_f))}
+    m7 = _qoe_delta(site, state, after_state)
+    qoe_gain = m7["qoe_delta"] if m7 else None
+    rng = {k: _impact(customers, gain, f, churn_link, qoe_gain) for k, f in (("low", lo_f), ("mid", 1.0), ("high", hi_f))}
 
     cost = float(cost_tnd) if cost_tnd is not None else float(fix["cost_tnd"])
     value = {k: round(v[2]) for k, v in rng.items()}
@@ -159,10 +215,14 @@ def simulate(site_code, fix_id, cost_tnd=None):
         "value_basis": "churn_avoided" if churn_link else "value_lifted",
         "value_label": "Churn value avoided, 12 months" if churn_link else "Value of the customers lifted above 65, 12 months",
         "gate_a": gate_text,
+        "transfer": ({"source": "M7 model (4G KPIs to QoE notes)", **m7} if m7 else
+                     {"source": "placeholder", "qoe_delta": round(TRANSFER * gain, 2)}),
         "cost_tnd": cost, "cost_is_assumption": True,
         "payback_months": {"low": payback["high"], "mid": payback["mid"], "high": payback["low"]},
         "plausibility": plausibility(fix_id, before, after),
-        "assumptions": [f"QoE gain = {TRANSFER} × site health gain (placeholder until the KPI → QoE model).",
+        "assumptions": [(f"QoE gain from the M7 transfer model: data-QoE notes (throughput, latency, reliability) predicted from the "
+                         f"site's 4G KPIs before and after the fix; held-out-site R² {m7['r2_held_out_sites']}." if m7 else
+                         f"QoE gain = {TRANSFER} × site health gain (placeholder: no M7 model or KPI inputs for this site)."),
                         "Only customers with a probable network verdict gain; device and customer-side verdicts do not.",
                         ("Value = 12 months of value × churn probability of the customers lifted above 65." if churn_link else
                          "Value = 12 months of value of the customers lifted above 65. Churn avoided is not shown: " + gate_text),

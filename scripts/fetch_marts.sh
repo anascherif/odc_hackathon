@@ -17,9 +17,12 @@ done
 scp -q -l 200000 $FILES data/marts/
 scp -q -l 200000 odc-data:/home/ubuntu/nv_data/slim/complaints_meta.parquet data/marts/
 scp -q 'odc-data:/home/ubuntu/nv_data/models/cards/*.json' data/models/cards/
+mkdir -p data/models/transfer   # M7, the digital twin's KPI -> QoE model (needs lightgbm)
+scp -q 'odc-data:/home/ubuntu/nv_data/models/transfer/transfer_4g_*.joblib' data/models/transfer/
 echo "Copied to data/marts. Start the API with: DATA_MODE=real python -m uvicorn backend.main:app --port 8000"
 
 # kpi_site: per site over the last 30 KPI days, 4G cells joined to sites through dim_cell
-# (traffic-weighted PRB load and throughput, mean CQI, mean daily RRC users, most frequent band).
+# (traffic-weighted PRB load and throughput, mean CQI, mean daily RRC users, most frequent band),
+# plus the per-cell means of the nine 4G inputs of the M7 model (columns m_<kpi>).
 # Built with the workspace's DuckDB (/home/ubuntu/.venvs/odc-hackathon/bin/python) into /tmp, then copied:
 #   scp odc-data:/tmp/kpi_site.parquet data/marts/kpi_site.parquet
