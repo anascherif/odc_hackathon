@@ -1,15 +1,23 @@
-"""M5. Technical-complaint risk and segmentation (task T4), first version.
+"""M5. Technical-complaint risk and segmentation (task T4).
 
     python -m models.segmentation.train
 
 The hub scores how well the segments separate customers who make a technical complaint in
 December. So the first axis of every segment is that risk, predicted from data up to 30 November:
   rows   : customer x month `as_of`, features of that month and earlier
-  label  : a technical contact in the following month
+  label  : probability of at least one technical contact in the following month
   split  : train on labels up to October, test on November, then refit and score `as_of` = November
 
-This version uses BSS and contact history. QoE and home-site QoS are added when those tables exist;
-segment names and actions are written then.
+Why the label is a probability. Only part of the contacts in the lot carry a type: those of the
+customers sampled for the contact-reason task. A label built from typed contacts alone would be
+positive only for sampled customers, and the model would learn "was this customer sampled" instead
+of "will this customer complain". So every contact gets a probability of being technical:
+  known type (task label, CRM)  -> 1 or 0
+  unknown type                  -> P(not "other") for the product x P(technical) from the contact-reason model
+and history features are built the same way for every customer.
+
+Two checks are reported: the hub's own procedure on the probability label (all customers), and a
+plain AUC on the customers whose contacts are all typed (exact labels).
 """
 from __future__ import annotations
 
@@ -36,36 +44,83 @@ LAYOUTS = {
     "6 bands": [0, .60, .80, .90, .95, .98, 1.0],
     "5 bands": [0, .70, .88, .95, .98, 1.0],
 }
-DROP = {"msisdn", "as_of", "mi", "home_site", "label_next", "ligne_pdt", "label_tech", "label_any"}
-PARAMS = dict(objective="binary", learning_rate=0.03, num_leaves=31, min_data_in_leaf=200, feature_fraction=0.7,
+DROP = {"msisdn", "as_of", "mi", "home_site", "label_next", "ligne_pdt", "label_tech", "exact_labels"}
+PARAMS = dict(objective="cross_entropy", learning_rate=0.03, num_leaves=31, min_data_in_leaf=200, feature_fraction=0.7,
               bagging_fraction=0.8, bagging_freq=1, lambda_l2=5.0, max_cat_to_onehot=8, cat_smooth=50,
               verbose=-1, num_threads=8, seed=7)
 LINES = {"mobile": "Mobile", "maxbox": "FWA 5G"}
 SEEDS = (7, 11, 23)
 
 
-def build_panel() -> pd.DataFrame:
-    """The shared feature table plus the label: a technical contact in the month after `as_of`."""
+TYPED_COLS_PREFIX = ("c_typed", "c_tech", "c_com", "c_res")
+TYPED_COLS = ("months_since_tech", "months_since_res")
+
+
+def build_panel() -> tuple[pd.DataFrame, dict]:
+    """Shared feature table, soft contact-type history for every customer, and the probability label."""
     con = connect()
     S, F = paths.SLIM, paths.FEATURES
+    # 1. every contact: probability of each type
     con.execute(f"""
-      CREATE TEMP TABLE fam AS
-      SELECT contact_id, family FROM '{F}/contact_family.parquet'
+      CREATE TEMP TABLE known AS
+      SELECT contact_id, type_reclamation AS fam FROM '{S}/task_contact_reason_train.parquet'
       UNION ALL
       SELECT contact_id, CASE WHEN typologie LIKE 'RET%' THEN 'technique' WHEN typologie LIKE 'RES%' THEN 'resiliation' ELSE 'commerciale' END
-      FROM '{S}/task_typology_train.parquet' WHERE contact_id NOT IN (SELECT contact_id FROM '{F}/contact_family.parquet')""")
+      FROM '{S}/task_typology_train.parquet' WHERE contact_id NOT IN (SELECT contact_id FROM '{S}/task_contact_reason_train.parquet')
+      UNION ALL
+      SELECT contact_id, 'autre' FROM '{S}/complaints_meta.parquet' WHERE type_reclamation = 'autre'""")
     con.execute(f"""
-      CREATE TEMP TABLE nx AS
-      SELECT c.msisdn, year(c.creation_date) * 12 + month(c.creation_date) AS mi,
-             count(*) AS c_all, count(*) FILTER (f.family = 'technique') AS c_tech
-      FROM '{S}/complaints_meta.parquet' c LEFT JOIN fam f USING (contact_id)
-      WHERE c.creation_date IS NOT NULL GROUP BY 1, 2""")
+      CREATE TEMP TABLE in_task AS
+      SELECT contact_id FROM '{S}/task_contact_reason_test.parquet' UNION SELECT contact_id FROM '{S}/task_typology_test.parquet'""")
+    # share of contacts that are not "other", measured on the customers whose contacts were all typed
+    con.execute(f"""
+      CREATE TEMP TABLE sampled AS
+      SELECT DISTINCT msisdn FROM '{S}/task_contact_reason_train.parquet' UNION SELECT DISTINCT msisdn FROM '{S}/task_contact_reason_test.parquet'""")
+    rate = dict(con.execute(f"""
+      SELECT c.product, avg((c.contact_id IN (SELECT contact_id FROM '{S}/task_contact_reason_train.parquet' UNION ALL SELECT contact_id FROM '{S}/task_contact_reason_test.parquet'))::INT)
+      FROM '{S}/complaints_meta.parquet' c WHERE c.msisdn IN (SELECT msisdn FROM sampled) GROUP BY 1""").fetchall())
+    con.execute(f"""
+      CREATE TEMP TABLE ct AS
+      SELECT c.contact_id, c.msisdn, year(c.creation_date) * 12 + month(c.creation_date) AS mi,
+             CASE WHEN k.fam IS NOT NULL THEN (k.fam = 'technique')::INT::DOUBLE
+                  WHEN t.contact_id IS NOT NULL THEN p.p_technique
+                  WHEN c.msisdn IN (SELECT msisdn FROM sampled) THEN 0.0       -- sampled customer, contact left out of the task: type "other"
+                  ELSE (CASE c.product WHEN 'mobile' THEN {rate.get('mobile', 0.3)} ELSE {rate.get('maxbox', 0.7)} END) * p.p_technique END AS s_tech,
+             CASE WHEN k.fam IS NOT NULL THEN (k.fam = 'resiliation')::INT::DOUBLE
+                  WHEN t.contact_id IS NOT NULL THEN p.p_resiliation
+                  WHEN c.msisdn IN (SELECT msisdn FROM sampled) THEN 0.0
+                  ELSE (CASE c.product WHEN 'mobile' THEN {rate.get('mobile', 0.3)} ELSE {rate.get('maxbox', 0.7)} END) * p.p_resiliation END AS s_res,
+             CASE WHEN k.fam IS NOT NULL THEN (k.fam = 'commerciale')::INT::DOUBLE
+                  WHEN t.contact_id IS NOT NULL THEN p.p_commerciale
+                  WHEN c.msisdn IN (SELECT msisdn FROM sampled) THEN 0.0
+                  ELSE (CASE c.product WHEN 'mobile' THEN {rate.get('mobile', 0.3)} ELSE {rate.get('maxbox', 0.7)} END) * p.p_commerciale END AS s_com
+      FROM '{S}/complaints_meta.parquet' c
+      LEFT JOIN known k USING (contact_id) LEFT JOIN in_task t USING (contact_id)
+      LEFT JOIN '{F}/contact_family_proba.parquet' p USING (contact_id)
+      WHERE c.creation_date IS NOT NULL""")
+    con.execute("""
+      CREATE TEMP TABLE cm AS
+      SELECT msisdn, mi, sum(s_tech) AS st, sum(s_res) AS sr, sum(s_com) AS sc,
+             1 - exp(sum(ln(greatest(1 - s_tech, 1e-9)))) AS p_any_tech
+      FROM ct GROUP BY 1, 2""")
+    w = "PARTITION BY f.msisdn ORDER BY f.mi"
+    soft = []
+    for col in ("st", "sr", "sc"):
+        soft.append(f"coalesce(cm.{col}, 0) AS {col}_now")
+        soft.append(f"sum(coalesce(cm.{col}, 0)) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS {col}_3")
+        soft.append(f"sum(coalesce(cm.{col}, 0)) OVER ({w} RANGE BETWEEN 5 PRECEDING AND CURRENT ROW) AS {col}_6")
+        soft.append(f"sum(coalesce(cm.{col}, 0)) OVER ({w} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS {col}_ever")
+    soft.append(f"f.mi - max(CASE WHEN cm.st >= 0.5 THEN f.mi END) OVER ({w} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS months_since_soft_tech")
     df = con.execute(f"""
-      SELECT f.*, coalesce(nx.c_tech > 0, false)::INT AS label_tech, coalesce(nx.c_all > 0, false)::INT AS label_any
-      FROM '{F}/features_customer_month.parquet' f LEFT JOIN nx ON nx.msisdn = f.msisdn AND nx.mi = f.mi + 1""").df()
+      SELECT f.*, {", ".join(soft)},
+             coalesce(nx.p_any_tech, 0.0) AS label_tech,
+             (f.msisdn IN (SELECT msisdn FROM '{S}/task_contact_reason_train.parquet'))::INT AS exact_labels
+      FROM '{F}/features_customer_month.parquet' f
+      LEFT JOIN cm ON cm.msisdn = f.msisdn AND cm.mi = f.mi
+      LEFT JOIN cm nx ON nx.msisdn = f.msisdn AND nx.mi = f.mi + 1""").df()
     for c in CATS + ["contract_status_lag1"]:
         df[c] = df[c].astype("category")
-    return df
+    return df, {k: round(float(v), 4) for k, v in rate.items()}
 
 
 def bands(score: np.ndarray, edges: list[float]) -> np.ndarray:
@@ -74,22 +129,32 @@ def bands(score: np.ndarray, edges: list[float]) -> np.ndarray:
     return np.searchsorted(edges[1:-1], rank, side="right") + 1
 
 
+def soft_auc(score: np.ndarray, y: np.ndarray) -> float:
+    """AUC when the outcome is a probability: each customer counts as positive with weight y, negative with 1 - y."""
+    s2 = np.concatenate([score, score])
+    t2 = np.concatenate([np.ones_like(y), np.zeros_like(y)])
+    w2 = np.concatenate([y, 1 - y])
+    return float(roc_auc_score(t2, s2, sample_weight=w2))
+
+
 def hub_like_auc(seg: np.ndarray, y: np.ndarray, seed: int = 0) -> float:
     """The hub's check: segment rates learned on one half of the customers rank the other half."""
     rng = np.random.default_rng(seed)
     half = rng.random(len(y)) < 0.5
     rate = pd.Series(y[half]).groupby(seg[half]).mean()
     s = pd.Series(seg[~half]).map(rate).fillna(y[half].mean()).values
-    return float(roc_auc_score(y[~half], s)) if y[~half].sum() > 0 else float("nan")
+    return soft_auc(s, y[~half])
 
 
 def main(argv: list[str]) -> None:
     t0 = time.time()
-    df = build_panel()
+    df, not_other = build_panel()
     cust = pd.read_parquet(paths.SLIM / "task_segmentation_customers.parquet")
-    feats = [c for c in df.columns if c not in DROP]
-    card: dict = {"task": "T4 segmentation", "version": "v2: BSS, contact history and recency, home-site network history",
-                  "label": "a technical contact in the month after as_of (typed contacts only: task labels, CRM, contact-reason model)",
+    # typed-only history columns exist only for sampled customers: they are left out
+    feats = [c for c in df.columns if c not in DROP and not c.startswith(TYPED_COLS_PREFIX) and c not in TYPED_COLS]
+    card: dict = {"task": "T4 segmentation", "version": "v3: probability label defined for every customer",
+                  "label": "probability of at least one technical contact in the month after as_of",
+                  "share_of_contacts_not_other_by_product": not_other,
                   "lines": {}}
     out = []
     for key, line in LINES.items():
@@ -98,7 +163,7 @@ def main(argv: list[str]) -> None:
         tr, va = d[(d["as_of"] >= 202603) & (d["as_of"] <= 202609)], d[(d["as_of"] == 202610) & d["msisdn"].isin(ids)]
         p, its = np.zeros(len(va)), []
         for s in SEEDS:
-            m = lgb.train({**PARAMS, "seed": s, "metric": "auc"}, lgb.Dataset(tr[feats], tr["label_tech"]), 1500,
+            m = lgb.train({**PARAMS, "seed": s, "metric": "cross_entropy"}, lgb.Dataset(tr[feats], tr["label_tech"]), 1500,
                           valid_sets=[lgb.Dataset(va[feats], va["label_tech"])], callbacks=[lgb.early_stopping(100, verbose=False)])
             p += m.predict(va[feats]) / len(SEEDS)
             its.append(m.best_iteration)
@@ -106,9 +171,12 @@ def main(argv: list[str]) -> None:
         layout_auc = {name: float(np.mean([hub_like_auc(bands(p, e), y, s) for s in range(60)])) for name, e in LAYOUTS.items()}
         best = max(layout_auc, key=layout_auc.get)
         edges = LAYOUTS[best]
-        res = {"validation_customers": int(len(va)), "technical_rate_november": float(y.mean()), "positives": int(y.sum()),
-               "auc_score": float(roc_auc_score(y, p)), "hub_like_auc_by_layout": layout_auc, "layout": best,
-               "auc_past_contact_rule": float(roc_auc_score(y, va["n_contacts_all"].values)),
+        ex = va["exact_labels"].values == 1
+        res = {"validation_customers": int(len(va)), "technical_rate_november": float(y.mean()), "positives": float(y.sum()),
+               "auc_score": soft_auc(p, y), "hub_like_auc_by_layout": layout_auc, "layout": best,
+               "auc_past_contact_rule": soft_auc(va["n_contacts_all"].values.astype(float), y),
+               "exact_label_customers": int(ex.sum()), "exact_label_positives": int((y[ex] > 0.5).sum()),
+               "auc_on_exact_labels": float(roc_auc_score((y[ex] > 0.5).astype(int), p[ex])) if (y[ex] > 0.5).sum() > 0 else None,
                "rate_by_band": pd.Series(y).groupby(bands(p, edges)).mean().round(5).to_dict()}
         full = d[(d["as_of"] >= 202603) & (d["as_of"] <= 202610)]
         now = d[(d["as_of"] == 202611) & d["msisdn"].isin(ids)]
@@ -124,7 +192,8 @@ def main(argv: list[str]) -> None:
         imp = pd.Series(finals[0].feature_importance("gain"), index=feats).sort_values(ascending=False)
         res["top_features_by_gain"] = [{"feature": f, "gain_share": round(float(v / imp.sum()), 4)} for f, v in imp.head(15).items()]
         card["lines"][key] = res
-        print(f"[{key}] Nov positives={res['positives']} AUC score={res['auc_score']:.4f} past-contact rule={res['auc_past_contact_rule']:.4f}")
+        print(f"[{key}] Nov expected positives={res['positives']:.0f} AUC score={res['auc_score']:.4f} past-contact rule={res['auc_past_contact_rule']:.4f} "
+              f"| exact-label customers: {res['exact_label_customers']} ({res['exact_label_positives']} positives) AUC={res['auc_on_exact_labels']}")
         print(f"        hub-like AUC by layout: { {k: round(v, 4) for k, v in layout_auc.items()} } -> {best}", flush=True)
     allseg = pd.concat(out)
     allseg.to_parquet(paths.FEATURES / "segment_risk.parquet", index=False)
