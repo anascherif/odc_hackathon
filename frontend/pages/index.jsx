@@ -15,6 +15,8 @@ import Glyph from '@/components/ui/Glyph';
 import Ticker from '@/components/fx/Ticker';
 import Pulse from '@/components/fx/Pulse';
 import Briefing from '@/components/fx/Briefing';
+import DeltaPill from '@/components/fx/DeltaPill';
+import MiniTrend from '@/components/fx/MiniTrend';
 
 const TILE_METRIC = { global: 'mean_score', qoe: 'qoe', qos: 'qos', behaviour: 'behaviour' };
 const USAGE_ICON = { voice: 'call', data: 'swap_vert', video: 'smart_display', access: 'router' };
@@ -35,17 +37,19 @@ const PARTS = [
 // the brief's grid as a 0–100 scale, read from the same GRID the chips use
 const SCALE = [...GRID].reverse().map((g, i, a) => [Math.max(0, g.min), a[i + 1]?.min ?? 100, g.c]);
 
-function Delta({ v, unit = 'pts' }) {
-  if (!isNum(v)) return null;
-  return <span className={`nv-delta ${v < 0 ? 'down' : 'up'}`} title="Against the previous period">{v > 0 ? '▲ +' : '▼ '}{Math.abs(v).toFixed(1)} {unit}</span>;
-}
+const Delta = ({ v, unit = 'pts' }) => (isNum(v) ? <DeltaPill v={v} unit={unit} /> : null);
+const share = (part, whole) => (whole ? (100 * part) / whole : null);
 
 /** The national score read as the brief's formula, then the four figures that say how much it costs. */
-function ScoreHero({ d, period, weeks }) {
+function ScoreHero({ d, period, weeks, below }) {
   const n = d.national;
   const tile = Object.fromEntries(d.tiles.map((t) => [t.key, t]));
   const g = grid(n.mean_score);
   const pos = Math.max(0, Math.min(100, n.mean_score ?? 0));
+  // the weekly share below 65, and how it moved over the last four weeks (the timeline tile says the same)
+  const b4 = below?.length > 4 ? below[below.length - 1] - below[below.length - 5] : null;
+  const atTop = share(d.top_zones.reduce((s, z) => s + (z.priority_tnd || 0), 0), n.priority_tnd);
+  const cover = share(n.measured, n.customers);
   return (
     <section className="nv-hero" aria-label="National customer score">
       <div className="nv-hero-top">
@@ -96,23 +100,28 @@ function ScoreHero({ d, period, weeks }) {
       <div className="nv-ledger">
         <div>
           <div className="k">Customers below 65<Link href="/customers">Target list<span className="icon">chevron_right</span></Link></div>
-          <div className="v"><Proof metric="below_65"><Ticker value={n.below_65} /></Proof></div>
-          <div className="s">{pct(n.share_below_65)} of {num(n.measured)} measured</div>
+          <div className="row-v">
+            <div className="v"><Proof metric="below_65"><Ticker value={n.below_65} /></Proof></div>
+            <MiniTrend values={below} up="bad" label={below ? `Share below 65, week by week: from ${below[0]} % to ${below[below.length - 1]} %` : undefined} />
+          </div>
+          <div className="s">{isNum(b4) && <DeltaPill v={b4} unit="pts" up="bad" title="Share below 65, against four weeks earlier" />}{pct(n.share_below_65)} of {num(n.measured)} measured</div>
         </div>
         <div>
           <div className="k">Value at risk<Link href="/priorities">Fix first<span className="icon">chevron_right</span></Link></div>
           <div className="v hot"><Proof metric="value_at_risk"><Ticker value={n.priority_tnd} /></Proof><small>TND</small></div>
-          <div className="s">Value × churn × (1 + gravity)</div>
+          {isNum(atTop) && <div className="nv-meter" title={`${pct(atTop, 0)} of the value at risk sits in the ${d.top_zones.length} governorates listed below`}><span style={{ width: `${Math.min(100, atTop)}%` }} /></div>}
+          <div className="s">{isNum(atTop) ? <><b>{pct(atTop, 0)}</b> in the {d.top_zones.length} governorates below</> : 'Value × churn × (1 + gravity)'}</div>
         </div>
         <div>
           <div className="k">Expected churners</div>
           <div className="v"><Proof metric="churn_expected"><Ticker value={n.churn_expected} /></Proof></div>
-          <div className="s">Sum of churn probabilities</div>
+          <div className="s" title="The sum of every customer's churn probability">{isNum(n.churn_rate) ? <><b>{pct(n.churn_rate)}</b> of {num(n.customers)} customers</> : 'Sum of churn probabilities'}</div>
         </div>
         <div>
           <div className="k">Not evaluated<Link href="/trust">Data quality<span className="icon">chevron_right</span></Link></div>
           <div className="v" style={{ color: 'var(--text-2)' }}><Proof metric="not_evaluated"><Ticker value={n.customers - n.measured} /></Proof></div>
-          <div className="s">No QoE yet, never averaged in</div>
+          {isNum(cover) && <div className="nv-meter ink" title={`${pct(cover, 0)} of customers have a QoE measure`}><span style={{ width: `${Math.min(100, cover)}%` }} /></div>}
+          <div className="s">{isNum(cover) ? <><b>{pct(cover, 0)}</b> measured · no QoE yet, never averaged in</> : 'No QoE yet, never averaged in'}</div>
         </div>
       </div>
     </section>
@@ -250,7 +259,7 @@ export default function Executive() {
           </Empty>
         ) : (
           <>
-            <ScoreHero d={d} period={meta?.period} weeks={national ? tl.data?.rows?.map((r) => r.mean_score) : null} />
+            <ScoreHero d={d} period={meta?.period} weeks={national ? tl.data?.rows?.map((r) => r.mean_score) : null} below={national ? tl.data?.rows?.map((r) => r.share_below_65) : null} />
             <Briefing key={JSON.stringify(filters)} items={briefing(d, router, openVerdict)} />
 
             <div className="nv-box">
@@ -277,7 +286,7 @@ export default function Executive() {
                           <td className="num"><BucketChip bucket={z.bucket} share={z.share_below_65} /></td>
                           <td className="num">{num(z.below_65)}</td>
                           <td className="num"><ScoreChip value={z.mean_score} /></td>
-                          {d.top_zones.some((x) => x.trend != null) && <td className="num mono" style={{ color: z.trend < 0 ? 'var(--bad)' : 'var(--good)' }}>{trend(z.trend)}</td>}
+                          {d.top_zones.some((x) => x.trend != null) && <td className="num">{isNum(z.trend) ? <DeltaPill v={z.trend} unit="" /> : '—'}</td>}
                           <td className="num">{tnd(z.priority_tnd)}</td>
                         </tr>
                       ))}
