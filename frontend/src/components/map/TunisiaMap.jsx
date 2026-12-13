@@ -114,6 +114,7 @@ function getCellStatus(r) {
 }
 
 const FLAGGED = ['any', ['to-boolean', ['get', 'congested']], ['to-boolean', ['get', 'hotspot']]];
+const SITE_ZONE_OPACITY = 0.14;
 const STATUS_TEXT = { congested: 'Congested', 'poor-cqi': 'Poor CQI', 'high-load': 'High load', normal: 'Normal', idle: 'Idle', 'no-data': 'No data' };
 const STATUS_CLASS = { congested: 'congested', 'poor-cqi': 'warning', 'high-load': 'warning', normal: 'normal', idle: 'normal', 'no-data': '' };
 const formatNumber = (v, d = 1) => (isNum(v) ? Number(v).toFixed(d) : 'N/A');
@@ -333,9 +334,6 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
       map.addLayer({ id: 'imada-line', type: 'line', source: 'imada', filter: ['==', ['get', 'deleg_id'], '__none__'], paint: { 'line-color': '#f3f3f3', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2, 0.8], 'line-opacity': 0.7, 'line-dasharray': [2, 1.5] } });
       map.addLayer({ id: 'imada-inner', type: 'line', source: 'imada', filter: ['==', ['get', 'deleg_id'], '__none__'], paint: { 'line-color': '#ffffff', 'line-width': 1.4, 'line-opacity': 0.85 } });
       map.addSource('imada-lbl', { type: 'geojson', data: EMPTY });
-      // the zone of the clicked site turns light, so the colours of its sectors read against it
-      map.addSource('site-area', { type: 'geojson', data: EMPTY });
-      map.addLayer({ id: 'site-area', type: 'fill', source: 'site-area', paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.6 } });
       map.addLayer({ id: 'gov-sel', type: 'line', source: 'gov', filter: ['==', ['get', 'gov_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3, 'line-blur': 0.5 } });
       map.addLayer({ id: 'del-sel', type: 'line', source: 'del', filter: ['==', ['get', 'deleg_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3, 'line-blur': 0.5 } });
       map.addLayer({ id: 'part-sel', type: 'line', source: 'part', filter: ['==', ['get', 'pid'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3.5, 'line-blur': 0.5 } });
@@ -459,12 +457,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     if (!ready) return;
     const sel = scope.site ? sites.filter((x) => String(x.id) === scope.site) : [];
     mapRef.current.getSource('sectors').setData(sel.length ? sectorsFc(sel, 1, realSectors) : EMPTY);
-    // its imada when the imadas are loaded, else its delegation
-    const s0 = sel[0];
-    const area = s0 && (imadaGeo?.features.find((f) => f.properties.imada_id === s0.imada_id)
-      || delGeo?.features.find((f) => f.properties.deleg_id === s0.deleg_id));
-    mapRef.current.getSource('site-area').setData(area ? { type: 'FeatureCollection', features: [area] } : EMPTY);
-  }, [ready, sites, realSectors, scope.site, imadaGeo, delGeo]);
+  }, [ready, sites, realSectors, scope.site]);
 
 
   // loading overlay progress
@@ -520,22 +513,26 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     map.setPaintProperty('gov-fill', 'fill-opacity', g
       ? ['case', ['==', ['get', 'gov_id'], g], 0, hov(0.35, 0.15)]
       : partOn ? (scope.part ? ['case', ['==', ['get', partKey], scope.part], hov(0.6, 0.45), 0] : 0) : hov(0.65, 0.45));
-    map.setPaintProperty('del-fill', 'fill-opacity', scope.deleg
+    // the zone of the clicked site keeps its colour, much more transparent, so its sectors read against it:
+    // its imada when the imadas of its delegation are shown, else its delegation
+    const inImada = selected?.imada_id && scope.deleg && selected.deleg_id === scope.deleg;
+    const fade = (key, id, base) => (id ? ['case', ['==', ['get', key], id], SITE_ZONE_OPACITY, base] : base);
+    map.setPaintProperty('del-fill', 'fill-opacity', fade('deleg_id', !inImada && selected?.deleg_id, scope.deleg
       ? ['case', ['==', ['get', 'deleg_id'], scope.deleg], 0, hov(0.5, 0.3)]
-      : hov(0.6, 0.4));
+      : hov(0.6, 0.4)));
     // imadas of the open delegation
     map.setFilter('imada-fill', ['==', ['get', 'deleg_id'], scope.deleg || '__none__']);
     // imada borders across the open governorate; colours and clicks inside the open delegation
     map.setFilter('imada-line', ['==', ['get', 'gov_id'], g || '__none__']);
     map.setFilter('imada-sel', ['==', ['get', 'imada_id'], scope.imada || '']);
     map.setFilter('imada-inner', ['==', ['get', 'deleg_id'], scope.deleg || '__none__']);
-    map.setPaintProperty('imada-fill', 'fill-opacity', scope.imada
-      ? ['case', ['==', ['get', 'imada_id'], scope.imada], 0.08, hov(0.5, 0.3)] : hov(0.6, 0.42));
+    map.setPaintProperty('imada-fill', 'fill-opacity', fade('imada_id', inImada && selected.imada_id, scope.imada
+      ? ['case', ['==', ['get', 'imada_id'], scope.imada], 0.08, hov(0.5, 0.3)] : hov(0.6, 0.42)));
     if (heat) map.moveLayer('cells-heatmap');
     map.setLayoutProperty('cells-heatmap', 'visibility', heat ? 'visible' : 'none');
     ['cells-points', 'cells-labels', 'cells-congested-ring', 'cells-hotspot-pulse', 'sectors-fill', 'sectors-outline', 'sites-selected']
       .forEach((id) => map.setLayoutProperty(id, 'visibility', heat ? 'none' : 'visible'));
-  }, [ready, scope.gov, scope.deleg, scope.imada, scope.site, scope.part, partOn, partKey, viz]);
+  }, [ready, scope.gov, scope.deleg, scope.imada, scope.site, scope.part, partOn, partKey, viz, selected]);
 
   // camera: an opening flight onto Tunisia, then follow the drill-down
   const frameRef = useRef(() => {});
