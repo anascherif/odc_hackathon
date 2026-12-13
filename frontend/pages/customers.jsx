@@ -20,7 +20,7 @@ export default function Customers() {
   const { filters, meta } = useFilters();
   const { ref, preset = '', sort = 'priority', page = '0', below = '1', label } = router.query;
   const scope = Object.fromEntries(SCOPE_KEYS.filter((k) => router.query[k]).map((k) => [k, router.query[k]]));
-  const params = { ...filters, ...scope, preset, sort, score_max: below === '1' ? 65 : undefined, limit: PAGE, offset: Number(page) * PAGE };
+  const params = { ...filters, ...scope, preset, sort, score_max: below === '1' ? 65 : undefined, state: below === '1' && !filters.state ? 'measured' : filters.state || undefined, limit: PAGE, offset: Number(page) * PAGE };
   const q = useApi(router.isReady ? '/customers' : null, params);
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useToast();
@@ -48,7 +48,7 @@ export default function Customers() {
         </div>
         <label className="form-check mb-0">
           <input className="form-check-input" type="checkbox" checked={below === '1'} onChange={(e) => nav({ below: e.target.checked ? '1' : '0', page: undefined })} />
-          <span>Only scores below 65</span>
+          <span>Only measured customers below 65</span>
         </label>
         {Object.keys(scope).length > 0 && (
           <span className="nv-chip" style={{ '--c': '#ff7900' }}>
@@ -71,7 +71,7 @@ export default function Customers() {
                 Ranked by {sort === 'priority' ? <code>{d.rule}</code> : SORTS.find((s) => s[0] === sort)?.[1].toLowerCase()} · <strong style={{ color: 'var(--text)' }}>{num(d.total)}</strong> customers
               </span>
             </div>
-            {d.rows.length === 0 ? <Empty icon="search_off">No customer matches these filters. Untick "Only scores below 65" or clear a filter.</Empty> : (
+            {d.rows.length === 0 ? <Empty icon="search_off">No customer matches these filters. Untick "Only measured customers below 65" or clear a filter.</Empty> : (
               <div className="nv-tablebox">
                 <div className="nv-scroll">
                   <table className="nv-table">

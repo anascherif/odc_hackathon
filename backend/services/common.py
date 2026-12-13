@@ -129,5 +129,7 @@ AGG = """
     round(avg(behaviour), 1)                                        AS mean_behaviour,
     round(100.0 * count(*) FILTER (WHERE state = 'measured') / count(*), 1) AS coverage,
     round(sum(churn_p), 1)                                          AS churn_expected,
+    round(100.0 * avg(churn_p), 2)                                  AS churn_rate,
+    round(1000.0 * sum(complaints_3m) / nullif(count(*), 0), 1)     AS complaints_per_1000,
     round(sum(priority_tnd), 0)                                     AS priority_tnd
 """

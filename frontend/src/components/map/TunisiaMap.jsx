@@ -14,7 +14,18 @@ export const METRICS = [
   { id: 'score', label: 'Score', field: 'mean_score' },
   { id: 'qoe', label: 'QoE', field: 'mean_qoe' },
   { id: 'qos', label: 'QoS', field: 'mean_qos' },
+  { id: 'churn', label: 'Churn', field: 'churn_rate', ranked: true, unit: ' %', title: 'Expected churn rate' },
+  { id: 'complaints', label: 'Contacts', field: 'complaints_per_1000', ranked: true, unit: '', title: 'Contacts per 1,000 customers, 3 months' },
 ];
+const RANK_COLOURS = ['#4caf50', '#ffd54f', '#ff9100', '#ef5350'];
+
+// Churn and contacts have no official grid: zones are coloured by quartile of the zones shown.
+function quartiles(rows, field) {
+  const v = (rows || []).map((r) => r[field]).filter(isNum).sort((a, b) => a - b);
+  if (v.length < 4) return null;
+  const q = (p) => v[Math.floor(p * (v.length - 1))];
+  return [q(0.25), q(0.5), q(0.75)];
+}
 
 const CONFIG = {
   DEFAULT_BEAMWIDTH: 60,
@@ -95,7 +106,13 @@ const formatNumber = (v, d = 1) => (isNum(v) ? Number(v).toFixed(d) : 'N/A');
 const formatThroughput = (kbps) => (!isNum(kbps) ? 'N/A' : kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbps` : `${kbps.toFixed(0)} Kbps`);
 
 // ---------- customer layer ----------
-function colourOf(row, metric) {
+function colourOf(row, metric, scale) {
+  const m = METRICS.find((x) => x.id === metric);
+  if (m.ranked) {
+    const v = row?.[m.field];
+    if (!isNum(v) || !scale) return CONFIG.COLORS.NO_DATA;
+    return RANK_COLOURS[v <= scale[0] ? 0 : v <= scale[1] ? 1 : v <= scale[2] ? 2 : 3];
+  }
   if (!row || !row.measured) return CONFIG.COLORS.NO_DATA;
   if (metric === 'share') return (BUCKETS[row.bucket] || BUCKETS.ne).c;
   const v = row[METRICS.find((m) => m.id === metric).field];
@@ -112,11 +129,13 @@ function bounds(feature) {
 function decorate(fc, rows, key, metric) {
   if (!fc) return EMPTY;
   const byId = new Map((rows || []).map((r) => [String(r.id), r]));
+  const m = METRICS.find((x) => x.id === metric);
+  const scale = m.ranked ? quartiles(rows, m.field) : null;
   return {
     ...fc,
     features: fc.features.map((f) => {
       const row = byId.get(f.properties[key]);
-      return { ...f, properties: { ...f.properties, color: colourOf(row, metric), share: row?.share_below_65 ?? null, below: row?.below_65 ?? 0, measured: row?.measured ?? 0, score: row?.mean_score ?? null } };
+      return { ...f, properties: { ...f.properties, color: colourOf(row, metric, scale), share: row?.share_below_65 ?? null, churn: row?.churn_rate ?? null, contacts: row?.complaints_per_1000 ?? null, below: row?.below_65 ?? 0, measured: row?.measured ?? 0, score: row?.mean_score ?? null } };
     }),
   };
 }
@@ -321,7 +340,8 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
         setHover(isDel ? 'del' : 'gov', isDel ? p.deleg_id : p.gov_id);
         popupRef.current.setLngLat(e.lngLat).setDOMContent(popupNode(p.display_name || p.deleg_name || p.gov_name, p.color,
           Number(p.measured) > 0
-            ? [isDel ? `Governorate: ${p.gov_name}` : 'Governorate', `Below 65: ${formatNumber(p.share)} % (${p.below} of ${p.measured})`, `Mean score: ${formatNumber(p.score, 0)}/100`, 'Click to zoom in']
+            ? [isDel ? `Governorate: ${p.gov_name}` : 'Governorate', `Below 65: ${formatNumber(p.share)} % (${p.below} of ${p.measured})`, `Mean score: ${formatNumber(p.score, 0)}/100`,
+              ...(isNum(p.churn) ? [`Expected churn: ${formatNumber(p.churn, 2)} %`] : []), ...(isNum(p.contacts) ? [`Contacts: ${formatNumber(p.contacts, 0)} per 1,000`] : []), 'Click to zoom in']
             : ['Not evaluated: no measured customer'])).addTo(map);
       });
       map.on('mouseout', () => { setHover(null, null); popupRef.current.remove(); });
@@ -495,7 +515,12 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     return () => { clearTimeout(t); window.removeEventListener('keydown', onKey); };
   }, [full]);
 
-  const zoneLegend = metric === 'share'
+  const mDef = METRICS.find((x) => x.id === metric);
+  const rankScale = mDef.ranked ? quartiles(scope.gov ? delRows : govRows, mDef.field) : null;
+  const fmtR = (v) => `${v < 10 ? v.toFixed(1) : Math.round(v)}${mDef.unit || ''}`;
+  const zoneLegend = mDef.ranked
+    ? (rankScale ? [[RANK_COLOURS[0], `≤ ${fmtR(rankScale[0])}`], [RANK_COLOURS[1], `${fmtR(rankScale[0])} – ${fmtR(rankScale[1])}`], [RANK_COLOURS[2], `${fmtR(rankScale[1])} – ${fmtR(rankScale[2])}`], [RANK_COLOURS[3], `> ${fmtR(rankScale[2])}`], [CONFIG.COLORS.NO_DATA, 'No data']] : [[CONFIG.COLORS.NO_DATA, 'Not enough zones']])
+    : metric === 'share'
     ? Object.values(BUCKETS).map((b) => [b.c, b.label])
     : [['#4caf50', '≥ 90'], ['#9ccc65', '80–90'], ['#ffd54f', '65–80'], ['#ff9100', '50–65'], ['#ef5350', '< 50'], [CONFIG.COLORS.NO_DATA, 'Not evaluated']];
   const loading = !error && (!ready || dataLoading || progress < 100);
@@ -535,7 +560,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
 
       <div className="nv-map-legend">
         <button type="button" className="nv-legend-head" onClick={() => setLegendOpen((v) => !v)}>
-          <span className="caption">{metric === 'share' ? 'Measured customers below 65' : `Mean ${METRICS.find((m) => m.id === metric).label} score`}</span>
+          <span className="caption">{mDef.ranked ? `${mDef.title} · quartiles` : metric === 'share' ? 'Measured customers below 65' : `Mean ${mDef.label} score`}</span>
           <span className="icon" style={{ fontSize: 16 }}>{legendOpen ? 'expand_more' : 'expand_less'}</span>
         </button>
         {legendOpen && (

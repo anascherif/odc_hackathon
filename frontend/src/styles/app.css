@@ -507,3 +507,9 @@ div.nv-proofable { display: block; border-radius: var(--r-lg); }
 .nv-calib i { flex: 1; border-radius: 2px 2px 0 0; min-height: 1px; }
 .nv-calib i.p { background: #ff7900; }
 .nv-calib i.o { background: #4fc3f7; }
+.nv-reason { display: grid; grid-template-columns: 1fr 90px 44px; gap: 10px; align-items: center; margin-bottom: 7px; font-size: 13px; }
+.nv-reason .lbl { display: flex; flex-direction: column; line-height: 1.2; color: var(--text-2); min-width: 0; }
+.nv-reason .lbl small { font-size: 11px; color: var(--muted); }
+.nv-reason .track { height: 6px; border-radius: 99px; background: rgba(255,255,255,.07); }
+.nv-reason .fill { height: 100%; border-radius: 99px; background: #ef5350; }
+.nv-reason strong { text-align: right; font-variant-numeric: tabular-nums; color: #ef9a9a; }

@@ -1,4 +1,6 @@
 """Customer scorecard and target lists. The msisdn hash never leaves this module."""
+import json
+
 from ..deps import query, query_one
 from .common import PRESETS, Filters, grid_label
 
@@ -41,6 +43,11 @@ def card(ref):
     if not c:
         return None
     msisdn = c.pop("msisdn")
+    # Churn model explanation (M2): top features pushing this customer's risk up. Not a cause.
+    try:
+        c["churn_reasons"] = json.loads(c.get("churn_reasons") or "[]")
+    except (TypeError, ValueError):
+        c["churn_reasons"] = []
     # Triage evidence: compare with peers on the same site and with the same device elsewhere
     site_peers = _peer_mean("""SELECT avg(qoe) AS m, count(*) AS n FROM customer_scores
                                WHERE home_site = ? AND msisdn <> ? AND state = 'measured'""",

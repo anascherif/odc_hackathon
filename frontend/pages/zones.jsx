@@ -64,6 +64,8 @@ export default function Zones() {
     { key: 'mean_qoe', label: 'QoE', num: true, render: (r) => <ScoreChip value={r.mean_qoe} /> },
     { key: 'mean_qos', label: 'QoS', num: true, render: (r) => <ScoreChip value={r.mean_qos} /> },
     { key: 'coverage', label: 'Coverage', num: true, render: (r) => pct(r.coverage, 0) },
+    { key: 'churn_rate', label: 'Churn', num: true, render: (r) => (r.churn_rate == null ? '—' : `${r.churn_rate.toFixed(1)} %`) },
+    { key: 'complaints_per_1000', label: 'Contacts / 1,000', num: true, render: (r) => num(r.complaints_per_1000) },
     { key: 'priority_tnd', label: 'Value at risk', num: true, render: (r) => tnd(r.priority_tnd) },
   ];
 

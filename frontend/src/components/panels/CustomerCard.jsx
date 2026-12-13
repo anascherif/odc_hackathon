@@ -35,6 +35,34 @@ function UsageQoE({ c }) {
   );
 }
 
+// Readable names for the churn model's inputs (M2). Unknown ones fall back to the raw name.
+const FEATURES = {
+  flag_facturation: 'Billing issue flag', data_vs_max6: 'Data use vs its 6-month peak', life_time: 'Months as a customer',
+  total_usage_data: 'Data volume', contract_status: 'Contract status', total_in: 'Incoming traffic', total_in_mean6: 'Incoming traffic, 6-month mean',
+  incoming_contacts: 'Contacts to customer care', total_contacts: 'All contacts', flag_30: '30-day inactivity flag', at_risk: 'At-risk line',
+};
+const feat = (f) => FEATURES[f] || f.replace(/_/g, ' ');
+const featValue = (v) => { const n = Number(v); return Number.isFinite(n) ? (Math.abs(n) >= 1000 ? n.toExponential(1) : String(Math.round(n * 100) / 100)) : v; };
+
+/** Top inputs pushing the churn probability up, from the model's explanation. Association, not cause. */
+function ChurnReasons({ reasons }) {
+  if (!reasons?.length) return null;
+  const max = Math.max(...reasons.map((r) => Math.abs(r.push)), 0.001);
+  return (
+    <div className="mt-2">
+      <div className="caption mb-1">Why the churn model flags this line</div>
+      {reasons.map((r) => (
+        <div key={r.feature} className="nv-reason">
+          <span className="lbl" title={r.feature}>{feat(r.feature)}<small>value {featValue(r.value)}</small></span>
+          <div className="track"><div className="fill" style={{ width: `${(100 * Math.abs(r.push)) / max}%` }} /></div>
+          <strong>+{r.push.toFixed(2)}</strong>
+        </div>
+      ))}
+      <div className="caption">Contribution to the model&apos;s score for this line. It shows what the model reacts to, not a proven cause.</div>
+    </div>
+  );
+}
+
 export default function CustomerCard({ customerRef, onClose, onToast }) {
   const q = useApi(`/customers/${encodeURIComponent(customerRef)}`);
   const [dialog, setDialog] = useState(false);
@@ -58,10 +86,13 @@ export default function CustomerCard({ customerRef, onClose, onToast }) {
               <div className="mb-1"><ScoreChip value={c.global} state={c.state} label /></div>
               {c.global != null && c.global_prev != null && <div className="mono" style={{ color: c.global < c.global_prev ? 'var(--bad)' : 'var(--good)', fontWeight: 600 }}>{trend(c.global - c.global_prev)} vs previous month</div>}
               <div className="caption"><span className="icon" style={{ fontSize: 14 }}>location_on</span> {c.ville}, {c.gouvernorat} · {c.home_site}</div>
-              <div className="caption"><span className="icon" style={{ fontSize: 14 }}>devices</span> {c.device_model}</div>
+              {c.device_model && <div className="caption"><span className="icon" style={{ fontSize: 14 }}>devices</span> {c.device_model}</div>}
             </div>
           </div>
           <ScoreParts parts={c.parts} />
+          {c.state === 'measured' && c.behaviour != null && c.qos != null && c.qoe != null && (
+            <div className="caption mono mt-1">= 0.4 × {c.behaviour.toFixed(1)} + 0.2 × {c.qos.toFixed(1)} + 0.4 × {c.qoe.toFixed(1)} = <strong style={{ color: 'var(--text)' }}>{c.global.toFixed(1)}</strong></div>
+          )}
           <UsageQoE c={c} />
 
           {c.promise_gap != null && (
@@ -88,14 +119,15 @@ export default function CustomerCard({ customerRef, onClose, onToast }) {
           <div className="nv-box flat">
             <h3>Value at risk</h3>
             <div className="nv-kv"><span>Churn probability</span><strong>{prob(c.churn_p)}</strong></div>
-            <div className="nv-kv"><span>Value over 12 months</span><strong>{tnd(c.priority.value_12m)}</strong></div>
+            <div className="nv-kv"><span>Value over 12 months{c.value_is_assumed ? <span className="caption"> · assumed price</span> : null}</span><strong>{tnd(c.priority.value_12m)}</strong></div>
             <div className="nv-kv"><span>Gravity (QoE {score(c.qoe)})</span><strong>{c.priority.gravity}</strong></div>
             <div className="nv-kv total"><span>Priority</span><strong>{tnd(c.priority.p_tnd)}</strong></div>
             <div className="caption mt-1">{c.priority.rule}</div>
+            <ChurnReasons reasons={c.churn_reasons} />
           </div>
 
           <div className="mb-3">
-            <h3>Contacts, last 3 months · {c.complaints.length}</h3>
+            <h3>Contacts · {c.complaints.length}</h3>
             {c.complaints.length === 0 ? <Empty icon="volume_off">No contact recorded: a silent customer if the score is low.</Empty> : (
               <table className="nv-table">
                 <thead><tr><th>Date</th><th>Family</th><th>Measurement</th></tr></thead>
