@@ -30,11 +30,11 @@ def list_zones(level, f: Filters):
         rows = [r for r in rows if r["id"] is not None]
     if level == "site":  # coordinates for the map
         pos = {r["site_code"]: r for r in query("""
-            SELECT d.site_code, d.ville, d.latitude, d.longitude, k.prb_load, k.cqi, k.throughput_kbps, k.active_users, k.band, k.tilt
+            SELECT d.site_code, d.ville, d.deleg_id, d.imada_id, d.latitude, d.longitude, k.prb_load, k.cqi, k.throughput_kbps, k.active_users, k.band, k.tilt
             FROM dim_site d LEFT JOIN kpi_site k USING (site_code)""")}
         for r in rows:
             p = pos.get(r["id"], {})
-            for k in ("ville", "latitude", "longitude", "prb_load", "cqi", "throughput_kbps", "active_users", "band", "tilt"):
+            for k in ("ville", "deleg_id", "imada_id", "latitude", "longitude", "prb_load", "cqi", "throughput_kbps", "active_users", "band", "tilt"):
                 r[k] = p.get(k)
     _site_layers(level, rows)
     _contact_layer(id_col, rows, where, params)

@@ -333,6 +333,9 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
       map.addLayer({ id: 'imada-line', type: 'line', source: 'imada', filter: ['==', ['get', 'deleg_id'], '__none__'], paint: { 'line-color': '#f3f3f3', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2, 0.8], 'line-opacity': 0.7, 'line-dasharray': [2, 1.5] } });
       map.addLayer({ id: 'imada-inner', type: 'line', source: 'imada', filter: ['==', ['get', 'deleg_id'], '__none__'], paint: { 'line-color': '#ffffff', 'line-width': 1.4, 'line-opacity': 0.85 } });
       map.addSource('imada-lbl', { type: 'geojson', data: EMPTY });
+      // the zone of the clicked site turns light, so the colours of its sectors read against it
+      map.addSource('site-area', { type: 'geojson', data: EMPTY });
+      map.addLayer({ id: 'site-area', type: 'fill', source: 'site-area', paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.6 } });
       map.addLayer({ id: 'gov-sel', type: 'line', source: 'gov', filter: ['==', ['get', 'gov_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3, 'line-blur': 0.5 } });
       map.addLayer({ id: 'del-sel', type: 'line', source: 'del', filter: ['==', ['get', 'deleg_id'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3, 'line-blur': 0.5 } });
       map.addLayer({ id: 'part-sel', type: 'line', source: 'part', filter: ['==', ['get', 'pid'], ''], paint: { 'line-color': CONFIG.COLORS.CONGESTED, 'line-width': 3.5, 'line-blur': 0.5 } });
@@ -456,7 +459,12 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     if (!ready) return;
     const sel = scope.site ? sites.filter((x) => String(x.id) === scope.site) : [];
     mapRef.current.getSource('sectors').setData(sel.length ? sectorsFc(sel, 1, realSectors) : EMPTY);
-  }, [ready, sites, realSectors, scope.site]);
+    // its imada when the imadas are loaded, else its delegation
+    const s0 = sel[0];
+    const area = s0 && (imadaGeo?.features.find((f) => f.properties.imada_id === s0.imada_id)
+      || delGeo?.features.find((f) => f.properties.deleg_id === s0.deleg_id));
+    mapRef.current.getSource('site-area').setData(area ? { type: 'FeatureCollection', features: [area] } : EMPTY);
+  }, [ready, sites, realSectors, scope.site, imadaGeo, delGeo]);
 
 
   // loading overlay progress
