@@ -1,0 +1,78 @@
+# Every threshold and weight of plan Part F. `source`: brief | team (team proposal) | calibrated (checked on full data).
+# Bands are [good_limit, bad_limit]: for "higher is better" good >= good_limit, bad < bad_limit; for "lower is better"
+# good <= good_limit, bad > bad_limit. The indicator note is 100 × (good + 0.5 × degraded) / eligible (brief).
+
+grid: {very_good: 90, satisfactory: 80, degraded: 65, strongly_degraded: 50, action_threshold: 65, source: brief}
+
+global_weights: {behaviour: 0.4, qos: 0.2, qoe: 0.4, source: brief}
+
+qoe:
+  min_evidence: {data_sessions: 20, voice_calls: 5, source: team}
+  usage_weights:
+    mobile: {data: 50, voice: 30, video: 20}
+    maxbox: {access: 40, data: 40, video: 20}
+    source: team
+  voice:
+    weights: {setup_success: 43, setup_delay: 21, no_drop: 36, source: "brief weights rescaled without MOS"}
+    setup_delay_s: {good: 3, bad: 6, higher_is_better: false, source: brief}
+  data:
+    weights: {throughput: 35, latency: 25, reliability: 25, continuity: 15, source: team}
+    throughput_min_kb: {value: 500, source: team}
+    throughput_ratio: {good: 0.8, bad: 0.5, higher_is_better: true, source: brief}
+    latency_ms: {good: 50, bad: 100, higher_is_better: false, source: brief}
+    loss_pct: {good: 1, bad: 3, higher_is_better: false, source: team}
+    retrans_pct: {good: 2, bad: 5, higher_is_better: false, source: team}
+  video_proxy:
+    weights: {throughput: 60, reliability: 20, latency: 20, source: team}
+    min_kb: {value: 2000, source: team}
+    throughput_kbps: {good: 5000, bad: 2500, higher_is_better: true, source: team}
+  access:
+    weights: {availability: 40, stability: 30, throughput: 30, source: brief}
+    changes_per_day: {good: 2, bad: 6, higher_is_better: false, source: team}
+
+qos:
+  family_weights: {availability: 0.40, saturation: 0.35, coverage: 0.25, source: team}
+  cause_below: {value: 80, source: team}
+  degraded_week_days_below_65: {value: 3, source: team}
+  recurrence_weeks: {value: 4, source: team}
+  kpis:
+    incident_minutes: {family: availability, good: 0, bad: 60, higher_is_better: false, source: team}
+    cssr_pct: {family: availability, good: 98.5, bad: 95, higher_is_better: true, source: team}
+    cssr_speech_pct: {family: availability, good: 98.5, bad: 95, higher_is_better: true, source: team}
+    sgnb_add_sr_pct: {family: availability, good: 98.5, bad: 95, higher_is_better: true, source: team}
+    integrity_pct: {family: availability, good: 100, bad: 80, higher_is_better: true, source: team}
+    dl_prb_load_pct: {family: saturation, good: 50, bad: 70, higher_is_better: false, source: team}
+    dl_user_thr_mbps: {family: saturation, good: 5, bad: 2, higher_is_better: true, source: team}
+    dl_user_thr_kbps: {family: saturation, good: 20000, bad: 10000, higher_is_better: true, source: team}
+    radio_congestion_pct: {family: saturation, good: 0.5, bad: 2, higher_is_better: false, source: team}
+    code_congestion_pct: {family: saturation, good: 0.5, bad: 2, higher_is_better: false, source: team}
+    tch_blocking_pct: {family: saturation, good: 0.5, bad: 2, higher_is_better: false, source: team}
+    avg_cqi: {family: coverage, good: 9, bad: 7, higher_is_better: true, source: team}
+    drop_rate_pct: {family: coverage, good: 0.5, bad: 1.5, higher_is_better: false, source: team}
+    drop_rate_speech_pct: {family: coverage, good: 0.5, bad: 1.5, higher_is_better: false, source: team}
+    intra_ho_sr_pct: {family: coverage, good: 98, bad: 95, higher_is_better: true, source: team}
+    ho_sr_pct: {family: coverage, good: 98, bad: 95, higher_is_better: true, source: team}
+
+behaviour:
+  mobile_weights: {activity: 25, usage_trend: 20, topup_trend: 20, sos_dependence: 10, option_repurchase: 10, complaint_pressure: 15, source: team}
+  maxbox_weights: {activity_billing: 35, usage_trend: 35, complaint_pressure: 30, source: team}
+  trend_ratio: {good: 0.9, bad: 0.6, higher_is_better: true, source: team}
+  sos_share: {good: 0.1, bad: 0.3, higher_is_better: false, source: team}
+  new_customer_max_lifetime: {value: 3, source: team}
+  break_drop: {value: 0.5, months: 2, source: team}
+
+complaints:
+  multi_complainer_contacts_same_type_month: {value: 3, source: brief}
+  unresolved_consecutive_months: {value: 2, source: brief}
+  confirmation_window_days: {value: 7, source: team}
+
+priority:
+  customer_gravity: {qoe_ge_80: 0, qoe_65_80: 0.5, qoe_50_65: 1, qoe_lt_50: 2, source: team}
+  site_gravity: {global_50_65: 1, global_lt_50: 2, source: team}
+  value_months: {value: 12, source: team}
+
+# Maxbox revenue columns are zero on the full BSS file (checked 2026-12-13), so value uses an offer price table.
+maxbox_monthly_price_tnd:
+  "MAXBOX 5G": {value: 89, source: "team assumption, to confirm with the organisers"}
+  "MaxBox 5G Pro": {value: 149, source: "team assumption, to confirm with the organisers"}
+  default: {value: 89, source: "team assumption"}
