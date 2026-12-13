@@ -28,7 +28,7 @@ def show(q: str, r: dict) -> None:
         print("   PENDING APPROVAL:", r["pending_action"])
     if r.get("unsupported_numbers"):
         print("   UNSUPPORTED NUMBERS:", r["unsupported_numbers"])
-    print(f"   provider={r.get('provider')} recorded={r.get('recorded')} {r.get('seconds')}s {r.get('error') or ''}")
+    print(f"   provider={r.get('provider')} written_by={r.get('written_by')} recorded={r.get('recorded')} {r.get('seconds')}s {r.get('error') or ''}")
 
 
 if __name__ == "__main__":

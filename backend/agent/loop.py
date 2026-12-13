@@ -18,7 +18,7 @@ MAX_STEPS = 6
 
 def ask(question: str, record: bool = False, use_cache_on_failure: bool = True) -> dict:
     t0 = time.time()
-    trace, results, ui_actions, proofs, pending = [], [], [], [], None
+    trace, results, ui_actions, proofs, pending, says = [], [], [], [], None, []
     try:
         llm = provider()
         messages = llm.start(question)
@@ -39,18 +39,26 @@ def ask(question: str, record: bool = False, use_cache_on_failure: bool = True) 
                     if out.get("proof"):
                         proofs.append({"tool": call["name"], **out["proof"]})
                     pending = out.get("pending_action") or pending
+                    if out.get("say"):
+                        says.append(out["say"])
                 llm.add_results(messages, batch)
                 continue
             answer = turn.text
-            bad = guard.unsupported_numbers(answer, results)
-            if bad and not retried:
+            blocked = (not answer) or "blocked by our content filters" in answer
+            bad = [] if blocked else guard.unsupported_numbers(answer, results + says)
+            if (blocked or bad) and not retried:
                 retried = True
-                llm.add_user(messages, "These numbers are not in the tool results: " + ", ".join(bad[:8])
-                             + ". Rewrite the answer using only figures the tools returned, or call a tool to get them.")
+                llm.add_user(messages, ("Your last message was empty. " if blocked else "These numbers are not in the tool results: " + ", ".join(bad[:8]) + ". ")
+                             + "Call the right tool if you have not, then answer in English using only figures the tools returned.")
                 continue
             break
+        # safety net: if the model still gives nothing usable, answer with the sentences the tools wrote themselves
+        fallback = False
+        if says and ((not answer) or "blocked by our content filters" in answer or guard.unsupported_numbers(answer, results + says)):
+            answer, fallback = " ".join(says), True
         response = {"answer": answer, "trace": trace, "ui_actions": ui_actions, "pending_action": pending, "proof": proofs,
-                    "provider": llm.name, "recorded": False, "unsupported_numbers": guard.unsupported_numbers(answer, results),
+                    "provider": llm.name, "recorded": False, "written_by": "tool templates" if fallback else "language model",
+                    "unsupported_numbers": guard.unsupported_numbers(answer, results + says),
                     "seconds": round(time.time() - t0, 1)}
         if record:
             cache.save(question, response)
