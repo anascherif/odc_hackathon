@@ -8,7 +8,7 @@ import ActionDialog from '@/components/ui/ActionDialog';
 
 const range = (r, f = num) => (r.low === r.high ? f(r.mid) : `${f(r.low)}–${f(r.high)}`);
 const months = (v) => (v == null ? 'no gain' : v > 120 ? 'over 10 years' : v < 1 ? 'under a month' : `${Math.round(v)} months`);
-const FIX_ICONS = { load_rebalancing: 'swap_horiz', neighbor_optimization: 'hub', tilt: 'settings_input_antenna', add_band: 'add_circle', add_sector: 'cell_tower' };
+const FIX_ICONS = { load_rebalancing: 'swap_horiz', neighbor_optimization: 'hub', neighbour_optimisation: 'hub', tilt: 'settings_input_antenna', add_band: 'add_circle', add_sector: 'cell_tower' };
 
 function KpiRow({ label, before, after, unit = '', better = 'down', digits = 1 }) {
   const delta = after - before;
@@ -44,12 +44,18 @@ function Result({ r: initial, site, onToast }) {
   return (
     <>
       <ErrorAlert error={error} />
-      <h3 className="mt-3">Network, busy hour</h3>
+      <h3 className="mt-3">{r.engine === 'cells' ? 'Network, 4G cells (22 Nov – 10 Dec)' : 'Network, busy hour'}{r.engine === 'cells' && <span className="nv-m7">per cell</span>}</h3>
       <KpiRow label="PRB load" before={n.before.prb_load} after={n.after.prb_load} unit=" %" />
       <KpiRow label="CQI" before={n.before.cqi} after={n.after.cqi} better="up" />
       <KpiRow label="Throughput" before={n.before.throughput_mbps} after={n.after.throughput_mbps} unit=" Mb/s" better="up" />
-      <KpiRow label="Site health" before={n.before.health} after={n.after.health} better="up" />
-      <div className="caption">{n.before.issue} → {n.after.issue} · {n.band}, tilt {n.tilt}° · confidence {Math.round(r.confidence * 100)} %</div>
+      <KpiRow label={n.health_label || 'Site health'} before={n.before.health} after={n.after.health} better="up" />
+      <div className="caption">
+        {n.before.issue} → {n.after.issue}
+        {n.cells && ` · fix applied to ${n.cells.in_scope} of ${n.cells.total} 4G cells`}
+        {n.band && ` · ${n.band}`}{n.tilt != null && `, tilt ${n.tilt}°`}
+        {r.confidence != null && ` · confidence ${Math.round(r.confidence * 100)} %`}
+        {n.ranges && ` · network score after ${n.ranges.network_score_after[0]}–${n.ranges.network_score_after[1]}`}
+      </div>
 
       {r.transfer?.notes && (
         <>
@@ -62,10 +68,11 @@ function Result({ r: initial, site, onToast }) {
       )}
 
       <h3 className="mt-3">Customers</h3>
-      <div className="nv-figs" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginTop: 0 }}>
-        <div><div className="caption">Below 65 now</div><div className="fig" style={{ color: 'var(--bad)' }}>{num(c.below_65_now)}</div><div className="caption">{c.network_below_65} network verdict</div></div>
+      <div className="nv-figs" style={{ gridTemplateColumns: `repeat(${c.improved ? 4 : 3}, 1fr)`, marginTop: 0 }}>
+        <div><div className="caption">{c.basis === 'QoE' ? 'QoE below 65 now' : 'Below 65 now'}</div><div className="fig" style={{ color: 'var(--bad)' }}>{num(c.below_65_now)}</div><div className="caption">{c.network_below_65} network verdict</div></div>
         <div><div className="caption">Below 65 after</div><div className="fig">{range(c.below_65_after)}</div><div className="caption">of {num(c.measured)} measured</div></div>
         <div><div className="caption">Lifted above 65</div><div className="fig" style={{ color: 'var(--good)' }}>{range(c.helped)}</div><div className="caption">of {c.network_below_65} reachable</div></div>
+        {c.improved && <div><div className="caption">QoE improved</div><div className="fig" style={{ color: '#81d4fa' }}>{range(c.improved)}</div><div className="caption">+{c.qoe_gain_helped?.[0]}–{c.qoe_gain_helped?.[1]} pts each</div></div>}
       </div>
 
       <h3>Money</h3>

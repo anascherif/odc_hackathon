@@ -11,7 +11,7 @@ M=/home/ubuntu/nv_data/marts
 FILES=""
 for t in agg_zone behaviour_month churn_scores complaint_check customer_device customer_scores customer_qoe \
          device_effects dim_cell dim_customer dim_site priority_customers priority_sites qos_site_day \
-         qos_site_week rca_site_day silent_sufferers site_quadrant triage qoe_refs; do
+         qos_site_week rca_site_day silent_sufferers site_quadrant triage qoe_refs customer_cell_rat; do
   FILES="$FILES odc-data:$M/$t.parquet"
 done
 scp -q -l 200000 $FILES data/marts/
@@ -26,3 +26,8 @@ echo "Copied to data/marts. Start the API with: DATA_MODE=real python -m uvicorn
 # plus the per-cell means of the nine 4G inputs of the M7 model (columns m_<kpi>).
 # Built with the workspace's DuckDB (/home/ubuntu/.venvs/odc-hackathon/bin/python) into /tmp, then copied:
 #   scp odc-data:/tmp/kpi_site.parquet data/marts/kpi_site.parquet
+#
+# kpi_cell_window (the per-cell twin, simulation/twin_cells.py): per 4G cell, the mean of the eleven KPIs the
+# B6 engine reads over the SmartCare window (22 Nov - 10 Dec), joined to its site through dim_cell. Built the
+# same way on the workspace into /tmp/kpi_cell_window.parquet, then copied to data/marts/.
+

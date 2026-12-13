@@ -1,0 +1,108 @@
+# Every threshold and weight used by the scores. No number lives in the formula code.
+# source: brief = the brief's example; team = the team's proposal (the organisers' dictionary is not in the lot);
+#         data  = set from the distribution measured on the full files.
+
+grid:                       # score /100 -> label (the brief's grid); action threshold below 65
+  very_good: 90
+  satisfactory: 80
+  degraded: 65
+  strongly_degraded: 50
+
+global_weights: {behaviour: 0.4, qos: 0.2, qoe: 0.4}      # source: brief
+
+qoe:
+  min_sessions: 20          # data sessions needed to score a usage (source: team)
+  min_calls: 5              # calls needed to score voice (source: team)
+  usage_weights:
+    mobile: {data: 50, voice: 30, video: 20}
+    maxbox: {access: 40, data: 40, video: 20}
+  data:                     # browsing and other data sessions
+    weights: {throughput: 35, latency: 25, reliability: 25, continuity: 15}
+    throughput:
+      min_traffic_kb: 500   # smaller sessions do not measure speed (source: team)
+      good_ratio: 0.8       # share of the reference (source: brief)
+      degraded_ratio: 0.5
+    latency_rtt_ms: {good: 50, degraded: 100}              # source: brief, applied to round-trip time
+    reliability:
+      loss_pct: {good: 1, degraded: 3}                     # source: team
+      retrans_pct: {good: 2, degraded: 5}
+  video:                    # sessions whose service type is Video Streaming
+    weights: {throughput: 50, no_stall: 20, reliability: 15, latency: 15}
+    throughput_kbps: {min_traffic_kb: 2000, good: 5000, degraded: 2500}   # HD / SD (source: team)
+    stalls: {good: 0, degraded: 1}                         # stalls in the session (source: team)
+  access:                   # Maxbox access proxy (source: brief's weights)
+    weights: {availability: 40, stability: 30, throughput: 30}
+    stability_cells_per_day: {good: 2, degraded: 4}        # a fixed box should stay on its cell (source: team)
+  voice:                    # brief's weights without audio quality, kept in proportion
+    weights: {setup: 43, delay: 21, no_drop: 36}
+    delay_ms: {good: 3000, degraded: 6000}                 # source: brief
+
+qos:                        # network score per cell and site (plan Part F2). source: team, until the organisers' dictionary arrives
+  family_weights: {availability: 40, saturation: 35, coverage: 25}
+  cause_below: 80           # a family is named as probable cause when its note is under this
+  degraded_below: 65        # a site-day or site-week counts as degraded under this score
+  degraded_days_per_week: 3
+  incident_minutes: {good: 0, degraded: 60}
+  # per technology: [family, column, good, degraded, higher_is_better]
+  kpis:
+    4g:
+      weight: avg_rrc_users
+      rules:
+        - [availability, cssr_pct, 98.5, 95, true]
+        - [availability, integrity_pct, 100, 80, true]
+        - [saturation, dl_prb_load_pct, 50, 70, false]
+        - [saturation, dl_user_thr_mbps, 5, 2, true]
+        - [coverage, avg_cqi, 9, 7, true]
+        - [coverage, drop_rate_pct, 0.5, 1.5, false]
+        - [coverage, intra_ho_sr_pct, 98, 95, true]
+    5g:
+      weight: avg_nsa_users
+      rules:
+        - [availability, sgnb_add_sr_pct, 98.5, 95, true]
+        - [availability, integrity_pct, 100, 80, true]
+        - [saturation, dl_prb_load_pct, 50, 70, false]
+        - [saturation, dl_user_thr_kbps, 20000, 10000, true]
+        - [coverage, avg_cqi, 9, 7, true]
+        - [coverage, drb_drop_rate_pct, 3.4, 8.5, false]      # source: data (about P50 and P85 of cell-days)
+    3g:
+      weight: avg_hsdpa_users
+      rules:
+        - [availability, integrity_pct, 100, 80, true]
+        - [saturation, radio_congestion_pct, 0.5, 2, false]
+        - [saturation, code_congestion_pct, 0.5, 2, false]
+        - [saturation, hsdpa_user_thr_kbps, 1500, 700, true]   # source: data
+    2g:
+      weight: speech_traffic_erl
+      rules:
+        - [availability, cssr_speech_pct, 98.5, 95, true]
+        - [availability, integrity_pct, 100, 80, true]
+        - [saturation, tch_blocking_pct, 0.5, 2, false]
+        - [coverage, drop_rate_speech_pct, 0.5, 1.5, false]
+        - [coverage, ho_sr_pct, 98, 95, true]
+
+behaviour:                  # plan Part F3. Trends compare the last 3 months with the 3 months before.
+  trend_ratio: {good: 0.9, degraded: 0.6}                  # source: team
+  sos_share: {good: 0.1, degraded: 0.3}                    # SOS credit bought / top-ups (source: team)
+  mobile_weights: {activity: 25, usage: 20, recharge: 20, sos: 10, options: 10, complaints: 15}
+  maxbox_weights: {activity: 35, usage: 35, complaints: 30}   # top-up, SOS and revenue columns are empty for Maxbox
+  multi_complainer_contacts: 3                             # contacts in one month (source: brief)
+value:
+  terciles: [0.3333, 0.6667]                               # value segment inside each product line
+
+triage:                     # plan idea 2. source: team
+  bad_qoe: 65               # a customer is triaged when their QoE is under this
+  min_peers: 20             # other customers on the same cells needed for a verdict
+  peers_bad_below: 70       # peers' QoE under this -> the place is the problem
+  qos_bad_below: 80         # customer's network score under this -> network
+  device_min_customers: 50
+  device_min_sites: 10
+  device_shrink: 20         # pseudo-count pulling small device samples towards zero
+  device_effect_below: -6   # shrunk mean gap to same-cell peers, in QoE points
+
+insights:                   # plan ideas 5 and 6. source: team
+  silent_months_without_contact: 3
+  silent_churn_rank_pct: 0.667          # churn risk in the top third of the product line
+  complaint_lookback_days: 7            # "the customer was right": measurements in the days before the contact
+  confirmed_qoe_below: 65
+  confirmed_qos_below: 80
+  quadrant: {qos_green_from: 85, pain_share_from: 0.15, min_customers: 20}

@@ -14,7 +14,7 @@ TRANSFER is a placeholder until the KPI → QoE model (task M7) is trained.
 """
 import json
 
-from backend.deps import ROOT, config, query, query_one
+from backend.deps import DATA_MODE, ROOT, config, query, query_one
 
 from . import simulator as sim
 
@@ -166,6 +166,8 @@ DEFAULT_TILT = 4  # degrees, used when the data has no tilt for the site (stated
 
 
 def simulate(site_code, fix_id, cost_tnd=None):
+    if _cells_engine_ready():
+        return _from_cells(site_code, fix_id, cost_tnd)
     fixes = {f["id"]: f for f in config("fix_catalog")["fixes"]}
     if fix_id not in fixes:
         raise ValueError(f"Unknown fix {fix_id}")
@@ -231,9 +233,79 @@ def simulate(site_code, fix_id, cost_tnd=None):
     }
 
 
+# ---------------------------------------------------------------- per-cell engine (B6) in real mode
+def _cells_engine_ready():
+    """Mindctrll's per-cell twin needs the per-cell window KPIs, sessions per cell and the M7 models."""
+    if DATA_MODE != "real":
+        return False
+    d = ROOT / "data"
+    need = [d / "marts" / "kpi_cell_window.parquet", d / "marts" / "customer_cell_rat.parquet",
+            d / "models" / "transfer" / "transfer_4g_throughput.joblib", ROOT / "config" / "ai" / "fix_catalog.yaml"]
+    return all(p.exists() for p in need) and bool(_m7()["models"])
+
+
+def _from_cells(site_code, fix_id, cost_tnd=None):
+    """Run the B6 engine and map its result to the panel's shape (same fields as the site-level twin)."""
+    from . import twin_cells as tc
+    h = tc.simulate(site_code, fix_id, cost_tnd)
+    cat = tc._cfg()[0]["fixes"]
+    f = cat.get(fix_id, {})
+    fix = {"id": fix_id, "name": f.get("label", fix_id), "description": "", "capex": f.get("capex", False),
+           "cause": None, "recovery": f.get("recovery"), "spread": None}
+    if "error" in h:
+        return {"site": site_code, "fix": fix, "label": "Simulation, hypothesis", "blocked": [h["error"]], "warnings": [],
+                "cost_tnd": float(cost_tnd if cost_tnd is not None else f.get("cost_tnd", 0)), "customers": {"helped": {"low": 0, "mid": 0, "high": 0}}}
+    b, a, k = h["before"], h["after"], h["site_kpis"]
+    lo_hi = lambda r: {"low": r[0], "mid": round((r[0] + r[1]) / 2), "high": r[1]}
+    lifted = lo_hi(h["customers_brought_above_65_range"])
+    value = {"low": round(h["value_exposed_tnd_per_year_range"][0]), "high": round(h["value_exposed_tnd_per_year_range"][1])}
+    value["mid"] = round((value["low"] + value["high"]) / 2)
+    cost = h["fix_cost_tnd"]
+    pay = {x: (round(cost / (value[x] / 12), 1) if value[x] > 0 else None) for x in value}
+    qos_b = b["network_score"]["qos"]
+    qos_a = a["network_score_range"]
+    share_5g = h["not_estimated"]["share_of_site_sessions_on_5g"]
+    warnings = []
+    if share_5g >= 0.3:
+        warnings.append(f"{round(100 * share_5g)} % of this site's sessions are on 5G: no gain is counted for them "
+                        "(no measurable link between KPIs and 5G session quality).")
+    return {
+        "site": site_code, "fix": fix, "label": "Simulation, hypothesis", "blocked": [], "warnings": warnings,
+        "engine": "cells",
+        "confidence": None,
+        "network": {"before": {"prb_load": round(k["prb_before"], 1), "cqi": round(k["cqi"], 1), "throughput_mbps": round(k["thr_before"], 1),
+                               "health": qos_b, "issue": f"saturation note {b['network_score'].get('saturation')}"},
+                    "after": {"prb_load": round(k["prb_after_range"][0], 1), "cqi": round(k["cqi"], 1), "throughput_mbps": round(k["thr_after_range"][1], 1),
+                              "health": qos_a[1], "issue": f"saturation note {a['saturation_note_range'][1]}"},
+                    "health_label": "Network score", "band": None, "tilt": None, "health_gain": round(qos_a[1] - qos_b, 1),
+                    "ranges": {"prb_after": [round(x, 1) for x in k["prb_after_range"]], "network_score_after": qos_a},
+                    "cells": {"total": h["cells_4g"], "in_scope": h["cells_in_scope"]}},
+        "customers": {"measured": b["customers_measured"], "below_65_now": b["customers_qoe_below_65"],
+                      "network_below_65": int(b["unhappy_by_probable_verdict"].get("network", 0)),
+                      "below_65_after": {"low": a["customers_qoe_below_65_range"][0], "mid": round(sum(a["customers_qoe_below_65_range"]) / 2),
+                                         "high": a["customers_qoe_below_65_range"][1]},
+                      "helped": lifted, "qoe_gain_helped": h["mean_qoe_gain_of_helped_range"],
+                      "improved": lo_hi(h["customers_helped_range"]), "basis": "QoE"},
+        "value_protected_tnd": value, "value_basis": "value_lifted",
+        "value_label": "Value of the customers brought above 65, per year", "gate_a": h["not_estimated"]["churn"],
+        "cost_tnd": cost, "cost_is_assumption": True,
+        "payback_months": {"low": pay["high"], "mid": pay["mid"], "high": pay["low"]},
+        "plausibility": {"valid": True, "score": 100, "reasons": []},
+        "transfer": {"source": "M7 per cell, weighted by each customer's sessions", "qoe_delta": round(sum(h["mean_qoe_gain_of_helped_range"]) / 2, 2)},
+        "assumptions": [h["method"] + ".", f"Range: {h['range_meaning']} (reference recovery {round(100 * h['recovery_rate_reference'])} %).",
+                        f"Only 4G sessions gain; {round(100 * share_5g)} % of the site's sessions are 5G and are not estimated.",
+                        "A network fix does not help customers whose problem is probably the device or on the customer side.",
+                        h["not_estimated"]["churn"].capitalize() + ".", "The fix cost is an assumption: edit it."],
+    }
+
+
 def plan(site_code):
     """All five fixes for a site, and the cheapest one that works."""
-    results = [simulate(site_code, f["id"]) for f in config("fix_catalog")["fixes"]]
+    if _cells_engine_ready():
+        from . import twin_cells as tc
+        results = [_from_cells(site_code, f["fix"]) for f in tc.fixes()]
+    else:
+        results = [simulate(site_code, f["id"]) for f in config("fix_catalog")["fixes"]]
     ok = [r for r in results if not r["blocked"]]
     recommended, reason = None, None
     if ok:
@@ -246,7 +318,14 @@ def plan(site_code):
                 best = min(works, key=lambda r: r["cost_tnd"])
                 reason = f"Cheapest fix that lifts at least half of the {target} network-impacted customers above 65."
             else:
-                best = max(ok, key=lambda r: (r["customers"]["helped"]["mid"], -r["cost_tnd"]))
-                reason = "No fix lifts half of the network-impacted customers; this one helps the most."
+                imp = lambda r: r["customers"].get("improved", {}).get("mid", 0)
+                best = max(ok, key=lambda r: (r["customers"]["helped"]["mid"], imp(r), r["network"].get("health_gain", 0), -r["cost_tnd"]))
+                if best["customers"]["helped"]["high"] == 0 and imp(best) > 0:
+                    reason = (f"No fix brings a customer back above 65 here; {best['fix']['name'].lower()} improves the QoE of the most "
+                              f"customers ({imp(best)}) and the network score, at the lowest cost among them.")
+                elif best["customers"]["helped"]["high"] == 0:
+                    reason = "No fix measurably improves these customers' QoE: look at devices, offers or 5G instead."
+                else:
+                    reason = "No fix lifts half of the network-impacted customers; this one helps the most."
             recommended = best["fix"]["id"]
     return {"site": site_code, "recommended": recommended, "reason": reason, "fixes": results}
