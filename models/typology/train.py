@@ -87,30 +87,40 @@ def main(argv: list[str]) -> None:
     fam_pred = [fam_top[families[i]] for i in pf.argmax(1)]
     results["family_then_top_code"] = float(f1_score(truth, fam_pred, average="weighted"))
     results["family_accuracy"] = float((pf.argmax(1) == yf).mean())
-    # direct model on codes, a few sizes
+    # direct model on codes: a few sizes, several seeds each, and their average.
+    # With 549 rows a single fit moves by about 0.01 from one seed to the next, so the blend is the safer answer.
+    configs = [(4, 80), (7, 120), (7, 250), (15, 150)]
+    seeds = (7, 11, 23)
     best = ("family_then_top_code", results["family_then_top_code"], None)
-    for leaves, rounds in [(4, 80), (7, 120), (7, 250), (15, 150)]:
+    blend = np.zeros((len(tr), len(targets)))
+    for leaves, rounds in configs:
         p = np.zeros((len(tr), len(targets)))
-        for a, b in folds:
-            present = np.unique(y[a])
+        for a_, b_ in folds:
+            present = np.unique(y[a_])
             remap = {c: i for i, c in enumerate(present)}
-            q = fit_predict(tr.iloc[a][feats], np.array([remap[v] for v in y[a]]), tr.iloc[b][feats], len(present), leaves, rounds)
-            p[np.ix_(b, present)] = q
-        pred = [rare_answer[targets[i]] for i in p.argmax(1)]
-        s = float(f1_score(truth, pred, average="weighted"))
-        results[f"direct_leaves{leaves}_rounds{rounds}"] = s
-        if s > best[1]:
-            best = (f"direct_leaves{leaves}_rounds{rounds}", s, (leaves, rounds))
+            ya = np.array([remap[v] for v in y[a_]])
+            q = np.mean([fit_predict(tr.iloc[a_][feats], ya, tr.iloc[b_][feats], len(present), leaves, rounds, sd) for sd in seeds], axis=0)
+            p[np.ix_(b_, present)] = q
+        blend += p / len(configs)
+        s_ = float(f1_score(truth, [rare_answer[targets[i]] for i in p.argmax(1)], average="weighted"))
+        results[f"direct_leaves{leaves}_rounds{rounds}_3seeds"] = s_
+        if s_ > best[1]:
+            best = (f"direct_leaves{leaves}_rounds{rounds}_3seeds", s_, [(leaves, rounds)])
+    s_ = float(f1_score(truth, [rare_answer[targets[i]] for i in blend.argmax(1)], average="weighted"))
+    results["blend_of_all_sizes"] = s_
+    # prefer the blend unless a single size is clearly better
+    if s_ >= best[1] - 0.005:
+        best = ("blend_of_all_sizes", s_, configs)
     print("out-of-fold weighted F1:")
     for k, v in results.items():
-        print(f"  {k:32s} {v:.4f}")
+        print(f"  {k:36s} {v:.4f}")
     print(f"chosen: {best[0]}")
 
     if best[2] is None:
         p_te = fit_predict(tr[feats], yf, te[feats], len(families), 7, 120)
         codes = [fam_top[families[i]] for i in p_te.argmax(1)]
     else:
-        p_te = fit_predict(tr[feats], y, te[feats], len(targets), *best[2])
+        p_te = np.mean([fit_predict(tr[feats], y, te[feats], len(targets), lv, rd, sd) for lv, rd in best[2] for sd in seeds], axis=0)
         codes = [rare_answer[targets[i]] for i in p_te.argmax(1)]
     sub = pd.DataFrame({"contact_id": te["contact_id"].values, "typologie": codes})
     card = {"task": "T2 typology", "train_rows": int(len(tr)), "codes_in_train": int(tr["code"].nunique()),
