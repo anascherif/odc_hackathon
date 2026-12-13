@@ -26,7 +26,8 @@ def groups(cols: list[str]) -> dict[str, list[str]]:
     return {"base": base, "network": net, "families": fam, "site_context": ctx, "long_lags": lag}
 
 
-def run(tr, te, feats, params=PARAMS, seeds=(7,)):
+def run(tr, te, feats, params=None, seeds=(7,)):
+    params = params or {**PARAMS, "learning_rate": 0.08, "max_bin": 127}
     p = np.zeros(len(te))
     its = []
     for s in seeds:
@@ -42,7 +43,8 @@ def main() -> None:
     train_ids = set(pd.read_parquet(paths.SLIM / "task_churn_train.parquet")["msisdn"])
     cols = [c for c in df.columns if c not in DROP]
     g = groups(cols)
-    lab = df[df["label_next"].notna()]
+    # only lines that can churn next month are modelled; the others get score 0 (their churn rate is exactly 0)
+    lab = df[df["label_next"].notna() & (df["at_risk"] == 1)]
     variants = {
         "base": g["base"],
         "all": cols,
@@ -63,13 +65,13 @@ def main() -> None:
             keep[(key, name)] = (b_te["label_next"].values, p)
             print(f"[{key}] {name:24s} B(Oct)={ap_b:.4f} A(Sep)={ap_a:.4f} feats={len(feats)} rounds={it}", flush=True)
         # training also on the panel after the target month (train customers have October and November rows)
-        fut = df[(df["ligne_pdt"] == line) & (df["as_of"] == 202609) & df["label_next"].notna()]
+        fut = lab[(lab["ligne_pdt"] == line) & (lab["as_of"] == 202609)]
         ap, _, _ = run(pd.concat([a_tr, fut]), a_te, cols)
         out[key]["all + later panel (test on Sep)"] = {"A_sep": round(ap, 4)}
         print(f"[{key}] all + later panel        A(Sep)={ap:.4f}", flush=True)
         for tag, over in {"leaves127_min100": dict(num_leaves=127, min_data_in_leaf=100),
                           "leaves15_min400": dict(num_leaves=15, min_data_in_leaf=400)}.items():
-            ap_b, _, it = run(b_tr, b_te, cols, {**PARAMS, **over})
+            ap_b, _, it = run(b_tr, b_te, cols, {**PARAMS, "learning_rate": 0.08, "max_bin": 127, **over})
             out[key][f"all | {tag}"] = {"B_oct": round(ap_b, 4), "rounds": it}
             print(f"[{key}] all | {tag:19s} B(Oct)={ap_b:.4f} rounds={it}", flush=True)
         ap5, p5, _ = run(b_tr, b_te, cols, seeds=(7, 11, 23))
