@@ -44,7 +44,6 @@ Three rules hold everywhere:
 | Place | What runs there | What never goes there |
 |---|---|---|
 | EC2 workspace | Pipeline, model training, backend, frontend server, the notebook | — |
-| GPU workspace (only while needed) | Fine-tuning the complaint encoder | The app |
 | Laptops | Writing code, coding agents, the browser (through an SSH tunnel) | Raw data, Parquet tables, model files |
 | GitHub (`anascherif/odc_hackathon`, private) | Code, docs, config, small reference files | Any data, any credential, submissions |
 | Organisers' hub | The four task submission files | — |
@@ -115,7 +114,7 @@ Batch jobs in `pipeline/`, each one a Python module with a `main()` that reads t
 | `quality_report` | Check | Volumes, missing values, duplicates, join rates in both directions |
 | `model_cards` | Model | Split dates, test-period metrics, calibration, feature list |
 
-Complaint text stays in `data/slim/complaints_text/` and is read only by the complaint classifier. It is never copied into a table the backend can reach.
+The lot contains no complaint text (the organisers removed it on 13 December). Contact families and typologies are labels: from the CRM where filled, from the task training files, otherwise predicted.
 
 **`customer_ref`.** The raw key is `MSI` + a 40-character hash. For the UI and the agent, each customer also gets a short stable reference (`C-` + six digits, assigned in `dim_customer`). Search accepts both.
 
@@ -126,9 +125,9 @@ Training scripts in `models/`, each with `train.py` (writes a model file and a m
 | Model | Feeds |
 |---|---|
 | Churn (mobile, Maxbox) | `customer_scores.churn_p`, reasons, twin step 6, task T1 |
-| Complaint classifier | `complaints.category` and `family`, task T3 |
-| Contact reason | Predicted complaint type, `cx_kpi_pred`, task T4 |
-| Segmentation | `customer_scores.segment`, task T5 |
+| Contact reason | `complaints.family`, predicted complaint type, `cx_kpi_pred`, task T3 |
+| Typology | `complaints.category` (mobile), task T2 |
+| Segmentation | `customer_scores.segment`, task T4 |
 | KPI → QoE transfer | Digital twin step 3 |
 | Degradation forecast | `forecast_site_day`, timeline band |
 | Trajectory profiles, bad starts | `trajectories`, `bad_starts` |

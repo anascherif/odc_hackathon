@@ -7,11 +7,11 @@ What the project uses, why, and where each choice comes from. "Reference" means 
 | Layer | Choice |
 |---|---|
 | Data pipeline | Python 3.12, DuckDB, Parquet (zstd) |
-| Models | LightGBM, scikit-learn; PyTorch on the GPU workspace for the text encoder |
+| Models | LightGBM, scikit-learn |
 | Backend | FastAPI, DuckDB (read-only), SQLite for user-created records |
 | Agent | Gemini API with function calling; Amazon Bedrock (Nova Lite) as the second provider |
 | Frontend | Next.js (pages router), React, Boosted (Orange's Bootstrap), MapLibre GL, Chart.js |
-| Infrastructure | One EC2 workspace, one optional GPU workspace, GitHub, SSH tunnel |
+| Infrastructure | One EC2 workspace, GitHub, SSH tunnel |
 
 ## Data pipeline
 
@@ -31,13 +31,11 @@ What the project uses, why, and where each choice comes from. "Reference" means 
 | Tool | Status | Used for |
 |---|---|---|
 | LightGBM | To install (`pip`) | Churn, contact reason, segmentation risk, KPI → QoE transfer, forecast (quantile objective), predictive KPIs. Supports monotone constraints and gives per-row contributions with `pred_contrib=True` |
-| scikit-learn 1.7.0 | Workspace, reference | TF-IDF and linear models for complaints, calibration (isotonic), clustering, metrics |
-| PyTorch 2.8, CUDA 12.6 | GPU workspace | Fine-tuning a small multilingual encoder for the complaint task |
-| Hugging Face `transformers` | To install on the GPU workspace | Loading and fine-tuning the encoder. Check first that model weights can be downloaded from the workspace |
+| scikit-learn 1.7.0 | Workspace, reference | Calibration (isotonic), clustering, linear baselines, metrics |
 | joblib | Reference | Saving models |
 | Jupyter | Workspace | The submission notebook |
 
-**Rules.** Every model is split by time and publishes its test-period score. The complaint model stays under 1 billion parameters and uses no LLM API, embeddings included.
+**Rules.** Every model is split by time (or by customer where the task says customers never overlap) and publishes its test score.
 
 ## Backend
 
@@ -60,7 +58,7 @@ What the project uses, why, and where each choice comes from. "Reference" means 
 
 No agent framework. The loop is about a hundred lines and the tools are plain Python functions; a framework would add a dependency without removing work.
 
-`amazon.titan-embed-text-v2:0` is available but not used: nothing in the plan needs embeddings, and it must not be applied to complaint text.
+`amazon.titan-embed-text-v2:0` is available but not used: nothing in the plan needs embeddings.
 
 ## Frontend
 
@@ -80,8 +78,8 @@ No agent framework. The loop is about a hundred lines and the tools are plain Py
 
 | Item | Choice | Note |
 |---|---|---|
-| Data workspace | `r6i.2xlarge` (8 vCPU, 64 GB), 150 GiB disk | Recommended. The current `t3.medium` (2 vCPU, 4 GB) cannot hold the pipeline; see `plan.md`, Part G |
-| GPU workspace | `g4dn.xlarge` (NVIDIA T4) | Only while training the complaint encoder; stop it afterwards |
+| Data workspace | `r6i.2xlarge` (8 vCPU, 64 GB), 150 GiB disk | Launched on 13 December as `we-are-back-data` (SSH host `odc-data`). The first `t3.medium` stays up for light work |
+| GPU workspace | Not used | The text task that needed it was withdrawn by the organisers on 13 December |
 | Region | `eu-north-1` | All AWS calls |
 | Source control | GitHub, private repository `anascherif/odc_hackathon` | The workspace reaches GitHub over HTTPS |
 | Access to the app | SSH tunnel on ports 3000 and 8000 | The app is served from EC2 |
