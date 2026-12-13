@@ -1,0 +1,13 @@
+# Backend (app track). Installed into ~/.venvs/odc-hackathon on the EC2 workspace.
+fastapi==0.124.0
+uvicorn==0.37.0
+pydantic==2.14.4
+duckdb==1.4.1
+pyarrow==20.0.0
+pandas==2.2.3
+numpy==2.2.6
+PyYAML==6.0.4
+psycopg[binary]==3.3.10
+# tests
+httpx==0.29.0
+pytest==9.2.0
