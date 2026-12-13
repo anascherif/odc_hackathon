@@ -26,6 +26,7 @@ export const VERDICTS = {
   network: { label: 'Network', c: '#4fc3f7', owner: 'Radio team', icon: 'cell_tower' },
   device: { label: 'Device', c: '#b39ddb', owner: 'Commercial', icon: 'devices' },
   customer_side: { label: 'Customer side', c: '#f48fb1', owner: 'Customer care', icon: 'person' },
+  low_usage: { label: 'Low usage', c: '#ffcc80', owner: 'Marketing', icon: 'trending_down' },
   undetermined: { label: 'Undetermined', c: '#8a8a8a', owner: '—', icon: 'help' },
 };
 

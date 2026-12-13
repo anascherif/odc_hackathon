@@ -5,7 +5,10 @@ from datetime import date, timedelta
 from ..deps import DATA_MODE, ROOT, available_tables, query, query_one
 from .common import AGG, LEVELS, Filters, bucket, grid_label
 
-VERDICTS = ["network", "device", "customer_side", "undetermined"]
+VERDICTS = ["network", "device", "customer_side", "low_usage", "undetermined"]
+# Below 65 with a good QoE (>= 65): triage does not apply, the score is low because the line is little used.
+VERDICT_LABEL = {"network": "network", "device": "device", "customer_side": "customer side",
+                 "low_usage": "low usage, not experience", "undetermined": "undetermined"}
 
 
 def _decorate(row):
@@ -56,8 +59,8 @@ def _site_layers(level, rows):
 def verdict_split(f: Filters, extra=None, extra_params=()):
     where, params = f.where(extra)
     params = params + list(extra_params)
-    rows = query(f"""SELECT verdict, count(*) AS n FROM customer_scores
-                     WHERE {where} AND state = 'measured' AND global < 65 GROUP BY verdict""", params)
+    rows = query(f"""SELECT CASE WHEN verdict IS NULL AND qoe >= 65 THEN 'low_usage' ELSE verdict END AS verdict, count(*) AS n
+                     FROM customer_scores WHERE {where} AND state = 'measured' AND global < 65 GROUP BY 1""", params)
     counts = {}
     for r in rows:  # NULL and 'undetermined' are the same verdict: add them, don't let one overwrite the other
         k = r["verdict"] or "undetermined"
@@ -99,8 +102,12 @@ def why_critical(zone, national, split):
                        f"{ratio:.1f}× the national rate ({national['share_below_65']} %).")
     top = max(split, key=lambda s: s["n"])
     if top["n"]:
-        out.append(f"Probable cause for most unhappy customers: {top['verdict'].replace('_', ' ')} "
-                   f"({top['share']} % of those below 65).")
+        if top["verdict"] == "low_usage":
+            out.append(f"Most customers below 65 here have a good experience but a little-used line "
+                       f"({top['share']} %): a usage and offer matter, not a network one.")
+        else:
+            out.append(f"Probable cause for most unhappy customers: {VERDICT_LABEL[top['verdict']]} "
+                       f"({top['share']} % of those below 65).")
     if zone.get("trend") is not None and zone["trend"] <= -2:
         out.append(f"Mean score fell {abs(zone['trend'])} points against the previous period.")
     if zone["coverage"] is not None and zone["coverage"] < 60:

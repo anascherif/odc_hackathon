@@ -25,6 +25,7 @@ const NEXT_STEP = {
   network: ['Simulate a fix in the digital twin', 'science'],
   device: ['Device or box replacement offer', 'devices'],
   customer_side: ['Call back with an adapted plan', 'support_agent'],
+  low_usage: ['Good experience, little-used line: reactivation or a better-suited offer', 'trending_down'],
   undetermined: ['None proposed: data missing', 'help'],
 };
 
@@ -87,6 +88,7 @@ export default function Executive() {
   const q = useApi('/dashboard', filters);
   const openVerdict = (v) => {
     if (v === 'network') { router.push('/priorities'); return; }
+    if (v === 'low_usage') { router.push('/zones'); return; }
     setFilter('verdict', v); router.push('/customers');
   };
   const tl = useApi('/timeline', { product: filters.product });

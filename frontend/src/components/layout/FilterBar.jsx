@@ -22,7 +22,7 @@ export default function FilterBar() {
       <Select id="f-product" label="Product" value={filters.product} onChange={(v) => setFilter('product', v)} options={m.products.map((p) => [p.id, p.label])} />
       <Select id="f-offer" label="Offer" value={filters.offer} onChange={(v) => setFilter('offer', v)} options={m.offers.map((o) => [o, o])} />
       <Select id="f-gov" label="Governorate" value={filters.gov} onChange={(v) => setFilter('gov', v)} options={m.governorates.map((g) => [g.id, g.name])} />
-      <Select id="f-verdict" label="Verdict" value={filters.verdict} onChange={(v) => setFilter('verdict', v)} options={Object.entries(VERDICTS).map(([k, v]) => [k, v.label])} />
+      <Select id="f-verdict" label="Verdict" value={filters.verdict} onChange={(v) => setFilter('verdict', v)} options={Object.entries(VERDICTS).filter(([k]) => k !== 'low_usage').map(([k, v]) => [k, v.label])} />
       <Select id="f-state" label="Evaluation" value={filters.state} onChange={(v) => setFilter('state', v)} options={[['measured', 'Measured'], ['partial', 'Partial']]} />
       {m.segments?.length > 0 && <Select id="f-seg" label="Segment" value={filters.segment} onChange={(v) => setFilter('segment', v)} options={m.segments.map((s) => [s.id, `${s.id.slice(0, 2)} ${s.name}`])} />}
       <Select id="f-new" label="Tenure" value={filters.is_new} onChange={(v) => setFilter('is_new', v)} options={[['true', 'New (< 90 days)'], ['false', 'Established']]} />
