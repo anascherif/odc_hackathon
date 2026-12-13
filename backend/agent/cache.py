@@ -16,7 +16,9 @@ def key(question: str) -> str:
 
 def save(question: str, response: dict) -> None:
     DIR.mkdir(exist_ok=True)
-    (DIR / f"{key(question)}.json").write_text(json.dumps({"question": question, **response}, indent=2, default=str))
+    import time
+    # recorded answers carry figures: they are re-recorded after every rebuild of the tables (see `cli --demo --record`)
+    (DIR / f"{key(question)}.json").write_text(json.dumps({"question": question, "recorded_at": time.strftime("%Y-%m-%d %H:%M"), **response}, indent=2, default=str))
 
 
 def load(question: str) -> dict | None:
