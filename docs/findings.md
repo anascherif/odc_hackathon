@@ -18,9 +18,9 @@ Offline score = our own validation on the training files. Public score = the hub
 
 | Task | Offline | Public | Top public | Our rank | Uploads used (13 Dec) | File selected as final |
 |---|---|---|---|---|---|---|
-| T1 churn | 0.494 (October backtest) | 0.5437 | 0.5570 | 9th | 1 of 50 | none yet |
-| T2 typology | 0.3755 (5 folds by customer) | 0.3589 | 0.3767 | 8th | 1 of 50 | none yet |
-| T3 QoE score | no labels on our side | **0.1485 / 0.1463** (formula v1) | ours | 1st | 34 of 50 | none yet, **must be set by hand** |
+| T1 churn | 0.519 (blend, October labels unseen); file on the hub is the first model, 0.494 | 0.5437 | 0.5697 | 14th | 1 of 50 | none yet |
+| T2 typology | 0.3793 (5 folds by customer) | 0.3638 | 0.4009 | 8th | 2 of 50 | none yet |
+| T3 QoE score | no labels on our side | **0.1485 / 0.1463** (v1), 0.1458 / 0.1549 (v2) | ours | 1st | 36 of 50 | v2 (can be changed until the end) |
 
 Overall ranking (mean of T1 and T2 points, 22:00 UTC): 7th with 43.2 points. Points go by rank and the pack is
 tight: T1 ranks 3 to 9 sit within 0.010, T2 ranks 2 to 7 within 0.007. A gain of 0.005 moves several places.
@@ -69,10 +69,22 @@ public score, which for T3 is currently a probe and not a formula.
   removed it from the files.
 - **FACT** The first five public scores sit within 0.012 of each other. With about 375 churners in the public
   sample this is noise; the private part will reshuffle them.
-- **LEAD** More seeds and a blend of two or three parameter settings, chosen offline. Expected gain small
-  (a few thousandths), main benefit is stability on the private part.
-- **LEAD** One joint model for both product lines, and a check of how the two lines' scores mix in one
-  ranking (the metric is computed on both together).
+- **PROVEN, the big one** We had fed the model 19 of the 33 BSS measures. Adding the others (messages in and
+  out, bonus, other and VAS / API / ring-back revenues, data revenue, SOS credit bought and repaid by type) with
+  their lags and trends, plus the churn history of the point of sale's other customers:
+  October backtest 0.4938 to **0.5112** (mobile 0.645 to 0.669, Maxbox 0.151 to 0.152).
+  Measured first on a quick direct model: unused columns +0.008, point of sale +0.002.
+- **PROVEN** Direct October model (one row per customer, September state plus every month of 2026 as its own
+  columns) blended with the panel model. On October labels neither had seen: panel 0.511, direct 0.499,
+  blend 0.519 (weights 0.5 to 0.7 for the panel all give 0.519). The two models make different errors.
+- **DEAD END** Direct October model on its own, as a replacement for the panel: 0.490 against 0.492 with the
+  same inputs. The idea that October has its own season that the panel washes out is wrong.
+- **DEAD END** Offset between the two product lines before merging them in one ranking: best offset +0.3 on
+  the Maxbox log-odds gives 0.5192 against 0.5186 at zero. The two models are already on the same scale.
+- **DEAD END** Month-by-month history of the flags as explicit columns in the panel, and extra weight on the
+  October rows: check stopped (too slow); the direct model covers the same idea and is measured above.
+- **FACT** Train and test customers are the same population (same product mix, same share at risk, same
+  September churn, same tenure). The gap between offline and public scores is the public sample.
 
 ---
 
@@ -115,6 +127,15 @@ public score, which for T3 is currently a probe and not a formula.
   code" by time gap, applied to stage-1 predictions, backwards only): raw F1 0.3578 to 0.3623–0.3664,
   after rescaling 0.3786 against 0.3760, on unseen folds 0.3766 against 0.3740 for the earlier pipeline.
   It replaces the boosted second stage, which gave +0.001.
+- **PROVEN** Regularised model, 3 seeds, forward filter: offline 0.3793 (0.3768 with rescaling tuned on other
+  folds), public 0.3638 (first file 0.3589).
+- **DEAD END** Contact numbers as a hidden signal. They follow time order within each product (rank
+  correlation 0.97 to 0.995, no inversion between neighbours). Two training contacts with neighbouring numbers
+  share a code 22 % of the time against 20 % for neighbours in time and 16 % by chance. Nothing to use.
+- **OPEN QUESTION** One team is at 0.40 with a single upload. Not explained by anything above. The largest
+  source we do not use is BSS dated the month of the contact or later, which the rules forbid.
+- **LEAD** The BSS measures added for T1 (bonus, VAS revenue, messages, SOS credit) in the contact context:
+  several mobile codes are about exactly these (lost balance, lost bonus, value-added services).
 - **LEAD** Blend of the regularised model with the randomised-split one (same log-loss, different errors).
 - **LEAD** A specialist for the three big Maxbox codes (failure, slowness, disconnection: 63 % of Maxbox).
 - **FACT** Weakest large classes: disconnection (F1 0.14, confused with failure and slowness), cancellation
@@ -242,5 +263,9 @@ public score, which for T3 is currently a probe and not a formula.
 | 22:10 | T3 formula v1 uploaded | 0.1485 / 0.1463, first |
 | 22:25 | T2 forward filter over earlier contacts | +0.003 on unseen folds, adopted |
 | 22:35 | T3 formula v2 and like-for-like variant uploaded | 0.1458 / 0.1549 and 0.1168 / 0.1247 |
-| 22:40 | T2 final run (regularised, 3 seeds, filter) | running |
-| 22:40 | T1 check: weight of October rows, month-by-month history | running |
+| 22:10–22:35 | T2 final run (regularised, 3 seeds, filter) | offline 0.3793, public 0.3638 |
+| 22:15 | T3 final set to formula v2 on the hub | reversible |
+| 22:25 | T1 direct October model | 0.490, no better than the panel alone |
+| 22:30 | T1 unused BSS columns and point of sale | +0.008 and +0.002 on the quick model |
+| 22:45 | T1 panel with the new columns, and blend with the direct model | 0.5112 and 0.519 |
+| 22:50 | T1 full run for the blended file | running |
