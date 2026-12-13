@@ -18,11 +18,11 @@ Offline score = our own validation on the training files. Public score = the hub
 
 | Task | Offline | Public | Top public | Our rank | Uploads used (13 Dec) | File selected as final |
 |---|---|---|---|---|---|---|
-| T1 churn | 0.519 (blend, October labels unseen); file on the hub is the first model, 0.494 | 0.5437 | 0.5697 | 14th | 1 of 50 | none yet |
+| T1 churn | 0.518 (blend, October labels unseen) | 0.5557 | 0.6325 | 9th (ranks 2 to 9 within 0.008) | 2 of 50 | none yet |
 | T2 typology | 0.3793 (5 folds by customer) | 0.3638 | 0.4009 | 8th | 2 of 50 | none yet |
 | T3 QoE score | no labels on our side | **0.1485 / 0.1463** (v1), 0.1458 / 0.1549 (v2) | ours | 1st | 36 of 50 | v2 (can be changed until the end) |
 
-Overall ranking (mean of T1 and T2 points, 22:00 UTC): 7th with 43.2 points. Points go by rank and the pack is
+Overall ranking (mean of T1 and T2 points): 7th with 43.2 points at 22:00 UTC, 6th with 65.2 points at 23:15 UTC. Points go by rank and the pack is
 tight: T1 ranks 3 to 9 sit within 0.010, T2 ranks 2 to 7 within 0.007. A gain of 0.005 moves several places.
 
 To do before the end: press "Use as final" on the real file of each task. Without it the hub takes the best
@@ -134,8 +134,17 @@ public score, which for T3 is currently a probe and not a formula.
   share a code 22 % of the time against 20 % for neighbours in time and 16 % by chance. Nothing to use.
 - **OPEN QUESTION** One team is at 0.40 with a single upload. Not explained by anything above. The largest
   source we do not use is BSS dated the month of the contact or later, which the rules forbid.
-- **LEAD** The BSS measures added for T1 (bonus, VAS revenue, messages, SOS credit) in the contact context:
-  several mobile codes are about exactly these (lost balance, lost bonus, value-added services).
+- **DEAD END, and a trap** The BSS measures added for T1, in the contact context. First measurement: 0.3919
+  against 0.3787. It was false: the feature table had also gained counts of the customer's OWN typed contacts
+  (`k_*`, `c_other`, `months_since_*`), which exist for training customers and are blank for every test
+  customer. The model leaned on them (one was in its top 20 inputs). With those columns removed: 0.3748 on one
+  seed, the same level as before. The new BSS measures add nothing for typology.
+  How it was caught: reading the list of the most used inputs before uploading. How it is prevented: the
+  train-versus-test audit (`python -m models.common.audit`) now reads 0.503 for T2 and 0.494 for T1.
+- **FACT** The same trap sat, smaller, in the first two T2 uploads: `n_contacts_tech` (count of technical
+  contacts, from the typology) was among the inputs. It is removed.
+- **FACT** Knowing the customer's own earlier codes is worth about +0.018. A test customer has none, and the
+  forward filter over predictions recovers only +0.003 of it.
 - **LEAD** Blend of the regularised model with the randomised-split one (same log-loss, different errors).
 - **LEAD** A specialist for the three big Maxbox codes (failure, slowness, disconnection: 63 % of Maxbox).
 - **FACT** Weakest large classes: disconnection (F1 0.14, confused with failure and slowness), cancellation
@@ -268,4 +277,7 @@ public score, which for T3 is currently a probe and not a formula.
 | 22:25 | T1 direct October model | 0.490, no better than the panel alone |
 | 22:30 | T1 unused BSS columns and point of sale | +0.008 and +0.002 on the quick model |
 | 22:45 | T1 panel with the new columns, and blend with the direct model | 0.5112 and 0.519 |
-| 22:50 | T1 full run for the blended file | running |
+| 22:50–23:10 | T1 full run, blended file uploaded | offline 0.518, public 0.5557 |
+| 23:20 | T2 with the new BSS columns | false gain from own-label columns, caught before upload |
+| 23:40 | T2 inputs cleaned, audit rerun | T1 0.494, T2 0.503 |
+| 23:50 | T2 clean final (3 seeds) and diagnostic of later-dated BSS | running |
