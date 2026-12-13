@@ -1,0 +1,24 @@
+# Data, models and submissions never go to Git
+data/
+submissions/
+*.parquet
+*.csv.gz
+*.pkl
+*.joblib
+*.sqlite
+# Secrets
+.env
+.env.*
+!.env.example
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+# Node
+node_modules/
+.next/
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store

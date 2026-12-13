@@ -1,0 +1,42 @@
+{
+  "name": "odc-viz",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "worker": "node job-workers/jobWorker.js",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test:contracts": "node --test tests/contracts/*.mjs",
+    "smoke:v2": "node scripts/v2-api-smoke.mjs",
+    "smoke:v2:core": "node scripts/v2-api-smoke-core.mjs",
+    "smoke:v2:sim": "node scripts/v2-api-smoke-sim.mjs",
+    "qa:ns3:rationality": "node scripts/ns3-rationality-batch.mjs",
+    "pw:doctor": "node scripts/playwright-doctor.mjs",
+    "verify:backend": "npm run test:contracts && npm run smoke:v2:core && npm run smoke:v2:sim",
+    "ns3:check": "node scripts/ns3-prereq-check.mjs",
+    "topology:neighbors": "node scripts/build_neighbor_graph.mjs runtime_data runtime_data_mock",
+    "data:labelled-compare": "node scripts/generate_labelled_comparison_data.mjs",
+    "backend": "python run_backend.py",
+    "redis:ping": "redis-cli -h 127.0.0.1 -p 6379 ping"
+  },
+  "dependencies": {
+    "@turf/turf": "^7.3.1",
+    "bullmq": "^5.73.3",
+    "chart.js": "^4.5.1",
+    "ioredis": "^5.10.1",
+    "maplibre-gl": "^5.15.0",
+    "next": "15.5.15",
+    "parquetjs-lite": "^0.8.7",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "eslint-config-next": "^15.5.9",
+    "playwright": "^1.59.1"
+  }
+}
