@@ -5,7 +5,9 @@
 `--same-month-bss` adds the customer's BSS row of the month of the contact. That row covers the whole month, so
 for most contacts part of it is dated after the contact: by our reading this is outside the rule "only
 information dated before the contact". It is measured (+0.016) and kept as a labelled variant, written to its
-own files. The default run does not use it.
+own files. The default run does not use it. `--next-month-bss` adds the following month too (clearly later than
+the contact), and `--own-typed` the counts of the customer's own typed contacts (blank for test customers).
+All three exist to measure, on the hub, what such inputs are worth; none is the default.
 
 47,634 training contacts, mobile and Maxbox, about 110 codes. Metric: weighted F1 over codes.
 Validation is grouped by customer, because a customer is in train or in test, never both.
@@ -59,19 +61,32 @@ def code_of(s: pd.Series) -> pd.Series:
     return s.str.split("-").str[0].str.strip()
 
 
-def load_context(crowd: bool = False, same_month: bool = False) -> pd.DataFrame:
+def load_context(crowd: bool = False, same_month: bool = False, next_month: bool = False, own_typed: bool = False) -> pd.DataFrame:
     df = pd.read_parquet(paths.FEATURES / "contact_context.parquet")
     df["second_zero"] = (pd.to_datetime(df["ts"]).dt.second == 0).astype(int)
     if crowd:
         df = df.merge(pd.read_parquet(paths.FEATURES / "typology_crowd.parquet"), on="contact_id", how="left")
-    if same_month:
+    if same_month or next_month:
         import duckdb
         cols = ["cs_suspended", "cs_active", "flag_30", "flag_facturation", "churn_now", "total_recharge", "total_usage_data",
                 "offer_changed", "contrat_change", "revenu_total", "total_bonus", "total_others", "total_option", "usage_voix", "at_risk"]
         c = df[["contact_id", "msisdn", "mi"]]
-        same = duckdb.sql("SELECT c.contact_id, " + ", ".join(f"a.{x} AS same_{x}" for x in cols)
-                          + f" FROM c LEFT JOIN '{paths.FEATURES}/features_customer_month.parquet' a ON a.msisdn = c.msisdn AND a.mi = c.mi").df()
-        df = df.merge(same, on="contact_id", how="left")
+        F = f"'{paths.FEATURES}/features_customer_month.parquet'"
+        sel = [f"a.{x} AS same_{x}" for x in cols] + ([f"b.{x} AS next_{x}" for x in cols] if next_month else [])
+        extra = duckdb.sql("SELECT c.contact_id, " + ", ".join(sel) + f" FROM c LEFT JOIN {F} a ON a.msisdn = c.msisdn AND a.mi = c.mi"
+                           + (f" LEFT JOIN {F} b ON b.msisdn = c.msisdn AND b.mi = c.mi + 1" if next_month else "")).df()
+        df = df.merge(extra, on="contact_id", how="left")
+    if own_typed:
+        # counts of the customer's own typed contacts in the months before the contact. Dated before the contact,
+        # so within the rule, but blank for every test customer: kept only to show on the hub that it does not transfer.
+        import duckdb
+        from models.features.contact_context import BSS_EXCLUDE_PREFIX
+        F = f"'{paths.FEATURES}/features_customer_month.parquet'"
+        tcols = [r[0] for r in duckdb.sql(f"DESCRIBE SELECT * FROM {F}").fetchall() if r[0].startswith(BSS_EXCLUDE_PREFIX)]
+        c = df[["contact_id", "msisdn", "mi", "bss_gap_months"]]
+        typed = duckdb.sql("SELECT c.contact_id, " + ", ".join(f"a.{x}" for x in tcols)
+                           + f" FROM c LEFT JOIN {F} a ON a.msisdn = c.msisdn AND a.mi = c.mi - c.bss_gap_months").df()
+        df = df.merge(typed, on="contact_id", how="left")
     for c in CONTACT_CATS:
         df[c] = df[c].astype("category")
     return df
@@ -150,8 +165,10 @@ def main(argv: list[str]) -> None:
     t0 = time.time()
     fast = "--fast" in argv
     seeds = (7, 11, 23, 31, 47)[: int(argv[argv.index("--seeds") + 1]) if "--seeds" in argv else 1]
-    variant = "_same_month" if "--same-month-bss" in argv else ""
-    ctx = load_context(crowd="--crowd" in argv, same_month=bool(variant))
+    variant = ("_same_next_month" if "--next-month-bss" in argv else "_same_month" if "--same-month-bss" in argv
+               else "_own_typed" if "--own-typed" in argv else "")
+    ctx = load_context(crowd="--crowd" in argv, same_month="--same-month-bss" in argv, next_month="--next-month-bss" in argv,
+                       own_typed="--own-typed" in argv)
     train = pd.read_parquet(paths.SLIM / "task_typology_train.parquet")
     test = pd.read_parquet(paths.SLIM / "task_typology_test.parquet")
     train["code"] = code_of(train["typologie"])
