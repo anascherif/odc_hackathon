@@ -33,7 +33,7 @@ def main() -> None:
         d = df[df["ligne_pdt"] == line]
         p = np.mean([m.predict(d[feats]) for m in models], axis=0)
         contrib = models[0].predict(d[feats], pred_contrib=True)[:, :-1]
-        top = np.argsort(-contrib, axis=1)[:, :3]
+        top = np.argsort(-contrib, axis=1)[:, :6]      # the reader drops the 'can churn at all' flags and keeps three
         reasons = [json.dumps([{"feature": feats[j], "value": (None if pd.isna(row[feats[j]]) else str(row[feats[j]])),
                                 "push": round(float(contrib[i, j]), 3)} for j in top[i] if contrib[i, j] > 0])
                    for i, (_, row) in enumerate(d.iterrows())]

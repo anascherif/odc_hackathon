@@ -144,7 +144,10 @@ def customer(ref: str) -> dict | None:
         return None
     c = c[0]
     reasons = json.loads(c["churn_reasons"]) if c.get("churn_reasons") else []
-    reasons = [{"factor": FEATURE_LABELS.get(r["feature"], r["feature"].replace("_", " ")), "value": r["value"], "feature": r["feature"]} for r in reasons]
+    # "the line is active" or "the box is billed" only says the customer CAN churn; it is not a reason to show
+    gating = {"flag_30", "flag_facturation", "at_risk", "cs_active", "flag_30_lag1", "flag_fact_lag1"}
+    reasons = [{"factor": FEATURE_LABELS.get(r["feature"], r["feature"].replace("_", " ")), "value": r["value"], "feature": r["feature"]}
+               for r in reasons if r["feature"] not in gating][:3]
     return {
         "customer": ref, "product": c["product"], "offer": c["offer_name"], "lifetime_months": r1(c["life_time"], 0),
         "site": c["site_code"], "governorate": c["gov_name"], "delegation": c["deleg_name"],
