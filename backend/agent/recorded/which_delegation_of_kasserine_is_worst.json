@@ -1,6 +1,6 @@
 {
   "question": "Which delegation of Kasserine is worst?",
-  "recorded_at": "2026-12-13 20:01",
+  "recorded_at": "2026-12-13 20:34",
   "answer": "By share of measured customers with a global score below 65, the worst delegation in Kass\u00e9rine is Foussana at 29.2 % (14 of 48 measured customers below 65; orange on the map). Next: Sbiba (21.2 %), Thala (21.1 %), Feriana (14.0 %). Only zones with at least 20 measured customers are ranked.",
   "trace": [
     {
@@ -14,7 +14,7 @@
       "dropped_args_not_in_question": null,
       "added_args_from_question": null,
       "ok": true,
-      "ms": 15,
+      "ms": 14,
       "error": null
     }
   ],
@@ -44,5 +44,5 @@
   "recorded": false,
   "written_by": "tool templates",
   "unsupported_numbers": [],
-  "seconds": 5.8
+  "seconds": 0.9
 }

@@ -1,7 +1,7 @@
 {
   "question": "Where does the problem of customer C-134098 come from?",
-  "recorded_at": "2026-12-13 20:02",
-  "answer": "Customer C-134098: the probable origin of the bad experience is network. Own QoE 64.1, other customers on the same cells 75.9 (about 41 peers), network score where the customer connects 75.2. Device: XIAOMI REDMI NOTE 9. Owner: Radio team. Recommended action: curative fix on the site, simulated in the digital twin.",
+  "recorded_at": "2026-12-13 20:35",
+  "answer": "Customer C-134098: the probable origin of the bad experience is network. Own QoE 62.6, other customers on the same cells 74.9 (about 41 peers), network score where the customer connects 75.2. Device: XIAOMI REDMI NOTE 9. Owner: Radio team. Recommended action: curative fix on the site, simulated in the digital twin.",
   "trace": [
     {
       "tool": "diagnose_customer",
@@ -11,7 +11,7 @@
       "dropped_args_not_in_question": null,
       "added_args_from_question": null,
       "ok": true,
-      "ms": 92,
+      "ms": 118,
       "error": null
     }
   ],
@@ -38,5 +38,5 @@
   "recorded": false,
   "written_by": "tool templates",
   "unsupported_numbers": [],
-  "seconds": 5.2
+  "seconds": 7.5
 }

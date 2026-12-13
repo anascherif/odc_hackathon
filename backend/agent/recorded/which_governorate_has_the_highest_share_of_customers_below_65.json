@@ -1,7 +1,7 @@
 {
   "question": "Which governorate has the highest share of customers below 65?",
-  "recorded_at": "2026-12-13 20:01",
-  "answer": "By share of measured customers with a global score below 65, the worst governorate in Tunisia is Sidi Bou Zid at 14.2 % (95 of 670 measured customers below 65; yellow on the map). Next: Kairouan (12.0 %), Kass\u00e9rine (12.0 %), Zaghouan (11.7 %). Only zones with at least 20 measured customers are ranked.",
+  "recorded_at": "2026-12-13 20:34",
+  "answer": "By share of measured customers with a global score below 65, the worst governorate in Tunisia is Sidi Bou Zid at 15.1 % (101 of 670 measured customers below 65; yellow on the map). Next: Kairouan (12.2 %), Kass\u00e9rine (12.0 %), Zaghouan (11.7 %). Only zones with at least 20 measured customers are ranked.",
   "trace": [
     {
       "tool": "rank_zones",
@@ -43,5 +43,5 @@
   "recorded": false,
   "written_by": "tool templates",
   "unsupported_numbers": [],
-  "seconds": 3.4
+  "seconds": 0.8
 }

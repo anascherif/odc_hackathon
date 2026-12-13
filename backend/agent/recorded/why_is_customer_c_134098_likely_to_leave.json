@@ -1,7 +1,7 @@
 {
   "question": "Why is customer C-134098 likely to leave?",
-  "recorded_at": "2026-12-13 20:02",
-  "answer": "Customer C-134098 has a 58.94 % probability of churning in December 2026, higher than 99 % of mobile customers. Factors most associated with this risk: active in the last 30 days (1.0); people who called this line (2.0); distinct call contacts (2.0). On its test month (October) the model's average precision was 0.645.",
+  "recorded_at": "2026-12-13 20:35",
+  "answer": "Customer C-134098 has a 58.94 % probability of churning in December 2026, higher than 99 % of mobile customers. Factors most associated with this risk: people who called this line (2.0); distinct call contacts (2.0); incoming call minutes (0.283). On its test month (October) the model's average precision was 0.645.",
   "trace": [
     {
       "tool": "diagnose_customer",
@@ -11,7 +11,7 @@
       "dropped_args_not_in_question": null,
       "added_args_from_question": null,
       "ok": true,
-      "ms": 92,
+      "ms": 120,
       "error": null
     },
     {
@@ -22,7 +22,7 @@
       "dropped_args_not_in_question": null,
       "added_args_from_question": null,
       "ok": true,
-      "ms": 90,
+      "ms": 114,
       "error": null
     }
   ],
@@ -63,5 +63,5 @@
   "recorded": false,
   "written_by": "tool templates",
   "unsupported_numbers": [],
-  "seconds": 4.2
+  "seconds": 2.7
 }

@@ -1,6 +1,6 @@
 {
   "question": "Create a curative action for site Z55_0055.",
-  "recorded_at": "2026-12-13 20:02",
+  "recorded_at": "2026-12-13 20:35",
   "answer": "A curative action is ready for your approval: load rebalancing on site Z55_0055 (probable cause: saturation). After approval it enters the plan as 'to validate'.",
   "trace": [
     {
@@ -13,7 +13,7 @@
       },
       "added_args_from_question": null,
       "ok": true,
-      "ms": 26,
+      "ms": 25,
       "error": null
     }
   ],
@@ -45,5 +45,5 @@
   "recorded": false,
   "written_by": "tool templates",
   "unsupported_numbers": [],
-  "seconds": 12.5
+  "seconds": 5.6
 }

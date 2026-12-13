@@ -1,7 +1,7 @@
 {
   "question": "What is the network forecast for the next four weeks?",
-  "recorded_at": "2026-12-13 20:02",
-  "answer": "Forecast for Tunisia, 2026-12-11 to 2027-01-07: mean network score around 92.3; 8 of 2631 sites have at least one day whose low range goes under 65. The weakest: Z17_0028 (low range 36.5), Z50_0276 (low range 56.4), Z38_0037 (low range 57.4). A forecast, not a certainty: mean error on the test weeks was 1.54 to 1.67 points, and 87.1 % of real values fell inside the range.",
+  "recorded_at": "2026-12-13 20:34",
+  "answer": "Forecast for Tunisia, 2026-12-11 to 2027-01-07: mean network score around 92.1; 8 of 2631 sites have at least one day whose low range goes under 65. The weakest: Z17_0028 (low range 39.1), Z38_0037 (low range 55.9), Z48_0105 (low range 60.3). A forecast, not a certainty: mean error on the test weeks was 1.55 to 1.69 points, and 87.1 % of real values fell inside the range.",
   "trace": [
     {
       "tool": "get_forecast",
@@ -11,7 +11,7 @@
       "dropped_args_not_in_question": null,
       "added_args_from_question": null,
       "ok": true,
-      "ms": 39,
+      "ms": 38,
       "error": null
     }
   ],
@@ -44,5 +44,5 @@
   "recorded": false,
   "written_by": "tool templates",
   "unsupported_numbers": [],
-  "seconds": 7.7
+  "seconds": 1.9
 }

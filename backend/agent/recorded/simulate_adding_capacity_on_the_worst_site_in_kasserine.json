@@ -1,7 +1,7 @@
 {
   "question": "Simulate adding capacity on the worst site in Kasserine.",
-  "recorded_at": "2026-12-13 20:02",
-  "answer": "Simulation, hypothesis. Add band (carrier) on site Z14_0021 (probable cause: saturation): the network score would go from 82.6 to between 86.7 and 95.5. It would help 12 to 13 of the 14 customers with a QoE below 65, and bring 1 to 2 of them above 65. 1 of the unhappy customers have a probable customer-side or device problem, which a network fix does not solve. Assumed cost of the fix: 120000 TND. Churn avoided is not estimated.",
+  "recorded_at": "2026-12-13 20:34",
+  "answer": "Simulation, hypothesis. Add band (carrier) on site Z14_0021 (probable cause: saturation): the network score would go from 82.6 to between 86.7 and 95.5. It would help 12 to 15 of the 15 customers with a QoE below 65, and bring 0 to 2 of them above 65. 0 of the unhappy customers have a probable customer-side or device problem, which a network fix does not solve. Assumed cost of the fix: 120000 TND. Churn avoided is not estimated.",
   "trace": [
     {
       "tool": "rank_sites",
@@ -12,7 +12,7 @@
       "dropped_args_not_in_question": null,
       "added_args_from_question": null,
       "ok": true,
-      "ms": 15,
+      "ms": 14,
       "error": null
     },
     {
@@ -28,7 +28,7 @@
         "fix": "add_band"
       },
       "ok": true,
-      "ms": 996,
+      "ms": 953,
       "error": null
     },
     {
@@ -44,7 +44,7 @@
         "fix": "add_band"
       },
       "ok": true,
-      "ms": 238,
+      "ms": 230,
       "error": null
     }
   ],
@@ -113,5 +113,5 @@
   "recorded": false,
   "written_by": "tool templates",
   "unsupported_numbers": [],
-  "seconds": 11.1
+  "seconds": 12.6
 }
