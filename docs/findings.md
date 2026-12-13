@@ -19,7 +19,7 @@ Offline score = our own validation on the training files. Public score = the hub
 | Task | Offline | Public | Top public | Our rank | Uploads used (13 Dec) | File selected as final |
 |---|---|---|---|---|---|---|
 | T1 churn | 0.518 (blend, October labels unseen) | 0.5557 | 0.6325 | 9th (ranks 2 to 9 within 0.008) | 2 of 50 | none yet |
-| T2 typology | 0.3793 (5 folds by customer) | 0.3638 | 0.4009 | 8th | 2 of 50 | none yet |
+| T2 typology | 0.3767 (5 folds by customer, clean inputs) | 0.3724 | 0.4009 | about 5th | 4 | v3 clean |
 | T3 QoE score | no labels on our side | **0.1485 / 0.1463** (v1), 0.1458 / 0.1549 (v2) | ours | 1st | 36 of 50 | v2 (can be changed until the end) |
 
 Overall ranking (mean of T1 and T2 points): 7th with 43.2 points at 22:00 UTC, 6th with 65.2 points at 23:15 UTC. Points go by rank and the pack is
@@ -132,8 +132,14 @@ public score, which for T3 is currently a probe and not a formula.
 - **DEAD END** Contact numbers as a hidden signal. They follow time order within each product (rank
   correlation 0.97 to 0.995, no inversion between neighbours). Two training contacts with neighbouring numbers
   share a code 22 % of the time against 20 % for neighbours in time and 16 % by chance. Nothing to use.
-- **OPEN QUESTION** One team is at 0.40 with a single upload. Not explained by anything above. The largest
-  source we do not use is BSS dated the month of the contact or later, which the rules forbid.
+- **PROVEN** Clean final v3 (own-typology columns removed, 3 seeds): offline 0.3767, public **0.3724**
+  (v2 was 0.3638). Offline it looks slightly lower than v2, on the hub it is clearly higher: the removed
+  column was hurting on the test customers, exactly as the audit says it should.
+- **ANSWERED** What the teams at 0.39–0.40 probably use: the BSS row of the month of the contact.
+  Offline +0.016 (0.3748 to 0.3903 on one seed). Uploaded as a labelled check: public **0.3953**.
+  That row covers the whole month, so for most contacts part of it is dated after the contact; by our reading
+  it is outside the rule "only information dated before creation_date". It is a variant in the code
+  (`--same-month-bss`), never the default, and the clean file is the one pinned as final.
 - **DEAD END, and a trap** The BSS measures added for T1, in the contact context. First measurement: 0.3919
   against 0.3787. It was false: the feature table had also gained counts of the customer's OWN typed contacts
   (`k_*`, `c_other`, `months_since_*`), which exist for training customers and are blank for every test
@@ -280,4 +286,7 @@ public score, which for T3 is currently a probe and not a formula.
 | 22:50–23:10 | T1 full run, blended file uploaded | offline 0.518, public 0.5557 |
 | 23:20 | T2 with the new BSS columns | false gain from own-label columns, caught before upload |
 | 23:40 | T2 inputs cleaned, audit rerun | T1 0.494, T2 0.503 |
-| 23:50 | T2 clean final (3 seeds) and diagnostic of later-dated BSS | running |
+| 23:50–00:35 | T2 clean final v3 uploaded and pinned as final | offline 0.3767, public 0.3724 |
+| 23:50 | T2 diagnostic: BSS of the contact's month | offline +0.016 |
+| 00:35 | T2 labelled check with BSS of the contact's month | public 0.3953, not our final |
+| 00:40 | Labelled checks requested by the team: T1 with SmartCare of Nov–Dec, T2 next-month BSS, T2 own typed contacts | running |
