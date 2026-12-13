@@ -42,15 +42,48 @@ def load_context() -> pd.DataFrame:
     return df
 
 
-def best_scaling(proba: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, float]:
+def _scale_one(proba: np.ndarray, y: np.ndarray) -> np.ndarray:
     grid = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0]
-    best_w, best = np.ones(3), f1_score(y, proba.argmax(1), average="macro")
+    best_w, best = np.ones(3), -1.0
     for w1, w2 in itertools.product(grid, grid):
         w = np.array([1.0, w1, w2])
-        s = f1_score(y, (proba * w).argmax(1), average="macro")
+        s = f1_score(y, (proba * w).argmax(1), average="macro", labels=[0, 1, 2], zero_division=0)
         if s > best:
             best, best_w = s, w
-    return best_w, float(best)
+    return best_w
+
+
+def best_scaling(proba: np.ndarray, y: np.ndarray, product: np.ndarray | None = None) -> tuple[dict, float]:
+    """Class weights that maximise macro-F1. One set overall, or one per product when that scores higher overall."""
+    w_all = _scale_one(proba, y)
+    one = {"all": w_all.tolist()}
+    s_one = float(f1_score(y, apply_scaling(proba, one, product).argmax(1), average="macro"))
+    if product is None:
+        return one, s_one
+    # per product: choose jointly by coordinate search on the overall macro-F1 (the metric is computed on all rows)
+    per = {p: w_all.copy() for p in np.unique(product)}
+    grid = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0]
+    best = float(f1_score(y, apply_scaling(proba, {k: v.tolist() for k, v in per.items()}, product).argmax(1), average="macro"))
+    for _ in range(2):
+        for p in per:
+            for w1, w2 in itertools.product(grid, grid):
+                trial = {**per, p: np.array([1.0, w1, w2])}
+                s = float(f1_score(y, apply_scaling(proba, {k: v.tolist() for k, v in trial.items()}, product).argmax(1), average="macro"))
+                if s > best + 1e-9:
+                    best, per = s, trial
+    # keep the per-product weights only if they help by a clear margin: fewer knobs transfer better
+    if best >= s_one + 0.004:
+        return {k: v.tolist() for k, v in per.items()}, best
+    return one, s_one
+
+
+def apply_scaling(proba: np.ndarray, weights: dict, product: np.ndarray | None) -> np.ndarray:
+    if "all" in weights or product is None:
+        return proba * np.array(weights.get("all", [1, 1, 1]))
+    out = proba.copy()
+    for p, w in weights.items():
+        out[product == p] *= np.array(w)
+    return out
 
 
 def chain_features(frame: pd.DataFrame, proba: np.ndarray) -> pd.DataFrame:
@@ -104,7 +137,8 @@ def main(argv: list[str]) -> None:
                           valid_sets=[lgb.Dataset(tr.iloc[b][base_feats], y[b])], callbacks=[lgb.early_stopping(120, verbose=False)])
             oof1[b] += m.predict(tr.iloc[b][base_feats]) / len(seeds)
             rounds1.append(m.best_iteration)
-    w1, f1_stage1 = best_scaling(oof1, y)
+    prod_tr, prod_te = tr["product"].astype(str).values, te["product"].astype(str).values
+    w1, f1_stage1 = best_scaling(oof1, y, prod_tr)
     print(f"stage 1 (context)          OOF macro-F1 raw={f1_score(y, oof1.argmax(1), average='macro'):.4f} tuned={f1_stage1:.4f}", flush=True)
     n1 = int(np.mean(rounds1) * 1.1) + 1
     models1 = [lgb.train({**PARAMS, "seed": s}, lgb.Dataset(tr[base_feats], y), n1) for s in seeds]
@@ -124,7 +158,7 @@ def main(argv: list[str]) -> None:
                           valid_sets=[lgb.Dataset(x2_tr.iloc[b], y[b])], callbacks=[lgb.early_stopping(100, verbose=False)])
             oof2[b] += m.predict(x2_tr.iloc[b]) / len(seeds)
             rounds2.append(m.best_iteration)
-    w2, f1_stage2 = best_scaling(oof2, y)
+    w2, f1_stage2 = best_scaling(oof2, y, prod_tr)
     print(f"stage 2 (+ earlier calls)  OOF macro-F1 raw={f1_score(y, oof2.argmax(1), average='macro'):.4f} tuned={f1_stage2:.4f}", flush=True)
 
     use2 = f1_stage2 > f1_stage1
@@ -135,7 +169,7 @@ def main(argv: list[str]) -> None:
         p_te = np.mean([m.predict(x2_te) for m in models2], axis=0)
     else:
         models2, p_te = [], p1_te
-    pred = (oof * w).argmax(1)
+    pred = apply_scaling(oof, w, prod_tr).argmax(1)
     per_class = dict(zip(CLASSES, f1_score(y, pred, average=None).round(4).tolist()))
     by_product = {p: float(f1_score(y[(tr["product"] == p).values], pred[(tr["product"] == p).values], average="macro")) for p in ("mobile", "maxbox")}
     crm = (tr["label_source"] == "crm").values
@@ -144,14 +178,14 @@ def main(argv: list[str]) -> None:
 
     (paths.MODELS / "contact_reason").mkdir(parents=True, exist_ok=True)
     joblib.dump({"stage1": models1, "stage2": models2, "features": base_feats, "features2": feats2,
-                 "classes": CLASSES, "class_weights": w.tolist()}, paths.MODELS / "contact_reason" / "contact_reason.joblib")
-    sub = pd.DataFrame({"contact_id": te["contact_id"].values, "type_reclamation": [CLASSES[i] for i in (p_te * w).argmax(1)]})
+                 "classes": CLASSES, "class_weights": w}, paths.MODELS / "contact_reason" / "contact_reason.joblib")
+    sub = pd.DataFrame({"contact_id": te["contact_id"].values, "type_reclamation": [CLASSES[i] for i in apply_scaling(p_te, w, prod_te).argmax(1)]})
     imp = pd.Series(models1[0].feature_importance("gain"), index=base_feats).sort_values(ascending=False)
     card = {
         "task": "T3 contact reason", "classes": CLASSES, "validation": "5 folds grouped by customer",
         "train_rows": int(len(tr)), "oof_macro_f1_stage1": f1_stage1, "oof_macro_f1_stage2": f1_stage2,
         "chosen": "stage 2" if use2 else "stage 1", "always_technique_macro_f1": majority,
-        "class_weights": w.tolist(), "per_class_f1": per_class, "macro_f1_by_product": by_product,
+        "class_weights": w, "per_class_f1": per_class, "macro_f1_by_product": by_product,
         "macro_f1_on_crm_labels": float(f1_score(y[crm], pred[crm], average="macro")) if crm.sum() else None,
         "crm_labelled_rows": int(crm.sum()), "n_features_stage1": len(base_feats),
         "tested_without_gain": ["what neighbours on the same site called about in the days before (rebuilt per fold)"],

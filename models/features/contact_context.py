@@ -7,7 +7,8 @@ the contact time:
 - timing of the contact and of the customer's earlier contacts
 - how many other customers of the same home site, and of the same product, called in the hours before
 - incidents that started on the home site before the contact
-- the customer's BSS row of the previous month (from the shared feature table)
+- the customer's latest BSS month before the contact's month (from the shared feature table),
+  and how long ago that month was: a customer already gone from BSS is a signal in itself
 
 Labels of earlier contacts are not used: a customer is either in train or in test, so a test
 customer's earlier contacts have no label and the feature would not exist at scoring time.
@@ -19,17 +20,11 @@ import time
 from pipeline.common import paths
 from pipeline.common.db import connect, write_log
 
-BSS_COLS = [
-    "type_offre", "offer_name", "prgname", "entity_type_name", "localisation", "contract_status",
-    "life_time", "flag_30", "flag_facturation", "at_risk", "churn_now", "churn_events_so_far",
-    "months_since_churn", "months_observed", "active_months_3", "active_months_6", "suspended_months_6",
-    "recharge_months_3", "data_months_3", "option_months_3",
-    "total_usage_data", "total_usage_data_mean3", "total_usage_data_ratio3", "data_vs_max6",
-    "usage_voix", "usage_voix_ratio3", "total_recharge", "total_recharge_ratio3", "recharge_vs_max6",
-    "revenu_total", "revenu_total_ratio3", "total_option", "total_sos", "sos_share",
-    "total_contacts", "incoming_contacts", "offer_changed", "site_changed", "site_incident_min", "site_incident_min_3",
-]
-CONTACT_CATS = ["product", "type_offre", "offer_name", "prgname", "entity_type_name", "localisation", "contract_status"]
+# Columns of the shared customer-month table that are NOT taken into the contact context:
+# identifiers, labels, and counts of typed contacts (they exist only for sampled customers).
+BSS_EXCLUDE = {"msisdn", "as_of", "mi", "home_site", "label_next", "ligne_pdt"}
+BSS_EXCLUDE_PREFIX = ("c_typed", "c_tech", "c_com", "c_res", "months_since_tech", "months_since_res")
+CONTACT_CATS = ["product", "type_offre", "offer_name", "prgname", "entity_type_name", "localisation", "contract_status", "contract_status_lag1"]
 
 
 def main() -> None:
@@ -51,14 +46,26 @@ def main() -> None:
              (t.contact_id IS NOT NULL)::INT AS in_task
       FROM '{S}/complaints_meta.parquet' c LEFT JOIN task_ids t USING (contact_id)
       WHERE c.creation_date IS NOT NULL""")
+    # The customer's latest BSS month BEFORE the month of the contact (not necessarily the month just before):
+    # a customer who already vanished from BSS, or who is not in it yet, is a signal in itself.
+    cols = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM '{F}/features_customer_month.parquet'").fetchall()]
+    bss_cols = [c for c in cols if c not in BSS_EXCLUDE and not c.startswith(BSS_EXCLUDE_PREFIX)]
+    con.execute(f"""
+      CREATE TEMP TABLE bx AS
+      SELECT c0.contact_id, max(f.mi) AS last_mi, min(f.mi) AS first_mi, count(*) AS bss_months_before
+      FROM c0 JOIN '{F}/features_customer_month.parquet' f ON f.msisdn = c0.msisdn AND f.mi < c0.mi GROUP BY 1""")
     con.execute(f"""
       CREATE TEMP TABLE c1 AS
-      SELECT c0.*, coalesce(f.home_site, fs.first_site) AS home_site, {", ".join("f." + c for c in BSS_COLS)},
-             (f.msisdn IS NOT NULL)::INT AS has_bss_prev_month
+      SELECT c0.*, coalesce(f.home_site, fs.first_site) AS home_site, {", ".join("f." + c for c in bss_cols)},
+             (bx.last_mi = c0.mi - 1)::INT AS has_bss_prev_month,
+             c0.mi - bx.last_mi AS bss_gap_months, c0.mi - bx.first_mi AS bss_months_since_first, bx.bss_months_before,
+             (bx.contact_id IS NULL)::INT AS never_in_bss_before
       FROM c0
-      LEFT JOIN '{F}/features_customer_month.parquet' f ON f.msisdn = c0.msisdn AND f.mi = c0.mi - 1
+      LEFT JOIN bx USING (contact_id)
+      LEFT JOIN '{F}/features_customer_month.parquet' f ON f.msisdn = c0.msisdn AND f.mi = bx.last_mi
       LEFT JOIN (SELECT msisdn, arg_min(home_site, mi) FILTER (home_site IS NOT NULL) AS first_site
                  FROM '{F}/features_customer_month.parquet' GROUP BY 1) fs ON fs.msisdn = c0.msisdn""")
+    con.execute("UPDATE c1 SET has_bss_prev_month = 0 WHERE has_bss_prev_month IS NULL")
     w_c = "PARTITION BY msisdn ORDER BY es"
     w_s = "PARTITION BY home_site ORDER BY es"
     w_sc = "PARTITION BY home_site, msisdn ORDER BY es"
