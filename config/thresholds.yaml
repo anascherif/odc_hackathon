@@ -98,3 +98,11 @@ triage:                     # plan idea 2. source: team
   device_min_sites: 10
   device_shrink: 20         # pseudo-count pulling small device samples towards zero
   device_effect_below: -6   # shrunk mean gap to same-cell peers, in QoE points
+
+insights:                   # plan ideas 5 and 6. source: team
+  silent_months_without_contact: 3
+  silent_churn_rank_pct: 0.667          # churn risk in the top third of the product line
+  complaint_lookback_days: 7            # "the customer was right": measurements in the days before the contact
+  confirmed_qoe_below: 65
+  confirmed_qos_below: 80
+  quadrant: {qos_green_from: 85, pain_share_from: 0.15, min_customers: 20}
