@@ -38,6 +38,23 @@ NOTES = {
     "silent_sufferers": "Bad QoE, no contact in 3 months, churn risk in the top third.",
     "complaint_check": "Each technical contact against the measurements of the 7 days before.",
     "site_quadrant": "Sites by network score and customer pain, with quadrant name.",
+    "customer_card": "**Read this for the scorecard.** `customer_scores` plus verdict, owner and action, December churn risk and reasons, priority in dinars, segment with its description and action, trajectory profile, bad-start flag, silent-sufferer flag.",
+    "agg_zone_day": "Governorate and delegation x day x product x usage: QoE counts that can be re-summed to any day, week or month.",
+    "qos_zone_day": "Governorate and delegation x day: network score, share of sites under 65, incident minutes. Covers 14 February to 10 December.",
+    "timeline_national": "One row per day: national network score, share of sites under 65, incident minutes, events of the day, then the 4-week forecast with its range (`is_forecast = 1`).",
+    "event_effects": "Each calendar event: mean network score in the 14 days before, during, and the 14 days after. An observed gap, not a learned effect.",
+    "forecast_site_day": "Forecast of each site's network score for the next 28 days: low (P10), expected (P50), high (P90), and `at_risk` when the low end is under 65.",
+    "forecast_backtest": "Test weeks: national predicted against observed network score, per day and lead time.",
+    "forecast_backtest_site": "Test weeks: predicted against observed per site, day and lead time.",
+    "cx_kpi_pred": "Predictive CX KPIs per governorate and product: churn rate, technical complaints per 1,000, repeat rate. `kind` says whether a row is 'predicted against observed' or 'forecast'.",
+    "trajectories": "Usage trajectory profile per customer (named from cluster centres) and the month their pattern broke.",
+    "bad_starts": "Customers who joined during the year: first-three-month measures, an unusualness score, the bad-start flag and its reasons.",
+    "complaints": "One row per contact: family, where the family comes from (organisers, CRM, our model, or untyped), typology when known, measurement check.",
+    "complaint_flags": "Customer x month: multi-complainer (3 or more contacts of one family) and unresolved (same family two months running).",
+    "complaint_kpi_month": "Product x month: contacts, typed complaints by family, rates per 1,000 customers, multi-complainers, unresolved.",
+    "quality_report": "Volumes, missing keys, duplicates, every join rate in both directions, geography matching, score coverage.",
+    "qoe_cell_daily": "QoE counts per cell, day, product and technology (input of the twin's transfer model).",
+    "customer_cell_rat": "Sessions of each customer per cell and technology (the twin uses it to know which sessions a 4G fix reaches).",
 }
 
 con = duckdb.connect()

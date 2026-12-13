@@ -44,6 +44,58 @@ Map aggregates per level (national, governorate, delegation, site) and product (
 | `coverage` | DOUBLE |
 | `bucket` | VARCHAR |
 
+## `agg_zone_day`
+
+ Rows: 11,062.
+
+| Column | Type |
+|---|---|
+| `gov_id` | VARCHAR |
+| `deleg_id` | VARCHAR |
+| `date` | DATE |
+| `product` | VARCHAR |
+| `usage` | VARCHAR |
+| `customers` | BIGINT |
+| `sessions` | DOUBLE |
+| `thr_g` | DOUBLE |
+| `thr_d` | DOUBLE |
+| `thr_e` | DOUBLE |
+| `lat_g` | DOUBLE |
+| `lat_d` | DOUBLE |
+| `lat_e` | DOUBLE |
+| `rel_g` | DOUBLE |
+| `rel_d` | DOUBLE |
+| `rel_e` | DOUBLE |
+| `con_g` | DOUBLE |
+| `con_d` | DOUBLE |
+| `con_e` | DOUBLE |
+| `vthr_g` | DOUBLE |
+| `vthr_d` | DOUBLE |
+| `vthr_e` | DOUBLE |
+
+## `bad_starts`
+
+ Rows: 32,344.
+
+| Column | Type |
+|---|---|
+| `msisdn` | VARCHAR |
+| `product` | VARCHAR |
+| `first_month` | BIGINT |
+| `offer_name` | VARCHAR |
+| `months_seen` | BIGINT |
+| `active_share` | DOUBLE |
+| `data_3m` | DOUBLE |
+| `data_month_share` | DOUBLE |
+| `data_m3_vs_m1` | DOUBLE |
+| `recharge_3m` | DOUBLE |
+| `recharge_month_share` | DOUBLE |
+| `churned_in_3m` | BIGINT |
+| `contacts_3m` | DOUBLE |
+| `unusual_score` | DOUBLE |
+| `reasons` | VARCHAR |
+| `bad_start` | BIGINT |
+
 ## `behaviour_month`
 
 Behaviour score and its components per customer and month. Rows: 1,593,012.
@@ -98,6 +150,162 @@ Each technical contact against the measurements of the 7 days before. Rows: 13,1
 | `incident_min_7d` | DOUBLE |
 | `check_result` | VARCHAR |
 | `confirmed_by` | VARCHAR |
+
+## `complaint_flags`
+
+ Rows: 9,866.
+
+| Column | Type |
+|---|---|
+| `msisdn` | VARCHAR |
+| `product` | VARCHAR |
+| `month` | BIGINT |
+| `multi_complainer` | INTEGER |
+| `unresolved` | INTEGER |
+
+## `complaint_kpi_month`
+
+ Rows: 23.
+
+| Column | Type |
+|---|---|
+| `product` | VARCHAR |
+| `month` | BIGINT |
+| `contacts` | BIGINT |
+| `typed_complaints` | BIGINT |
+| `technical` | BIGINT |
+| `commercial` | BIGINT |
+| `termination` | BIGINT |
+| `untyped` | BIGINT |
+| `customers_contacting` | BIGINT |
+| `customers` | BIGINT |
+| `contacts_per_1000` | DOUBLE |
+| `technical_per_1000` | DOUBLE |
+| `multi_complainers` | DOUBLE |
+| `unresolved` | DOUBLE |
+
+## `complaints`
+
+ Rows: 118,058.
+
+| Column | Type |
+|---|---|
+| `contact_id` | VARCHAR |
+| `customer_ref` | VARCHAR |
+| `msisdn` | VARCHAR |
+| `product` | VARCHAR |
+| `creation_date` | TIMESTAMP |
+| `month` | BIGINT |
+| `family` | VARCHAR |
+| `family_source` | VARCHAR |
+| `typology` | VARCHAR |
+| `check_result` | VARCHAR |
+| `confirmed_by` | VARCHAR |
+| `site_code` | VARCHAR |
+| `gov_id` | VARCHAR |
+| `gov_name` | VARCHAR |
+| `deleg_id` | VARCHAR |
+| `deleg_name` | VARCHAR |
+
+## `customer_card`
+
+ Rows: 229,593.
+
+| Column | Type |
+|---|---|
+| `msisdn` | VARCHAR |
+| `customer_ref` | VARCHAR |
+| `product` | VARCHAR |
+| `in_bss` | INTEGER |
+| `type_offre` | VARCHAR |
+| `offer_name` | VARCHAR |
+| `prgname` | VARCHAR |
+| `life_time` | DOUBLE |
+| `is_new` | INTEGER |
+| `contract_status` | VARCHAR |
+| `last_month` | BIGINT |
+| `home_site` | VARCHAR |
+| `main_site` | VARCHAR |
+| `sites_used` | BIGINT |
+| `value_month` | DOUBLE |
+| `behaviour` | DOUBLE |
+| `b_activity` | DECIMAL(4,1) |
+| `b_usage` | DECIMAL(4,1) |
+| `b_recharge` | DECIMAL(4,1) |
+| `b_sos` | DECIMAL(4,1) |
+| `b_options` | DECIMAL(4,1) |
+| `b_complaints` | DECIMAL(4,1) |
+| `multi_complainer` | INTEGER |
+| `repeat_months` | INTEGER |
+| `contacts_3` | DOUBLE |
+| `qos` | DOUBLE |
+| `qos_source` | VARCHAR |
+| `qoe` | DOUBLE |
+| `qoe_data` | DOUBLE |
+| `qoe_video` | DOUBLE |
+| `qoe_voice` | DOUBLE |
+| `qoe_access` | DOUBLE |
+| `data_throughput` | DOUBLE |
+| `data_latency` | DOUBLE |
+| `data_reliability` | DOUBLE |
+| `data_continuity` | DOUBLE |
+| `video_throughput` | DOUBLE |
+| `video_no_stall` | DOUBLE |
+| `voice_setup` | DOUBLE |
+| `voice_delay` | DOUBLE |
+| `voice_no_drop` | DOUBLE |
+| `access_availability` | DOUBLE |
+| `access_stability` | DOUBLE |
+| `data_sessions` | DOUBLE |
+| `video_sessions` | DOUBLE |
+| `calls` | DOUBLE |
+| `data_days` | BIGINT |
+| `state` | VARCHAR |
+| `global` | DOUBLE |
+| `grid_label` | VARCHAR |
+| `site_code` | VARCHAR |
+| `gov_id` | VARCHAR |
+| `gov_name` | VARCHAR |
+| `deleg_id` | VARCHAR |
+| `deleg_name` | VARCHAR |
+| `verdict` | VARCHAR |
+| `peer_qoe` | DOUBLE |
+| `peers` | DOUBLE |
+| `gap_to_peers` | DOUBLE |
+| `device_brand` | VARCHAR |
+| `device_model` | VARCHAR |
+| `device_flagged` | INTEGER |
+| `owner` | VARCHAR |
+| `recommended_action` | VARCHAR |
+| `churn_p` | DOUBLE |
+| `can_churn_next_month` | BIGINT |
+| `churn_reasons` | VARCHAR |
+| `churn_rank_pct` | DOUBLE |
+| `value_month_tnd` | DOUBLE |
+| `value_is_assumed` | INTEGER |
+| `gravity` | DECIMAL(2,1) |
+| `priority_tnd` | DOUBLE |
+| `segment` | VARCHAR |
+| `segment_who` | VARCHAR |
+| `segment_action` | VARCHAR |
+| `complaint_risk_rank` | DOUBLE |
+| `trajectory` | VARCHAR |
+| `break_month` | BIGINT |
+| `bad_start` | BIGINT |
+| `bad_start_reasons` | VARCHAR |
+| `silent_sufferer` | INTEGER |
+
+## `customer_cell_rat`
+
+ Rows: 1,906,166.
+
+| Column | Type |
+|---|---|
+| `msisdn` | VARCHAR |
+| `product` | VARCHAR |
+| `cell` | VARCHAR |
+| `rat` | VARCHAR |
+| `sessions` | BIGINT |
 
 ## `customer_cell_sessions`
 
@@ -241,6 +449,24 @@ Same, cut at 30 November (the segmentation task's rule). Rows: 29,705.
 | `grid_label` | VARCHAR |
 | `site_code` | VARCHAR |
 
+## `cx_kpi_pred`
+
+ Rows: 300.
+
+| Column | Type |
+|---|---|
+| `kpi` | VARCHAR |
+| `level` | VARCHAR |
+| `zone` | VARCHAR |
+| `product` | VARCHAR |
+| `period` | VARCHAR |
+| `kind` | VARCHAR |
+| `customers` | DOUBLE |
+| `predicted_value` | DOUBLE |
+| `observed_value` | DOUBLE |
+| `range_low` | DOUBLE |
+| `range_high` | DOUBLE |
+
 ## `device_effects`
 
 Device models: gap to same-cell peers, flagged or not. Rows: 1,478.
@@ -318,6 +544,64 @@ One row per site, attached to a governorate and a delegation of the map. `geo_me
 | `map_lon` | DOUBLE |
 | `map_lat` | DOUBLE |
 
+## `event_effects`
+
+ Rows: 15.
+
+| Column | Type |
+|---|---|
+| `event` | VARCHAR |
+| `type` | VARCHAR |
+| `date_from` | DATE |
+| `date_to` | DATE |
+| `qos_during` | DOUBLE |
+| `qos_before` | DOUBLE |
+| `qos_after` | DOUBLE |
+| `days_before_available` | BIGINT |
+
+## `forecast_backtest`
+
+ Rows: 224.
+
+| Column | Type |
+|---|---|
+| `date` | TIMESTAMP |
+| `lead` | INTEGER |
+| `observed` | DOUBLE |
+| `p10` | DOUBLE |
+| `p50` | DOUBLE |
+| `p90` | DOUBLE |
+| `sites` | BIGINT |
+
+## `forecast_backtest_site`
+
+ Rows: 586,519.
+
+| Column | Type |
+|---|---|
+| `site_code` | VARCHAR |
+| `date` | TIMESTAMP |
+| `lead` | INTEGER |
+| `observed` | DOUBLE |
+| `p10` | DOUBLE |
+| `p50` | DOUBLE |
+| `p90` | DOUBLE |
+
+## `forecast_site_day`
+
+ Rows: 73,668.
+
+| Column | Type |
+|---|---|
+| `site_code` | VARCHAR |
+| `date` | TIMESTAMP |
+| `lead` | INTEGER |
+| `p10` | DOUBLE |
+| `p50` | DOUBLE |
+| `p90` | DOUBLE |
+| `at_risk` | BIGINT |
+| `ev_holiday` | BIGINT |
+
 ## `priority_customers`
 
 Customer priority in dinars (displayed rule), with value, churn, gravity, verdict. Rows: 159,931.
@@ -378,6 +662,29 @@ Maxbox: hours seen and cells used per box and day. Rows: 854,584.
 | `cells` | BIGINT |
 | `rats` | BIGINT |
 | `sessions` | BIGINT |
+
+## `qoe_cell_daily`
+
+ Rows: 762,651.
+
+| Column | Type |
+|---|---|
+| `cell` | VARCHAR |
+| `day` | DATE |
+| `product` | VARCHAR |
+| `rat` | VARCHAR |
+| `sessions` | BIGINT |
+| `customers` | BIGINT |
+| `thr_e` | BIGINT |
+| `thr_g` | BIGINT |
+| `thr_d` | BIGINT |
+| `thr_median_kbps` | DOUBLE |
+| `lat_e` | BIGINT |
+| `lat_g` | BIGINT |
+| `lat_d` | BIGINT |
+| `rel_e` | BIGINT |
+| `rel_g` | BIGINT |
+| `rel_d` | BIGINT |
 
 ## `qoe_data_daily`
 
@@ -487,6 +794,33 @@ Weekly site score, degraded flag and recurrence over 4 weeks. Rows: 114,024.
 | `degraded` | INTEGER |
 | `rec` | DOUBLE |
 
+## `qos_zone_day`
+
+ Rows: 79,200.
+
+| Column | Type |
+|---|---|
+| `gov_id` | VARCHAR |
+| `deleg_id` | VARCHAR |
+| `date` | DATE |
+| `qos` | DOUBLE |
+| `share_sites_below_65` | DOUBLE |
+| `sites` | BIGINT |
+| `incident_min` | DOUBLE |
+
+## `quality_report`
+
+ Rows: 50.
+
+| Column | Type |
+|---|---|
+| `section` | VARCHAR |
+| `check` | VARCHAR |
+| `total` | BIGINT |
+| `matched` | DOUBLE |
+| `rate_pct` | DOUBLE |
+| `note` | VARCHAR |
+
 ## `rca_site_day`
 
 August to November: hours not normal per site and day, by family, from the hourly root-cause code. Rows: 299,432.
@@ -503,7 +837,7 @@ August to November: hours not normal per site and day, by family, from the hourl
 
 ## `silent_sufferers`
 
-Bad QoE, no contact in 3 months, churn risk in the top third. Rows: 1,665.
+Bad QoE, no contact in 3 months, churn risk in the top third. Rows: 1,653.
 
 | Column | Type |
 |---|---|
@@ -541,6 +875,44 @@ Sites by network score and customer pain, with quadrant name. Rows: 2,595.
 | `gov_name` | VARCHAR |
 | `deleg_name` | VARCHAR |
 | `quadrant` | VARCHAR |
+
+## `timeline_national`
+
+ Rows: 328.
+
+| Column | Type |
+|---|---|
+| `date` | TIMESTAMP |
+| `qos` | DOUBLE |
+| `qos_unweighted` | DOUBLE |
+| `share_sites_below_65` | DOUBLE |
+| `sites` | BIGINT |
+| `incident_min` | DOUBLE |
+| `availability` | DOUBLE |
+| `saturation` | DOUBLE |
+| `coverage` | DOUBLE |
+| `forecast_p10` | DOUBLE |
+| `forecast_p50` | DOUBLE |
+| `forecast_p90` | DOUBLE |
+| `forecast_sites_at_risk` | DOUBLE |
+| `is_forecast` | INTEGER |
+| `events` | VARCHAR |
+
+## `trajectories`
+
+ Rows: 159,835.
+
+| Column | Type |
+|---|---|
+| `msisdn` | VARCHAR |
+| `product` | VARCHAR |
+| `profile` | VARCHAR |
+| `trend` | DOUBLE |
+| `end_vs_start` | DOUBLE |
+| `zero_share` | DOUBLE |
+| `volatility` | DOUBLE |
+| `sos_share` | DOUBLE |
+| `break_month` | BIGINT |
 
 ## `triage`
 
