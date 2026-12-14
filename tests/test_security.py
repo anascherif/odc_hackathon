@@ -140,3 +140,17 @@ def test_twin_caches_only_known_sites_and_stays_bounded(monkeypatch):
     for s in ["Z1", "Z2", "Z3", "Z4"]:
         twin.plan(s)
     assert list(twin._PLANS) == ["Z2", "Z3", "Z4"]
+
+
+def test_agent_model_card_opens_only_known_cards(tmp_path, monkeypatch):
+    # was: the name the LLM chose went into a file path, so '../secret' or an absolute path read any .json
+    from backend.agent import data, tools
+    cards = tmp_path / "models" / "cards"
+    cards.mkdir(parents=True)
+    (cards / "churn.json").write_text('{"gate": "pass"}')
+    (tmp_path / "secret.json").write_text('{"key": "value"}')
+    monkeypatch.setattr(data, "DATA", tmp_path)
+    assert data.model_card("churn") == {"gate": "pass"}
+    for name in ("../../secret", str(tmp_path / "secret"), "unknown"):
+        assert data.model_card(name) is None
+        assert "error" in tools.get_model_card(name)

@@ -208,7 +208,13 @@ def population(filters: dict, limit: int = 10, count_only: bool = False):
                      "value_month_tnd": r1(o["value_month_tnd"]), "verdict": o["verdict"], "priority_tnd": r1(o["priority_tnd"])} for o in top]}
 
 
+# the model picks the name and a question can steer it: only these files, never a path
+CARD_NAMES = {"churn", "forecast", "cx_kpi", "contact_reason", "typology", "segmentation"}
+
+
 def model_card(name: str) -> dict | None:
+    if name not in CARD_NAMES:
+        return None
     f = DATA / "models" / "cards" / f"{name}.json"
     return json.loads(f.read_text()) if f.exists() else None
 
