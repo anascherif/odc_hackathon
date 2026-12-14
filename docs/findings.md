@@ -252,6 +252,16 @@ public score, which for T3 is currently a probe and not a formula.
 - **DEAD END** Like-for-like normalisation inside product and usage band: −0.03 on both measures. The argument
   (variance between matched groups cannot correlate with churn) is sound, but our bands are not the organisers'
   groups, and turning the score into a position flattens the bad tail where the churners are.
+- **DEAD END** Version 7 (connected hours that deliver nothing, outgoing-call failures split user / network
+  side, quantile thresholds, voice 50 / data 50): 0.1366 / 0.1181. Version 8 (plus volume per connected hour):
+  0.1405 / 0.1227. Both below version 1 (0.1485). The honest restatements of the usage signal do not carry it.
+- **MEASURED** Usage-pattern variant (version 8 plus days and hours seen, scored "more presence = lower", and
+  calls ended by the network platform): **0.2107 / 0.2047**. The signal that the top teams use is real and it
+  is about how the line is used, not how well it works.
+- **BUILT, not uploaded** Measured-weight variants after the organisers' message of 14 December ("everything is
+  allowed, the objective is to get the best score"): every parameter measured alone on the hub, in the measured
+  direction, weight = measured strength. Files `t3_max_a` (29 parameters), `t3_max_b` (the 21 strongest),
+  `t3_max_c` (weights squared). Configurations `config/qoe_formula_max_*.yaml`.
 - **FACT** Structure matches ETSI TR 103 559 (success ratios carry half of a service's score, timing and quality
   the rest). Used as the outside justification for putting completion first.
 - **RISK to state in the method note** The weights will have been informed by public leaderboard feedback,
@@ -302,4 +312,7 @@ public score, which for T3 is currently a probe and not a formula.
 | 00:56 | T2 labelled check, own typed contacts | public 0.3568 (offline 0.391): does not transfer |
 | 00:56 | T1 labelled check, SmartCare of Nov–Dec | offline 0.599, public 0.6396 |
 | 00:56 | T1 final pinned to the clean blend (0.5557); teammates' later-data files are on the account too | team to confirm |
-| 01:00 | T1 recency, balance and stability inputs; tree settings | running |
+| 01:00 | T1 recency, balance and stability inputs; tree settings | +0.005 for the inputs, nothing for the settings; not yet in an uploaded file |
+| 01:30 | T3 versions 7, 8 and usage-pattern variant uploaded | 0.1366, 0.1405, 0.2107 |
+| 01:35 | Organisers' message: everything is allowed, objective is the best score (reported by the team, received by mail) | |
+| 01:45 | T3 measured-weight variants A, B, C built | waiting for the team to upload |
