@@ -152,42 +152,123 @@ function HowScores({ f }) {
   );
 }
 
+// typeset maths: words for variables, tabular numbers, real fractions; built from the API's numbers, never pasted strings
+const V = ({ children }) => <span className="v">{children}</span>;
+const Nn = ({ children }) => <span className="n">{children}</span>;
+const Op = ({ children }) => <span className="o">{children}</span>;
+const Frac = ({ top, bottom }) => <span className="nv-math-frac"><span>{top}</span><span>{bottom}</span></span>;
+const w = (v, d) => (v == null ? '?' : d ? (+v).toFixed(d) : String(+(+v).toFixed(2)));
+const dec = (v) => (String(+(+v).toFixed(2)).split('.')[1] || '').length;
+const Times = () => <span className="x">×</span>;
+const C = () => <i className="c">c</i>;
+// one number of decimals per equation so the weights line up (0.40, 0.35, 0.25)
+const Sum = ({ terms }) => {
+  const d = Math.max(...terms.map(([k]) => (k == null ? 0 : dec(k))));
+  return terms.map(([k, label], i) => <span key={label} className="t">{i > 0 && <Op>+</Op>}<Nn>{w(k, d)}</Nn><Times /><V>{label}</V></span>);
+};
+
+function Formula({ name, src, children, notes = [] }) {
+  return (
+    <div className="nv-math-row">
+      <div className="nv-math-name">{name}{src && <span className="nv-soft">{src}</span>}</div>
+      <div>
+        {children}
+        {notes.filter(Boolean).map((n, i) => <p key={i} className="nv-math-note">{n}</p>)}
+      </div>
+    </div>
+  );
+}
+
 function TechDetails({ f }) {
   const [tech, setTech] = useState('4g');
   const rules = f.qos?.kpi_rules;
+  const gw = f.global?.weights || {};
+  const fw = f.qos?.family_weights || {};
+  const qp = f.qos?.params || {};
+  // draw the re-weighted fraction only when the config says the score is divided; otherwise quote what it says
+  const known = gw.behaviour != null && gw.qos != null && /\//.test(f.global.partial || '');
   return (
-    <dl className="nv-tech">
-      <dt>Global score <span className="nv-soft">{SRC(f.global.source)}</span></dt><dd><code>{f.global.formula}</code><div className="caption">{f.global.partial}</div></dd>
-      <dt>Indicator note <span className="nv-soft">{SRC(f.indicator_note.source)}</span></dt><dd><code>{f.indicator_note.formula}</code></dd>
-      {f.qos && <><dt>Site network score <span className="nv-soft">{SRC(f.qos.source)}</span></dt><dd><code>{f.qos.formula}</code>
-        {f.qos.probable_cause && <div className="caption">Probable cause: {f.qos.probable_cause}.</div>}
-        {f.qos.recurrence && <div className="caption">Recurrence: {f.qos.recurrence}.</div>}</dd></>}
-      {f.triage && <><dt>Who owns the problem <span className="nv-soft">Our choice</span></dt><dd className="caption">
-        A customer is triaged when their experience is under {f.triage.bad_qoe}. Network when their network score is under {f.triage.qos_bad_below} or their
-        neighbours on the same cell (at least {f.triage.min_peers}) average under {f.triage.peers_bad_below}; device when the model puts their device {f.triage.device_effect_below} points or more below those neighbours.</dd></>}
-      {f.quadrant && <><dt>Network or experience chart <span className="nv-soft">Our choice</span></dt><dd className="caption">Network counted fine from {f.quadrant.qos_green_from}; customers unhappy from {Math.round(f.quadrant.pain_share_from * 100)} % below 65; sites with at least {f.quadrant.min_customers} measured customers.</dd></>}
-      <dt>Minimum evidence <span className="nv-soft">Our choice</span></dt>
-      <dd className="caption">{Object.entries(f.minimum_evidence).map(([k, v]) => `${k.replace('_', ' ')}: at least ${v.value}`).join(' · ')} before a usage is scored.</dd>
+    <div className="nv-tech">
+      <div className="nv-math">
+        <Formula name="Global score" src={SRC(f.global.source)}
+          notes={['Behaviour, network and experience are each scored from 0 to 100.', !known && f.global.partial]}>
+          <div className="nv-math-eq"><V>Global</V><Op>=</Op><Sum terms={[[gw.behaviour, 'Behaviour'], [gw.qos, 'Network'], [gw.qoe, 'Experience']]} /></div>
+          {known && (
+            <div className="nv-math-eq alt">
+              <span className="when">Experience not measured</span>
+              <V>Global</V><Op>=</Op>
+              <Frac top={<Sum terms={[[gw.behaviour, 'Behaviour'], [gw.qos, 'Network']]} />} bottom={<Nn>{w(gw.behaviour + gw.qos)}</Nn>} />
+              <span className="when">and left out of every average</span>
+            </div>
+          )}
+        </Formula>
+
+        <Formula name="Indicator note" src={SRC(f.indicator_note.source)}
+          notes={['Counts of sessions or calls: good, degraded, and all those that could be judged (eligible).']}>
+          <div className="nv-math-eq"><V>Note</V><Op>=</Op><Nn>100</Nn><Times />
+            <Frac top={<><V>Good</V><Op>+</Op><Nn>0.5</Nn><Times /><V>Degraded</V></>} bottom={<V>Eligible</V>} />
+          </div>
+        </Formula>
+
+        {f.qos && (
+          <Formula name="Site network score" src={SRC(f.qos.source)}
+            notes={[qp.cause_below != null && `Probable cause: the family with the lowest note, when it is under ${qp.cause_below}.`]}>
+            <div className="nv-math-eq"><V>Site network</V><Op>=</Op><Sum terms={[[fw.availability, 'Availability'], [fw.saturation, 'Saturation'], [fw.coverage, 'Coverage']]} /></div>
+          </Formula>
+        )}
+
+        {f.qos?.customer && (
+          <Formula name="Customer network score" src="Our choice"
+            notes={[<>Cell <C /> runs over the cells the customer used. Without sessions, the home site is used; without a home site, the customer is not evaluated.</>]}>
+            <div className="nv-math-eq"><V>Customer network</V><Op>=</Op>
+              <span className="nv-math-sum">Σ<sub><C /></sub></span>
+              <V>Share of sessions on <C /></V><Times /><V>Network score of <C /></V>
+            </div>
+          </Formula>
+        )}
+
+        {qp.weeks != null && (
+          <Formula name="Recurrence" src="Our choice"
+            notes={[`A week is degraded when the site is under ${qp.degraded_below} on at least ${qp.degraded_days} days.`]}>
+            <div className="nv-math-eq"><V>Rec</V><Op>=</Op>
+              <Frac top={<V>Degraded weeks among the last {qp.weeks}</V>} bottom={<Nn>{qp.weeks}</Nn>} />
+              <span className="when">from 0 to 1</span>
+            </div>
+          </Formula>
+        )}
+
+        <Formula name="Minimum evidence" src="Our choice">
+          <div className="nv-math-evid">
+            {Object.entries(f.minimum_evidence).map(([k, v]) => <span key={k}><b>{v.value}</b>{k.replace('_', ' ')}</span>)}
+            <span className="when">needed before a usage is scored</span>
+          </div>
+        </Formula>
+      </div>
+
+      {f.triage && <Formula name="Who owns the problem" src="Our choice"><p className="nv-math-prose">
+        A customer is triaged when their experience is under {f.triage.bad_qoe}. <b>Network</b> when their network score is under {f.triage.qos_bad_below}, or their
+        neighbours on the same cell (at least {f.triage.min_peers}) average under {f.triage.peers_bad_below}. <b>Device</b> when the model puts their device {Math.abs(f.triage.device_effect_below)} points or more below those neighbours.</p></Formula>}
+      {f.quadrant && <Formula name="Network or experience chart" src="Our choice"><p className="nv-math-prose">
+        The network counts as fine from {f.quadrant.qos_green_from}; a site's customers count as unhappy from {Math.round(f.quadrant.pain_share_from * 100)} % below 65; only sites with at least {f.quadrant.min_customers} measured customers are drawn.</p></Formula>}
+
       {rules && (
-        <>
-          <dt className="d-flex align-items-center gap-2">Network KPI rules
+        <div className="nv-math-rules">
+          <div className="d-flex align-items-center gap-2 mb-2"><b>Network KPI rules</b>
             <span className="nv-seg sm ms-2" role="group" aria-label="Technology">
               {Object.keys(rules).map((t) => <button key={t} type="button" className={tech === t ? 'on' : ''} onClick={() => setTech(t)}>{TECH[t] || t}</button>)}
             </span>
-          </dt>
-          <dd>
-            <table className="nv-table">
-              <thead><tr><th>Family</th><th>KPI</th><th>Good</th><th>Degraded</th><th>Bad</th></tr></thead>
-              <tbody>{rules[tech].map((r) => (
-                <tr key={r.column}><td className="text-capitalize caption">{r.family}</td><td>{r.kpi}</td><td>{r.good}</td><td>{r.degraded}</td><td>{r.bad}</td></tr>
-              ))}</tbody>
-            </table>
-            <div className="caption mt-2">Each KPI gives a note per cell and day (good 1, degraded 0.5, bad 0), weighted by users, then averaged per family.</div>
-          </dd>
-        </>
+          </div>
+          <table className="nv-table">
+            <thead><tr><th>Family</th><th>KPI</th><th>Good</th><th>Degraded</th><th>Bad</th></tr></thead>
+            <tbody>{rules[tech].map((r) => (
+              <tr key={r.column}><td className="text-capitalize caption">{r.family}</td><td>{r.kpi}</td><td>{r.good}</td><td>{r.degraded}</td><td>{r.bad}</td></tr>
+            ))}</tbody>
+          </table>
+          <div className="caption mt-2">Each KPI gives a note per cell and day (good 1, degraded 0.5, bad 0), weighted by users, then averaged per family.</div>
+        </div>
       )}
-      {f.source && <dd className="caption mt-2">Source: {f.source}</dd>}
-    </dl>
+      {f.source && <div className="caption mt-3">Source: {f.source}</div>}
+    </div>
   );
 }
 

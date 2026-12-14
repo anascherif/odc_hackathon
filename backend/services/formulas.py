@@ -45,9 +45,13 @@ def _from_ai(T):
         "minimum_evidence": {"data_sessions": {"value": q["min_sessions"], "source": "team"},
                              "calls": {"value": q["min_calls"], "source": "team"}},
         "global": {"formula": f"Global = {gw['behaviour']} × behaviour + {gw['qos']} × QoS + {gw['qoe']} × QoE", "source": "brief",
+                   "weights": {k: gw[k] for k in ("behaviour", "qos", "qoe")},
                    "partial": "Without measured QoE the score is partial and left out of every average."},
         "qos": {"formula": f"Site QoS = {fw['availability'] / 100:.2f} × availability + {fw['saturation'] / 100:.2f} × saturation + "
                            f"{fw['coverage'] / 100:.2f} × coverage", "source": "team",
+                "family_weights": {k: fw[k] / 100 for k in ("availability", "saturation", "coverage")},
+                "params": {"cause_below": T["qos"]["cause_below"], "degraded_below": T["qos"]["degraded_below"],
+                           "degraded_days": T["qos"]["degraded_days_per_week"], "weeks": 4},
                 "probable_cause": f"family with the lowest note, if below {T['qos']['cause_below']}",
                 "recurrence": f"a site-week is degraded when the site is under {T['qos']['degraded_below']} on at least "
                               f"{T['qos']['degraded_days_per_week']} days; Rec = degraded weeks among the last 4 / 4",

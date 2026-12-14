@@ -1317,9 +1317,35 @@ html[data-theme="light"] .nv-lmenu-pop { box-shadow: 0 12px 32px rgba(16,24,40,.
 .nv-qdim > summary:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; border-radius: var(--r-md); }
 .nv-qdim > table, .nv-qdim > .caption { margin: 10px 14px; width: calc(100% - 28px); }
 .nv-soft { display: inline-block; font-size: 11px; font-weight: 500; color: var(--muted); background: rgba(var(--ink-rgb), .06); border-radius: 99px; padding: 1px 8px; vertical-align: 1px; }
-.nv-tech dt { font-size: 13px; font-weight: 600; color: var(--text); margin-top: 14px; }
-.nv-tech dt:first-child { margin-top: 0; }
-.nv-tech dd { margin: 4px 0 0; }
+/* typeset formulas: Inter with tabular figures, words as variables, real fractions, quiet operators */
+.nv-math-row { display: grid; grid-template-columns: 200px 1fr; gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.nv-tech > .nv-math > .nv-math-row:first-child { padding-top: 4px; }
+.nv-math-name { font-size: 13px; font-weight: 600; color: var(--text); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 3px; }
+.nv-math-eq { display: flex; flex-wrap: wrap; align-items: center; row-gap: 6px; font-size: 15.5px; line-height: 1.5; color: var(--text); font-feature-settings: 'tnum' 1, 'case' 1; letter-spacing: -.005em; }
+.nv-math-eq + .nv-math-eq { margin-top: 12px; }
+.nv-math-eq .t { display: inline-flex; align-items: center; white-space: nowrap; }
+.nv-math-eq .v { font-weight: 500; }
+.nv-math-eq .n { font-weight: 400; color: var(--text); }
+.nv-math-eq .o { color: var(--muted); margin: 0 .55em; font-weight: 400; }
+.nv-math-eq .x { color: var(--muted); margin: 0 .3em; font-size: .86em; }
+.nv-math-eq .when { font-size: 12.5px; color: var(--muted); }
+.nv-math-eq .when:first-child { flex-basis: 100%; margin-bottom: 2px; }
+.nv-math-eq .when:last-child:not(:first-child) { margin-left: 14px; }
+.nv-math-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 .15em; }
+.nv-math-frac > span { display: inline-flex; align-items: center; padding: 0 .4em; white-space: nowrap; }
+.nv-math-frac > span:first-child { padding-bottom: 4px; border-bottom: 1.25px solid var(--text-2); }
+.nv-math-frac > span:last-child { padding-top: 4px; }
+.nv-math-sum { display: inline-flex; align-items: baseline; font-size: 1.3em; font-weight: 300; line-height: 1; margin-right: .35em; color: var(--text); transform: translateY(.06em); }
+.nv-math-sum sub { font-size: .52em; margin-left: 1px; color: var(--text-2); vertical-align: 0; transform: translateY(.35em); }
+.nv-tech i.c { font-style: italic; font-weight: 400; padding: 0 .08em 0 .02em; }
+.nv-math-note, .nv-math-prose { margin: 8px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--text-2); max-width: 72ch; }
+.nv-math-prose { margin: 0; font-size: 13px; }
+.nv-math-prose b { color: var(--text); font-weight: 600; }
+.nv-math-evid { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: var(--text-2); }
+.nv-math-evid b { font-size: 20px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; margin-right: 6px; letter-spacing: -.02em; }
+.nv-math-evid .when { color: var(--muted); font-size: 12.5px; }
+.nv-math-rules { padding-top: 18px; font-size: 13px; }
+.nv-math-rules b { color: var(--text); font-weight: 600; }
 
 .nv-checks { list-style: none; margin: 0 0 14px; padding: 0; }
 .nv-checks li { display: grid; grid-template-columns: 20px 1fr auto 64px; gap: 12px; align-items: center; padding: 11px 4px; border-bottom: 1px solid var(--line); }

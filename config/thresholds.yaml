@@ -65,6 +65,7 @@ qos:
   kpi_thresholds_source: organisers (Dictionnaire Orange AI Hackathon)
   probable_cause: "family with the lowest note, if below 80"
   recurrence: "Rec = degraded weeks among the last 4 / 4; a week is degraded when the site is below 65 on at least 3 days"
+  params: {cause_below: 80, degraded_below: 65, degraded_days: 3, weeks: 4}
   customer: "QoS_customer = Σ share of sessions on cell c × QoS of cell c; else home site; else not evaluated"
 
 behaviour:
