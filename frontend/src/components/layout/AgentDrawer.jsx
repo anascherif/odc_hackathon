@@ -6,8 +6,9 @@ import { useFilters } from '@/state/filters';
 import ExportDialog from '@/components/ui/ExportDialog';
 import ActionDialog from '@/components/ui/ActionDialog';
 import ToolSteps from '@/components/fx/ToolSteps';
-import Glyph from '@/components/ui/Glyph';
-import { CloseIcon, CopyStateIcon, GoIcon, IconButton, NewChatIcon, RetryIcon, SendStateIcon, SparkIcon, WorkIcon } from '@/components/ui/StateIcons';
+import Orb from '@/components/ui/Orb';
+import AskOrb from '@/components/ui/AskOrb';
+import { CloseIcon, CopyStateIcon, GoIcon, IconButton, NewChatIcon, RetryIcon, SendStateIcon, SparkIcon } from '@/components/ui/StateIcons';
 
 // starters grouped by what the person wants to do; the last one shows the assistant saying what it cannot know
 const STARTERS = [
@@ -173,17 +174,16 @@ function Answer({ m, onApprove, onRetry, busy }) {
   );
 }
 
-function Working({ question }) {
+function Working() {
   const [s, setS] = useState(0);
   useEffect(() => { const id = setInterval(() => setS((v) => v + 1), 1000); return () => clearInterval(id); }, []);
   return (
     <article className="nv-turn" role="status" aria-live="polite">
-      <div className="nv-working">
-        <WorkIcon />
-        <span className="nv-shine" data-text="Reading the data">Reading the data</span>
+      <div className="nv-think">
+        <Orb variant={s < 4 ? 'pulse' : 'orbit'} size={18} label="Thinking" />
+        <span className="nv-shine" data-text={s < 4 ? 'Thinking…' : 'Still thinking…'}>{s < 4 ? 'Thinking…' : 'Still thinking…'}</span>
         <time>{s} s</time>
       </div>
-      <p className="nv-working-q">Choosing tools for “{question}”</p>
     </article>
   );
 }
@@ -234,7 +234,6 @@ export default function AgentDrawer() {
   };
 
   askRef.current = ask;
-  const pending = busy ? msgs.filter((m) => m.role === 'user').at(-1)?.text : null;
 
   const exportFilters = (f) => {
     const { store, query } = translate(f || {}, meta);
@@ -243,12 +242,13 @@ export default function AgentDrawer() {
 
   return (
     <MotionConfig reducedMotion="user">
-      {!open && (
-        <button type="button" className="nv-agent-fab" onClick={() => setOpen(true)} title="Ask NetVision (Ctrl+J)" aria-keyshortcuts="Control+J Meta+J">
-          <span className="beam" aria-hidden="true" /><Glyph name="ask" size={21} /><span>Ask</span>
-        </button>
-      )}
-      <div className={`nv-agent${open ? ' open' : ''}`} role="dialog" aria-label="Ask NetVision">
+      <AskOrb busy={busy} onClick={() => setOpen((o) => !o)} />
+      <motion.div className={`nv-agent${open ? ' open' : ''}`} role="dialog" aria-label="Ask NetVision" aria-hidden={!open} inert={!open}
+        initial={false} animate={open ? 'open' : 'closed'}
+        variants={{
+          open: { opacity: 1, scale: 1, y: 0, visibility: 'visible', transition: { type: 'spring', stiffness: 380, damping: 32, mass: 0.8 } },
+          closed: { opacity: 0, scale: 0.9, y: 18, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] }, transitionEnd: { visibility: 'hidden' } },
+        }}>
         <header>
           <motion.span className={`nv-agent-mark${busy ? ' busy' : ''}`} aria-hidden="true" initial="rest" animate="rest" whileHover="hover" whileTap="tap"><SparkIcon busy={busy} size={20} /></motion.span>
           <div className="nv-agent-title"><b>Ask NetVision</b><small>{busy ? 'reading the data…' : 'answers from the data, tools shown'}</small></div>
@@ -280,7 +280,7 @@ export default function AgentDrawer() {
           {msgs.map((m, i) => (m.role === 'user'
             ? <h3 key={i} className="nv-q">{m.text}</h3>
             : <Answer key={i} m={m} onApprove={setApprove} busy={busy} onRetry={() => ask(m.question)} />))}
-          {busy && <Working question={pending} />}
+          {busy && <Working />}
           <div ref={end} />
         </div>
         <form className="nv-composer" onSubmit={(e) => { e.preventDefault(); ask(); }}>
@@ -297,7 +297,7 @@ export default function AgentDrawer() {
           </div>
         </form>
         <div className="nv-agent-foot">Complaint text never goes to the model. Nothing is exported or created without your approval.</div>
-      </div>
+      </motion.div>
       {approve?.type === 'export' && (
         <ExportDialog name="agent_export" filters={exportFilters(approve.filters)} sort="priority"
           onClose={() => setApprove(null)} onDone={(n) => { setApprove(null); setToast(`${n} customers exported and logged`); setTimeout(() => setToast(null), 3500); }} />
