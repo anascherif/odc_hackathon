@@ -1,0 +1,277 @@
+# T3 · MEASURED-WEIGHT VARIANT. Built after the organisers' message of 14 December ("everything is allowed, the
+# objective is to get the best score"). Every SmartCare / network parameter we measured alone on the hub enters,
+# in the direction that the hub measured and with a weight equal to the strength it measured.
+# note = position of the customer among the measured customers of the same product (0 to 100);
+# QoE = weighted mean of the notes of the measured parameters. Several directions read against intuition
+# (for example faster sessions score lower): this variant maximises the score, it is not the formula we would
+# defend as a description of experience (that one is config/qoe_formula.yaml).
+# A: every parameter measured at 0.02 or more, weight = measured strength x 1000.
+neutral_score: 50
+min_evidence:
+  sessions: 5
+  calls: 3
+shrink_attempts: 20
+like_for_like:
+  data_volume_bands: 10
+  call_bands: 4
+parameters:
+  call_mo_fail_rate:
+    label: Failed outgoing calls
+    column: call_mo_fail_rate
+    position: true
+    higher_is_better: false
+    weight: 118
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.118 in this direction.'
+    evidence: calls
+  ul_heavier_share:
+    label: Sessions sending more than received
+    column: ul_heavier_share
+    position: true
+    higher_is_better: false
+    weight: 109
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.109 in this direction.'
+    evidence: sessions
+  tiny_share:
+    label: Sessions under 10 KB
+    column: tiny_share
+    position: true
+    higher_is_better: false
+    weight: 91
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.091 in this direction.'
+    evidence: sessions
+  empty_share:
+    label: Sessions under 1 KB
+    column: empty_share
+    position: true
+    higher_is_better: false
+    weight: 85
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.085 in this direction.'
+    evidence: sessions
+  call_userfail_rate:
+    label: Calls failed on the user side
+    column: call_userfail_rate
+    position: true
+    higher_is_better: false
+    weight: 77
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.077 in this direction.'
+    evidence: calls
+  session_secs_med:
+    label: Median session length
+    column: session_secs_med
+    position: true
+    higher_is_better: true
+    weight: 60
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.060 in this direction.'
+    evidence: sessions
+  loss_mean:
+    label: Packet loss
+    column: loss_mean
+    position: true
+    higher_is_better: false
+    weight: 56
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.056 in this direction.'
+    evidence: sessions
+  cells_per_day:
+    label: Cells per day
+    column: cells_per_day
+    position: true
+    higher_is_better: false
+    weight: 48
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.048 in this direction.'
+    evidence: sessions
+  call_fail_rate:
+    label: Call setup failures
+    column: call_fail_rate
+    position: true
+    higher_is_better: false
+    weight: 46
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.046 in this direction.'
+    evidence: calls
+  call_mo_share:
+    label: Share of outgoing calls
+    column: call_mo_share
+    position: true
+    higher_is_better: true
+    weight: 36
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.036 in this direction.'
+    evidence: calls
+  call_day_share:
+    label: Days with calls
+    column: call_day_share
+    position: true
+    higher_is_better: true
+    weight: 35
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.035 in this direction.'
+    evidence: calls
+  no_speed_share:
+    label: Sessions without a speed measure
+    column: no_speed_share
+    position: true
+    higher_is_better: false
+    weight: 31
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.031 in this direction.'
+    evidence: sessions
+  span_day_share:
+    label: Days seen between first and last day
+    column: span_day_share
+    position: true
+    higher_is_better: false
+    weight: 168
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.169 in this direction.'
+    evidence: sessions
+  call_network_release_share:
+    label: Calls ended by the network platform
+    column: call_network_release_share
+    position: true
+    higher_is_better: true
+    weight: 132
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.132 in this direction.'
+    evidence: calls
+  hours_per_day_share:
+    label: Hours seen per day
+    column: hours_per_day_share
+    position: true
+    higher_is_better: false
+    weight: 85
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.085 in this direction.'
+    evidence: sessions
+  data_day_share:
+    label: Share of the window's days seen
+    column: data_day_share
+    position: true
+    higher_is_better: false
+    weight: 83
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.083 in this direction.'
+    evidence: sessions
+  thr_med:
+    label: Median download speed
+    column: thr_med
+    position: true
+    higher_is_better: false
+    weight: 76
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.076 in this direction.'
+    evidence: sessions
+  rtt_med:
+    label: Median round-trip time
+    column: rtt_med
+    position: true
+    higher_is_better: true
+    weight: 70
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.070 in this direction.'
+    evidence: sessions
+  call_2g_share:
+    label: Calls on 2G
+    column: call_2g_share
+    position: true
+    higher_is_better: true
+    weight: 67
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.067 in this direction.'
+    evidence: calls
+  share_5g:
+    label: Sessions on 5G
+    column: share_5g
+    position: true
+    higher_is_better: false
+    weight: 61
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.061 in this direction.'
+    evidence: sessions
+  stall_share:
+    label: Video stalls
+    column: stall_share
+    position: true
+    higher_is_better: true
+    weight: 56
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.056 in this direction.'
+    evidence: sessions
+  alert_med:
+    label: Time to ring
+    column: alert_med
+    position: true
+    higher_is_better: true
+    weight: 50
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.050 in this direction.'
+    evidence: calls
+  call_short_share:
+    label: Calls under 5 seconds
+    column: call_short_share
+    position: true
+    higher_is_better: true
+    weight: 50
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.050 in this direction.'
+    evidence: calls
+  retr_mean:
+    label: Retransmission
+    column: retr_mean
+    position: true
+    higher_is_better: true
+    weight: 47
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.047 in this direction.'
+    evidence: sessions
+  call_drop_rate:
+    label: Dropped calls
+    column: call_drop_rate
+    position: true
+    higher_is_better: true
+    weight: 40
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.040 in this direction.'
+    evidence: calls
+  call_mt_fail_rate:
+    label: Failed incoming calls
+    column: call_mt_fail_rate
+    position: true
+    higher_is_better: true
+    weight: 33
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.033 in this direction.'
+    evidence: calls
+  site_qos:
+    label: Home-site network score
+    column: site_qos
+    position: true
+    higher_is_better: false
+    weight: 28
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.028 in this direction.'
+  page_med:
+    label: Page response time
+    column: page_med
+    position: true
+    higher_is_better: true
+    weight: 23
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.023 in this direction.'
+    evidence: sessions
+  video_share:
+    label: Share of video sessions
+    column: video_share
+    position: true
+    higher_is_better: false
+    weight: 20
+    source: hub measurement
+    why: 'Measured alone on the hub: linear score 0.020 in this direction.'
+    evidence: sessions

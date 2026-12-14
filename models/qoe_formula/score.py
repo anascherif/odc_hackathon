@@ -39,11 +39,15 @@ def score(params: pd.DataFrame, cfg: dict, like_for_like: bool = False) -> pd.Da
     num = pd.Series(0.0, index=params.index)
     den = pd.Series(0.0, index=params.index)
     for name, p in cfg["parameters"].items():
-        ev = params[p["evidence"]].fillna(0) >= cfg["min_evidence"][p["evidence"]]
         x = params[p["column"]]
+        ev = (params[p["evidence"]].fillna(0) >= cfg["min_evidence"][p["evidence"]]) if p.get("evidence") else x.notna()
         if "attempts" in p:
             x = shrunk_share(x, params[p["attempts"]], params["product"], cfg["shrink_attempts"])
-        if "good_q" in p:
+        if p.get("position"):
+            # note = the customer's position among the measured customers of the same product, 0 to 100
+            r = 100.0 * x.where(ev).groupby(params["product"]).rank(pct=True)
+            n = r if p.get("higher_is_better", False) else 100.0 - r
+        elif "good_q" in p:
             # thresholds read on the product's own customers: good = the value at quantile good_q, bad = at bad_q
             g = x.where(ev).groupby(params["product"]).transform(lambda v: v.quantile(p["good_q"]))
             b = x.where(ev).groupby(params["product"]).transform(lambda v: v.quantile(p["bad_q"]))
@@ -81,8 +85,8 @@ def main(argv: list[str]) -> None:
         "config": cfg_path.name, "customers": int(len(res)), "total_weight": total_w,
         "scored_from_measurements": float((res["weight_measured"] > 0).mean()),
         "parameters": {
-            k: {"label": p["label"], "weight": p["weight"], "good": p.get("good", f"quantile {p.get('good_q')} of the product"),
-                "bad": p.get("bad", f"quantile {p.get('bad_q')} of the product"), "source": p["source"], "why": p["why"],
+            k: {"label": p["label"], "weight": p["weight"], "good": p.get("good", p.get("good_q", "position")),
+                "bad": p.get("bad", p.get("bad_q", "position")), "source": p["source"], "why": p["why"],
                 "measured_share": float(res[f"note_{k}"].notna().mean()), "mean_note": float(res[f"note_{k}"].mean())}
             for k, p in cfg["parameters"].items()},
         "score_by_product": {prod: {"mean": float(g["score"].mean()), "p10": float(g["score"].quantile(0.1)), "median": float(g["score"].median()),
