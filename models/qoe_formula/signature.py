@@ -80,18 +80,24 @@ def by_stratum(d: pd.DataFrame, rows: np.ndarray, y: np.ndarray, value: int) -> 
     return {s: g.values for s, g in pd.Series(sel).groupby(d["stratum"].values[sel])}
 
 
-def one_product(p: pd.DataFrame, product: str, feats: list[str], label_col: str, recent_col: str, name: str) -> tuple[pd.DataFrame, dict]:
+def one_product(p: pd.DataFrame, product: str, feats: list[str], label_col: str, recent_col: str, name: str,
+                train_on: str = "all", lag2_col: str | None = None) -> tuple[pd.DataFrame, dict]:
     mobile = product == "mobile"
     seen = p["calls"].notna() | p["sessions"].notna() if mobile else p["sessions"].notna()
     d = p[(p["product"] == product) & seen & p[label_col].notna()].reset_index(drop=True)
     d["stratum"] = strata(d, mobile)
     y = (d[label_col] != 1).astype(int).values                 # 1 = inactive line / box not billed, in October
     recent = (d[recent_col] == 1).values                       # became so in October itself
+    # which inactive lines the model learns from: all of them, or only those inactive for at most two months
+    # (still in use two months before), which are the closest to a line that has just become inactive
+    use = np.ones(len(d), dtype=bool)
+    if train_on == "recent2" and lag2_col:
+        use = (y == 0) | (d[lag2_col] == 1).values
     X = d[feats]
     oof = np.zeros(len(d))
     gain = np.zeros(len(feats))
     for k, (a, b) in enumerate(KFold(5, shuffle=True, random_state=7).split(d)):
-        pos, neg = by_stratum(d, a, y, 1), by_stratum(d, a, y, 0)
+        pos, neg = by_stratum(d, a[use[a]], y, 1), by_stratum(d, a, y, 0)
         rng = np.random.default_rng(100 + k)
         for _ in range(RESAMPLES):
             m_rows = matched(pos, neg, rng)
@@ -140,9 +146,11 @@ def main() -> None:
     state = [c for c in num if not c.startswith(PLACE_DEVICE)]
     print(f"SmartCare parameters: {len(num)} in all, {len(state)} describing the state of the line", flush=True)
     card, out = {}, p[["msisdn"]].copy()
-    for product, label_col, recent_col in (("mobile", "bss_flag_30", "bss_churn_now"), ("maxbox", "bss_flag_facturation", "bss_churn_now")):
-        for tag, feats in (("state", state), ("all", num)):
-            res, info = one_product(p, product, feats, label_col, recent_col, f"sig_{product}_{tag}")
+    runs = (("mobile", "bss_flag_30", "bss_churn_now", "bss_flag_30_lag2", (("state", state, "all"), ("state_recent2", state, "recent2"), ("all", num, "all"))),
+            ("maxbox", "bss_flag_facturation", "bss_churn_now", "bss_flag_fact_lag2", (("state", state, "all"), ("all", num, "all"), ("all_recent2", num, "recent2"))))
+    for product, label_col, recent_col, lag2_col, variants in runs:
+        for tag, feats, train_on in variants:
+            res, info = one_product(p, product, feats, label_col, recent_col, f"sig_{product}_{tag}", train_on, lag2_col)
             card[f"{product}_{tag}"] = info
             out = out.merge(res, on="msisdn", how="left")
     out.to_parquet(paths.FEATURES / "qoe_signature.parquet", index=False)
