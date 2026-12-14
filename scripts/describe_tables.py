@@ -31,7 +31,9 @@ NOTES = {
     "behaviour_month": "Behaviour score and its components per customer and month.",
     "triage": "One row per customer with QoE below 65: probable verdict and its evidence.",
     "device_effects": "Device models: gap to same-cell peers, flagged or not.",
-    "churn_scores": "Churn probability for December per customer, with the top reasons (JSON).",
+    "churn_scores": "Churn probability for November per customer (T1 panel model on the October row), with the top reasons (JSON).",
+    "qoe_formula_score": "**T3 final QoE score.** One row per customer of the T3 list: the note of every term of `config/qoe_formula.yaml`, "
+                         "`formula_score`, `joint_score` and the final `score` (the two averaged). Method: `docs/qoe_formula.md`.",
     "priority_customers": "Customer priority in dinars (displayed rule), with value, churn, gravity, verdict.",
     "priority_sites": "Site priority `P = N x G x (1 + Rec)`, cause, verdict counts, dinar view.",
     "agg_zone": "Map aggregates per level (national, governorate, delegation, site) and product (mobile, maxbox, all).",
