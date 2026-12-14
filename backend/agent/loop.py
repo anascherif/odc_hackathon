@@ -16,6 +16,7 @@ from .llm import provider
 from .prompts import SYSTEM
 
 MAX_STEPS = 6
+DEADLINE_S = 45  # a question never waits longer; past it, the tools' own sentences answer
 log = logging.getLogger("netvision")
 
 
@@ -24,9 +25,13 @@ def ask(question: str, record: bool = False, use_cache_on_failure: bool = True) 
     trace, results, ui_actions, proofs, pending, says = [], [], [], [], None, []
     try:
         llm = provider()
+        if hasattr(llm, "stop_at"):
+            llm.stop_at = t0 + DEADLINE_S
         messages = llm.start(question)
         answer, retried = "", False
         for _ in range(MAX_STEPS):
+            if time.time() - t0 > DEADLINE_S:
+                break
             turn = llm.step(SYSTEM, messages)
             if turn.calls:
                 batch = []
@@ -70,8 +75,10 @@ def ask(question: str, record: bool = False, use_cache_on_failure: bool = True) 
             answer, fallback = says[-1], True
         elif says and ((not answer) or "blocked by our content filters" in answer or guard.unsupported_numbers(answer, results + says)):
             answer, fallback = " ".join(says), True
+        if not answer:
+            raise RuntimeError("no answer from the model and no tool sentence")
         response = {"answer": answer, "trace": trace, "ui_actions": ui_actions, "pending_action": pending, "proof": proofs,
-                    "provider": llm.name, "recorded": False, "written_by": "tool templates" if fallback else "language model",
+                    "provider": f"gemini:{llm.used}" if getattr(llm, "used", None) else llm.name, "recorded": False, "written_by": "tool templates" if fallback else "language model",
                     "unsupported_numbers": guard.unsupported_numbers(answer, results + says),
                     "seconds": round(time.time() - t0, 1)}
         if record:
@@ -80,6 +87,10 @@ def ask(question: str, record: bool = False, use_cache_on_failure: bool = True) 
     except Exception:
         # provider messages can name the AWS account and server paths: log them, never return them
         log.exception("agent failed")
+        if says:  # the tools already answered: give their sentences rather than an error
+            return {"answer": " ".join(says), "trace": trace, "ui_actions": ui_actions, "pending_action": pending, "proof": proofs,
+                    "provider": "tool templates", "recorded": False, "written_by": "tool templates",
+                    "unsupported_numbers": [], "seconds": round(time.time() - t0, 1)}
         saved = cache.load(question) if use_cache_on_failure else None
         if saved:
             return saved
