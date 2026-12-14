@@ -82,8 +82,23 @@ def main(argv: list[str]) -> None:
     sc = ["sc_" + c for c in sc]                    # prefixed: two site columns have the same name in the BSS table
     qq["seen"] = (qq["calls"].notna() | qq["sessions"].notna()).values
 
+    comp = pd.read_parquet(paths.SLIM / "complaints_meta.parquet", columns=["msisdn", "creation_date"]).dropna()
+    comp["ym"] = comp["creation_date"].dt.year * 100 + comp["creation_date"].dt.month
+    comp["dom"] = comp["creation_date"].dt.day
+    comp["day"] = comp["creation_date"].dt.date
+
+    def contacts(ym: int) -> pd.DataFrame:
+        """Customer-service contacts during the month in question (the month after the BSS row). Counts only: the typology of
+        November contacts is not in the files, so the October ones are not read either, to keep the two months alike."""
+        c = comp[comp["ym"] == ym]
+        return c.groupby("msisdn").agg(cm_n=("dom", "size"), cm_days=("day", "nunique"), cm_early=("dom", lambda v: int((v <= 10).sum())),
+                                       cm_late=("dom", lambda v: int((v > 20).sum())), cm_last_day=("dom", "max")).reset_index()
+
     def frame(as_of: int, risk: pd.DataFrame) -> pd.DataFrame:
         d = full[full["as_of"] == as_of].merge(qq, on="msisdn", how="inner").merge(risk, on="msisdn", how="left").reset_index(drop=True)
+        d = d.merge(contacts(as_of + 1), on="msisdn", how="left")
+        for c in ("cm_n", "cm_days", "cm_early", "cm_late"):
+            d[c] = d[c].fillna(0)
         d["able"] = (d["at_risk"] == 1).values
         return d
 
@@ -95,24 +110,43 @@ def main(argv: list[str]) -> None:
     # real task: October row, T1 score for November from the model trained up to October
     cs = pd.read_parquet(paths.mart("churn_scores"))[["msisdn", "churn_p"]].rename(columns={"churn_p": "t1_risk"})
     A = frame(202610, cs)
-    feats = bss + ["t1_risk"] + sc
+    feats = bss + ["t1_risk"] + sc + (["cm_n", "cm_days", "cm_early", "cm_late", "cm_last_day"] if "--no-contacts" not in argv else [])
     prod = R["product"].values
     use = (R["able"] & R["seen"]).values
     print(f"rehearsal: {len(R):,} customers, able to churn and seen in SmartCare {use.sum():,}, of which churned in October {int(y[use].sum()):,} | "
           f"inputs: {len(bss)} BSS + T1 score + {len(sc)} SmartCare  {time.time() - t0:,.0f}s", flush=True)
 
-    oof = np.zeros(len(R))
-    rounds = {}
+    # Each customer is scored, in the rehearsal AND one month later, only by models that never saw that customer. The same
+    # customers are in both: a November churner is a "did not churn in October" example in the rehearsal, with the very
+    # SmartCare records it is scored on, and a model that has seen it has learnt to call that line safe.
+    pa = A["product"].values
+    use_a = (A["able"] & A["seen"]).values
+    pos_a = pd.Series(np.arange(len(A)), index=A["msisdn"].values)
+    oof, pred, n_pred = np.zeros(len(R)), np.zeros(len(A)), np.zeros(len(A))
+    rounds, top = {}, {}
     for p in ("mobile", "maxbox"):
         rows = np.where(use & (prod == p))[0]
-        its = []
-        for a, b in KFold(5, shuffle=True, random_state=7).split(rows):
+        ar_all = np.where(use_a & (pa == p))[0]
+        in_rehearsal = set(R["msisdn"].values[rows])
+        ar_new = np.array([i for i in ar_all if A["msisdn"].values[i] not in in_rehearsal], dtype=int)     # not in the rehearsal set: any model will do
+        its, gain = [], np.zeros(len(feats))
+        for a_, b_ in KFold(5, shuffle=True, random_state=7).split(rows):
+            held = pos_a.reindex(R["msisdn"].values[rows[b_]]).dropna().astype(int).values
+            held = held[use_a[held]]
             for sd in (7, 11, 23):
-                m = lgb.train({**PARAMS, "seed": sd, "metric": "binary_logloss"}, lgb.Dataset(R.iloc[rows[a]][feats], y[rows[a]]), 3000,
-                              valid_sets=[lgb.Dataset(R.iloc[rows[b]][feats], y[rows[b]])], callbacks=[lgb.early_stopping(100, verbose=False)])
-                oof[rows[b]] += m.predict(R.iloc[rows[b]][feats]) / 3
+                m = lgb.train({**PARAMS, "seed": sd, "metric": "binary_logloss"}, lgb.Dataset(R.iloc[rows[a_]][feats], y[rows[a_]]), 3000,
+                              valid_sets=[lgb.Dataset(R.iloc[rows[b_]][feats], y[rows[b_]])], callbacks=[lgb.early_stopping(100, verbose=False)])
+                oof[rows[b_]] += m.predict(R.iloc[rows[b_]][feats]) / 3
+                for tgt in (held, ar_new):
+                    if len(tgt):
+                        pred[tgt] += m.predict(A.iloc[tgt][feats])
+                        n_pred[tgt] += 1
                 its.append(m.best_iteration)
-        rounds[p] = int(np.mean(its) * 1.1) + 1
+                gain += m.feature_importance("gain")
+        rounds[p] = int(np.mean(its))
+        imp = pd.Series(gain, index=feats).sort_values(ascending=False)
+        top[p] = [(f, round(float(g / imp.sum()), 3)) for f, g in imp.head(12).items()]
+    pred = pred / np.maximum(n_pred, 1)
     # customers able to churn but not seen in SmartCare keep the T1 score; customers not able to churn cannot churn
     t1 = R["t1_risk"].fillna(0).clip(0, 1).values
     joint = np.where(R["able"].values, np.where(use, oof, t1), 0.0)
@@ -134,18 +168,8 @@ def main(argv: list[str]) -> None:
     for k, v in res.items():
         print(f"{k:52s} all {v[0]:.4f}  mobile {v[1]:.4f}  maxbox {v[2]:.4f}", flush=True)
 
-    # apply one month later
-    pa = A["product"].values
-    use_a = (A["able"] & A["seen"]).values
-    pred = np.zeros(len(A))
-    top = {}
+    # one month later: `pred` was filled above, customer by customer, by the models that did not see that customer
     for p in ("mobile", "maxbox"):
-        rows = np.where(use & (prod == p))[0]
-        ms = [lgb.train({**PARAMS, "seed": sd}, lgb.Dataset(R.iloc[rows][feats], y[rows]), rounds[p]) for sd in (7, 11, 23, 42, 99)]
-        ar = np.where(use_a & (pa == p))[0]
-        pred[ar] = np.mean([m.predict(A.iloc[ar][feats]) for m in ms], axis=0)
-        imp = pd.Series(ms[0].feature_importance("gain"), index=feats).sort_values(ascending=False)
-        top[p] = [(f, round(float(g / imp.sum()), 3)) for f, g in imp.head(12).items()]
         print(f"   {p} top inputs: {top[p][:10]}", flush=True)
     t1a = A["t1_risk"].fillna(0).clip(0, 1).values
     risk = np.where(A["able"].values, np.where(use_a, pred, t1a), 0.0)
@@ -160,7 +184,7 @@ def main(argv: list[str]) -> None:
     out.to_parquet(paths.FEATURES / "qoe_joint.parquet", index=False)
     card = {"task": "T3, one model on both sources", "rehearsal": {k: {"all": v[0], "mobile": v[1], "maxbox": v[2]} for k, v in res.items()},
             "shape": best, "rounds": rounds, "top_inputs": top, "rehearsal_customers": int(use.sum()), "rehearsal_churners": int(y[use].sum()),
-            "applied_to": int(use_a.sum()), "submission": write_submission("qoe", out[["msisdn", "score"]], "t3_joint"), "seconds": round(time.time() - t0, 1)}
+            "applied_to": int(use_a.sum()), "submission": write_submission("qoe", out[["msisdn", "score"]], "t3_joint2"), "seconds": round(time.time() - t0, 1)}
     write_card("qoe_joint", card)
 
 
