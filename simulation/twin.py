@@ -336,7 +336,9 @@ def _plan(site_code):
                 reason = f"Cheapest fix that lifts at least half of the {target} network-impacted customers above 65."
             else:
                 imp = lambda r: r["customers"].get("improved", {}).get("mid", 0)
-                best = max(ok, key=lambda r: (r["customers"]["helped"]["mid"], imp(r), r["network"].get("health_gain", 0), -r["cost_tnd"]))
+                # among fixes that help as many customers, the cheapest wins (the reasons below promise "the lowest cost");
+                # network health only breaks a tie between fixes of the same cost
+                best = max(ok, key=lambda r: (r["customers"]["helped"]["mid"], imp(r), -r["cost_tnd"], r["network"].get("health_gain", 0)))
                 if best["customers"]["helped"]["high"] == 0 and imp(best) > 0:
                     reason = (f"No fix brings a customer back above 65 here; {best['fix']['name'].lower()} improves the QoE of the most "
                               f"customers ({imp(best)}) and the network score, at the lowest cost among them.")

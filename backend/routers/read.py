@@ -167,6 +167,12 @@ def _with_actions(res):
             continue
         rec = p.get("recommended")
         r["action"] = {"fix": rec, "name": names.get(rec, rec), "reason": p.get("reason")} if rec or p.get("reason") else None
+        best = next((x for x in p.get("fixes", []) if x["fix"]["id"] == rec), None)
+        if r["action"] and best:  # what the fix buys: customers back above 65 (mid case) out of those it targets, and its cost
+            c = best["customers"]
+            r["action"].update(helped=c["helped"]["mid"], helped_low=c["helped"]["low"], helped_high=c["helped"]["high"],
+                               target=c.get("network_below_65"),
+                               cost_tnd=best["cost_tnd"], capex=bool(best["fix"].get("capex")))
     res["action_note"] = (f"Recommended fix from the digital twin for the top {ACTION_ROWS} sites: the cheapest fix that lifts "
                           "half of the network-impacted customers above 65. Simulation, hypothesis.")
     return res

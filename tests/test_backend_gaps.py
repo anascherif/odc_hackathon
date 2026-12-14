@@ -144,3 +144,21 @@ def test_real_mode_with_only_the_core_marts_answers_every_read_endpoint(tmp_path
                          capture_output=True, text=True, timeout=300)
     assert out.returncode == 0, out.stderr[-2000:]
     assert out.stdout.strip().splitlines()[-1] == "ALL OK", out.stdout
+
+
+def test_twin_prefers_the_cheaper_of_two_equally_helpful_fixes(client):
+    """When no fix lifts half the customers, a fix that helps as many for less must win over network health alone."""
+    from simulation import twin
+    for r in client.get("/api/priorities/sites", params={"limit": 20}).json()["rows"]:
+        plan = twin.plan(r["site_code"])
+        ok = [f for f in plan["fixes"] if not f["blocked"]]
+        if not plan["recommended"] or not ok:
+            continue
+        best = next(f for f in ok if f["fix"]["id"] == plan["recommended"])
+        same = [f for f in ok if f["customers"]["helped"]["mid"] == best["customers"]["helped"]["mid"]
+                and f["customers"].get("improved", {}).get("mid", 0) == best["customers"].get("improved", {}).get("mid", 0)]
+        if best["customers"]["helped"]["mid"] < 0.5 * best["customers"]["network_below_65"]:
+            assert best["cost_tnd"] == min(f["cost_tnd"] for f in same), r["site_code"]
+        act = r["action"]
+        if act and act.get("fix"):
+            assert act["cost_tnd"] == best["cost_tnd"] and act["helped"] == best["customers"]["helped"]["mid"]

@@ -5,7 +5,7 @@ import Layout from '@/components/layout/Layout';
 import Segmented from '@/components/fx/Segmented';
 import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
-import { num, prob, tnd } from '@/lib/format';
+import { VERDICTS, num, prob, tnd } from '@/lib/format';
 import ActionPlan from '@/components/lists/ActionPlan';
 import { Async, Empty } from '@/components/ui/States';
 import { ScoreChip, VerdictChip } from '@/components/ui/Chips';
@@ -33,16 +33,16 @@ export default function Priorities() {
   const [region, setRegion] = useState(null);
   const quadOf = useMemo(() => new Map((quad.data?.points || []).map((p) => [p.site_code, p.quadrant])), [quad.data]);
   const notify = (m) => { setToast(m); setActionsKey((k) => k + 1); };
+  const [cause, setCause] = useState(null);
 
+  const maxTnd = Math.max(0, ...(sites.data?.rows || []).map((r) => r.p_tnd || 0));
   const columns = [
     { key: 'rank', label: '#', num: true, sort: (r) => -r.rank, render: (r) => <span className="nv-rank" title={`Impact score P = ${r.p}`}>{r.rank}</span> },
     { key: 'site_code', label: 'Site', render: (r) => <><strong>{r.site_code}</strong><div className="caption">{r.ville}{r.gouvernorat ? `, ${r.gouvernorat}` : ''}</div></> },
     { key: 'n', label: 'Unhappy customers', num: true, render: (r) => <>{num(r.n)}<div className="caption">{r.g >= 1.5 ? 'most below 50' : 'mostly 50 to 65'}</div></> },
     { key: 'main_verdict', label: 'Probable cause', render: (r) => <><VerdictChip verdict={r.main_verdict} />{r.qos != null && <div className="caption">Network score {Math.round(r.qos)}</div>}</> },
-    { key: 'action', label: 'Suggested fix', sort: (r) => r.action?.name, render: (r) => (r.action?.name
-      ? <span className="nv-fixname" title={r.action.reason || ''}>{r.action.name}<small>simulated in the twin</small></span>
-      : <span className="caption" title={r.action?.reason || ''}>{r.main_verdict === 'network' ? 'Open to simulate' : 'Not a network fix'}</span>) },
-    { key: 'p_tnd', label: 'Money at risk', num: true, render: (r) => <strong>{tnd(r.p_tnd)}</strong> },
+    { key: 'action', label: 'Next step', sort: (r) => r.action?.cost_tnd ?? Infinity, render: (r) => <NextStep r={r} /> },
+    { key: 'p_tnd', label: 'Money at risk', num: true, render: (r) => <span className="nv-money"><strong>{tnd(r.p_tnd)}</strong><i style={{ '--w': `${Math.round(100 * (r.p_tnd || 0) / (maxTnd || 1))}%` }} /></span> },
   ];
   const custCols = [
     { key: 'customer_ref', label: 'Customer', render: (r) => <><strong>{r.customer_ref}</strong><div className="caption">{r.ville}, {r.gouvernorat}</div></> },
@@ -91,17 +91,19 @@ export default function Priorities() {
                         {d.action_note && <p>{d.action_note}</p>}
                       </How>
                     </div>
-                    {region && (
+                    <Causes rows={d.rows} value={cause} onPick={(c) => setCause(cause === c ? null : c)} />
+                    {(region || cause) && (
                       <div className="nv-active-filters">
-                        <span className="nv-fchip"><span className="icon">scatter_plot</span>{QUADRANTS[region]}<button type="button" aria-label="Show every quadrant" onClick={() => setRegion(null)}><span className="icon">close</span></button></span>
-                        <span className="caption">Sites with at least 3 measured customers</span>
+                        {cause && <span className="nv-fchip"><span className="nv-dot" style={{ background: VERDICTS[cause]?.c }} />{VERDICTS[cause]?.label || cause}<button type="button" aria-label="Show every cause" onClick={() => setCause(null)}><span className="icon">close</span></button></span>}
+                        {region && <span className="nv-fchip"><span className="icon">scatter_plot</span>{QUADRANTS[region]}<button type="button" aria-label="Show every quadrant" onClick={() => setRegion(null)}><span className="icon">close</span></button></span>}
+                        {region && <span className="caption">Sites with at least 3 measured customers</span>}
                       </div>
                     )}
                     {d.rows.length === 0 ? <Empty>No site has customers below 65 with these filters.</Empty> : (() => {
                       const ranked = d.rows.map((r, i) => ({ ...r, rank: i + 1 }));
-                      const rows = region ? ranked.filter((r) => quadOf.get(r.site_code) === region) : ranked;
+                      const rows = ranked.filter((r) => (!region || quadOf.get(r.site_code) === region) && (!cause || r.main_verdict === cause));
                       return rows.length ? <SortTable columns={site ? columns.filter((c) => c.key !== 'main_verdict') : columns} rows={rows} rowKey={(r) => r.site_code} selected={site} onRow={(r) => setSite(r.site_code)} hot={hot} onHover={setHot} />
-                        : <Empty>No ranked site sits in “{QUADRANTS[region]}”.</Empty>;
+                        : <Empty>No ranked site matches {[cause && VERDICTS[cause]?.label.toLowerCase(), region && `“${QUADRANTS[region]}”`].filter(Boolean).join(' and ')}.</Empty>;
                     })()}
                     <div className="caption mt-2">Open a site to compare its fixes in the digital twin <span className="nv-keys-inline"><kbd className="nv-kbd">↑</kbd><kbd className="nv-kbd">↓</kbd> move <kbd className="nv-kbd">↵</kbd> open</span></div>
                   </>
@@ -129,11 +131,15 @@ export default function Priorities() {
             <Async q={quad} lines={10}>
               {(d) => <Quadrant data={d} onPoint={(p) => setSite(p.site_code)} hot={hot || site} onHover={setHot} region={region} onRegion={(r) => { setRegion(r); setList('sites'); }} />}
             </Async>
-            <ul className="nv-qread">
-              <li><span className="nv-dot" style={{ background: '#cd3c14', borderRadius: '50%' }} /><span><b>Top left: weak network, unhappy customers.</b> A network fix should help.</span></li>
-              <li><span className="nv-dot" style={{ background: '#ff7900', borderRadius: '50%' }} /><span><b>Top right: network fine, customers still unhappy.</b> Look at devices and offers, not the radio.</span></li>
-            </ul>
-            <div className="caption mt-1">Each dot is a site with at least 3 measured customers. Click a dot to open it, or an empty corner to keep only its sites in the list.</div>
+            <div className="nv-qread">
+              {[['red_angry', '#cd3c14', 'Weak network, unhappy customers', 'A network fix should help.'],
+                ['green_angry', '#ff7900', 'Network fine, customers still unhappy', 'Look at devices and offers, not the radio.']].map(([q, c, t, s]) => (
+                <button key={q} type="button" aria-pressed={region === q} className={region === q ? 'on' : ''} onClick={() => { setRegion(region === q ? null : q); setList('sites'); }}>
+                  <span className="nv-dot" style={{ background: c, borderRadius: '50%' }} /><span><b>{t}</b> {s}</span><span className="nv-qread-n">{quad.data?.counts?.[q] ?? ''}</span>
+                </button>
+              ))}
+            </div>
+            <div className="caption mt-2">Each dot is a site with at least 3 measured customers. Click a dot to open it, or a line above to keep only those sites in the list.</div>
           </div>
         </div>
       </div>
@@ -145,5 +151,57 @@ export default function Priorities() {
       </div>
       {toast}
     </Layout>
+  );
+}
+
+const fmtK = (v) => (v >= 1000 ? `${num(Math.round(v / 1000))}k TND` : tnd(v));
+// what to do on a ranked site: the twin's fix with what it buys, or the owner's step when the network is not the cause
+const STEP = {
+  device: ['Device or box offer', 'Commercial'],
+  customer_side: ['Call back with a plan offer', 'Customer care'],
+  low_usage: ['Usage offer', 'Marketing'],
+  undetermined: ['Look closer first', 'not enough data for a cause'],
+};
+function NextStep({ r }) {
+  const a = r.action;
+  if (a?.name) {
+    const all = a.target && a.helped === a.target;
+    // the same low–high range the twin panel shows; one number when the cases agree
+    const lo = a.helped_low ?? a.helped; const hi = a.helped_high ?? a.helped;
+    const span = lo === hi ? `${hi}` : `${lo}–${hi}`;
+    const gain = a.helped == null ? 'simulated in the twin' : hi === 0 ? 'nobody back above 65' : all && lo === hi ? `lifts all ${a.target}` : `lifts ${span} of ${a.target}`;
+    return (
+      <span className="nv-fixname" title={a.reason || ''}>
+        {a.name}
+        <small><span className={hi ? 'up' : ''}>{gain}</span>{a.cost_tnd != null && <> · {fmtK(a.cost_tnd)}{a.capex ? ' capex' : ''}</>}</small>
+      </span>
+    );
+  }
+  if (r.main_verdict === 'network') return <span className="nv-fixname">Open to simulate<small>{a?.reason ? 'no fix found' : 'beyond the top 50'}</small></span>;
+  const [t, who] = STEP[r.main_verdict] || STEP.undetermined;
+  return <span className="nv-fixname soft">{t}<small>{who}</small></span>;
+}
+
+// why the listed sites are unhappy: unhappy customers by probable cause, a click keeps one cause
+function Causes({ rows, value, onPick }) {
+  const by = {};
+  rows.forEach((r) => { const k = r.main_verdict || 'undetermined'; by[k] = by[k] || { n: 0, sites: 0 }; by[k].n += r.n || 0; by[k].sites += 1; });
+  const order = Object.keys(VERDICTS).filter((k) => by[k]);
+  const total = order.reduce((t, k) => t + by[k].n, 0) || 1;
+  return (
+    <div className="nv-causes" role="group" aria-label="Keep one probable cause">
+      <div className="nv-causes-t">Why they are unhappy <span className="caption">share of unhappy customers by probable cause · click to keep one</span></div>
+      <div className="nv-causes-bar" aria-hidden="true">
+        {order.map((k) => <i key={k} className={value && value !== k ? 'off' : ''} style={{ flexGrow: by[k].n, background: VERDICTS[k].c }} />)}
+      </div>
+      <div className="nv-causes-keys">
+        {order.map((k) => (
+          <button key={k} type="button" aria-pressed={value === k} className={value === k ? 'on' : ''} onClick={() => onPick(k)}>
+            <span className="nv-dot" style={{ background: VERDICTS[k].c }} />{VERDICTS[k].label}
+            <b>{Math.round((100 * by[k].n) / total)} %</b><span className="caption">{by[k].sites} {by[k].sites > 1 ? 'sites' : 'site'}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

@@ -25,6 +25,11 @@ export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion
   const { qos_green: xT, pain_angry: yT } = data.thresholds;
   const chart = useRef(null);
   const points = useMemo(() => data.points.map((p) => ({ x: p.qos, y: p.pain, r: 2 + Math.sqrt(p.below_65) * 2, p })), [data]);
+  // start the network axis just under the weakest site (never above the threshold) so the cloud uses the width
+  const xMin = useMemo(() => {
+    const lo = Math.min(xT, ...points.map((p) => p.x).filter((v) => v != null));
+    return Math.max(0, Math.floor((lo - 5) / 10) * 10);
+  }, [points, xT]);
   const state = useRef({ hot, region });
   state.current = { hot, region };
 
@@ -53,9 +58,10 @@ export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion
       const tight = ctx.measureText(full('red_angry')).width + ctx.measureText(full('green_angry')).width + 24 > a.right - a.left;
       const text = (q) => (tight ? `${TIGHT[q]} (${n[q]})` : full(q));
       const label = (q, align, px, py) => { ctx.fillStyle = !reg || reg === q ? th.label : th.labelOff; ctx.textAlign = align; ctx.fillText(text(q), px, py); };
-      label('red_angry', 'left', a.left + 6, a.top + 14);
+      // top corners sit above the plot so dots at 100 % never run under them
+      label('red_angry', 'left', a.left + 6, a.top - 12);
       label('red_calm', 'left', a.left + 6, a.bottom - 6);
-      label('green_angry', 'right', a.right - 6, a.top + 14);
+      label('green_angry', 'right', a.right - 6, a.top - 12);
       label('green_calm', 'right', a.right - 6, a.bottom - 6);
       // ring the lit site so it reads at any size
       const lit = state.current.hot;
@@ -97,9 +103,9 @@ export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion
         options={{
           maintainAspectRatio: false,
           animation: false,
-          layout: { padding: { top: 10, right: 10 } },
+          layout: { padding: { top: 30, right: 10 } },
           scales: {
-            x: { min: 0, max: 100, grid: { color: th.grid }, border: { display: false }, title: { display: true, color: th.title, text: 'Network score of the site' } },
+            x: { min: xMin, max: 100, grid: { color: th.grid }, border: { display: false }, title: { display: true, color: th.title, text: 'Network score of the site' } },
             y: { min: 0, max: 100, grid: { color: th.grid }, border: { display: false }, title: { display: true, color: th.title, text: 'Unhappy customers on the site (%)' } },
           },
           plugins: { tooltip: { callbacks: { label: (c) => `${c.raw.p.site_code} (${c.raw.p.gouvernorat}): QoS ${c.raw.p.qos}, ${c.raw.p.below_65}/${c.raw.p.measured} below 65` } } },

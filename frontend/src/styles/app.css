@@ -1338,3 +1338,34 @@ html[data-theme="light"] .nv-lmenu-pop { box-shadow: 0 12px 32px rgba(16,24,40,.
 .nv-log .t small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .nv-log time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .nv-how > summary .chev, .nv-qdim .chev { transition: none; } }
+
+/* ===== Priorities: why customers are unhappy, what each fix buys ===== */
+.nv-causes { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: rgba(var(--ink-rgb), .02); }
+.nv-causes-t { font-size: 12.5px; font-weight: 600; color: var(--text); margin-bottom: 8px; display: flex; gap: 8px; align-items: baseline; }
+.nv-causes-t .caption { font-weight: 400; }
+.nv-causes-bar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
+.nv-causes-bar i { flex-basis: 0; min-width: 4px; transition: opacity .2s var(--ease); }
+.nv-causes-bar i.off { opacity: .22; }
+.nv-causes-keys { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 8px; }
+.nv-causes-keys button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; margin-left: -9px; border-radius: var(--r-sm); font-size: 12.5px; color: var(--text-2); }
+.nv-causes-keys button + button { margin-left: 0; }
+.nv-causes-keys button b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.nv-causes-keys button .nv-dot { margin: 0; }
+.nv-causes-keys button:hover { background: rgba(var(--ink-rgb), .06); color: var(--text); }
+.nv-causes-keys button.on { background: var(--orange-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--orange-line); }
+.nv-causes-keys button:focus-visible, .nv-qread button:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+
+.nv-fixname small .up { color: var(--good-ink); font-weight: 500; }
+.nv-fixname.soft { font-weight: 400; color: var(--text-2); }
+
+.nv-money { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 5px; min-width: 86px; }
+.nv-money i { display: block; height: 3px; width: 72px; border-radius: 2px; background: rgba(var(--ink-rgb), .08); position: relative; overflow: hidden; }
+.nv-money i::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--w); background: var(--orange); border-radius: 2px; }
+
+div.nv-qread { display: grid; gap: 4px; margin-top: 8px; }
+.nv-qread button { all: unset; cursor: pointer; display: flex; gap: 9px; align-items: baseline; padding: 7px 10px; border-radius: var(--r-sm); font-size: 12.5px; color: var(--text-2); line-height: 1.45; }
+.nv-qread button .nv-dot { flex: none; transform: translateY(-1px); }
+.nv-qread button:hover { background: rgba(var(--ink-rgb), .05); }
+.nv-qread button.on { background: var(--orange-soft); box-shadow: inset 0 0 0 1px var(--orange-line); }
+.nv-qread-n { margin-left: auto; padding-left: 10px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .nv-causes-bar i { transition: none; } }
