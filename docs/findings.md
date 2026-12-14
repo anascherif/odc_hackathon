@@ -225,6 +225,11 @@ public score, which for T3 is currently a probe and not a formula.
 - **FACT** Raw files re-read: the T2 and complaint files have no column the extraction drops; the bucket has no new or
   changed file since 13 December 18:02 UTC; `typologies.csv` is codes and labels only; train and test files are in
   contact-number order, which is time order.
+- **PROVEN OFFLINE, small** The customer's own measured connection (`models/typology/customer_qoe.py`: per customer, from
+  SmartCare, speed and its spread, response time, retransmission, technology shares, cells and sites used, hours and
+  sessions that deliver nothing, evening share, call failures for mobile lines, device). Dated after most contacts, used
+  as a stable description of the line. Audit 0.508. One seed: 0.4139 / 0.4174 (stage 1 / with the chain) against
+  0.4124 / 0.4115 (three seeds without: 0.4110 / 0.4137). 74 % of contacts belong to a customer seen in SmartCare.
 - **STATE** Best T2 files on the hub: `t2_blend` 0.4206, `t2_max2` 0.4204. The Conquerors reached 0.4352 on 14 December;
   nothing we measured explains a lead of that size.
 - **FROM THE LITERATURE** Class-wise reweighting of probabilities is the consistent decision rule for F-type metrics
@@ -432,6 +437,16 @@ public score, which for T3 is currently a probe and not a formula.
   H31 equals H21 (0.6639), which has about 25 hand-built terms tuned over many uploads: the bulk of the score does not
   depend on anything fitted to the public sample. The hand-built terms add about 0.02 on top.
 - **ESTIMATE for the private part** H30 0.66 to 0.69; H31 0.645 to 0.685.
+- **PROVEN OFFLINE, a complete rehearsal with SmartCare** For the T3 customers we have the September BSS row, the SmartCare
+  records and the October churn: the T3 question one month earlier, with SmartCare in it. On matched pairs (customers able
+  to churn and seen in SmartCare: 61,024, of which 827 churned in October), linear score:
+  T1 churn score alone 0.596 (mobile 0.646, Maxbox 0.404); churn score + SmartCare signature mixed with weights
+  0.630 / 0.632 / 0.621 for a signature weight of 0.5 / 1 / 2 times the churn score; one model trained on both sources
+  together (`models/qoe_formula/joint.py`) 0.632 (mobile 0.692, Maxbox 0.417).
+  So SmartCare adds +0.036 against true churn, the joint model and the weighted mix are equal, and the best signature
+  weight is between 0.5 and 1. Caveat: in the rehearsal SmartCare is seen one to two months after the churn month, in the
+  real task during and just after it. Files `t3_joint` (the joint model alone) and `t3_h32` (H30 plus the joint model).
+- **MEASURED on the hub** T1 blend of the two team models (rank average): 0.6542, first.
 - **FACT** Structure matches ETSI TR 103 559 (success ratios carry half of a service's score, timing and quality
   the rest). Used as the outside justification for putting completion first.
 - **RISK to state in the method note** The weights will have been informed by public leaderboard feedback,
