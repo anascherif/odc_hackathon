@@ -101,6 +101,8 @@ def main() -> None:
         count(*) FILTER (start_time >= TIMESTAMP '2026-12-01' AND connection_status = 'success' AND answer_time_ms IS NOT NULL) AS answered_dec,
         count(DISTINCT start_time::DATE) FILTER (start_time < TIMESTAMP '2026-12-01' AND connection_status = 'success' AND answer_time_ms IS NOT NULL) AS answered_days_nov,
         count(*) FILTER (start_time < TIMESTAMP '2026-12-01') AS cdr_nov,
+        count(*) FILTER (start_time < TIMESTAMP '2026-12-01' AND direction = 'MO' AND connection_status = 'success' AND answer_time_ms IS NOT NULL) AS answered_mo_nov,
+        count(*) FILTER (start_time < TIMESTAMP '2026-12-01' AND direction = 'MT' AND connection_status = 'success' AND answer_time_ms IS NOT NULL) AS answered_mt_nov,
         count(*) FILTER (direction = 'MO' AND connection_status = 'success' AND start_time < TIMESTAMP '2026-12-01') AS calls_mo_ok_nov,
         avg((connection_status <> 'success')::INT) FILTER (direction = 'MO' AND start_time < TIMESTAMP '2026-12-01') AS call_mo_fail_rate_nov,
         avg((connection_status <> 'success')::INT) FILTER (direction = 'MO' AND start_time >= TIMESTAMP '2026-12-01') AS call_mo_fail_rate_dec,
@@ -189,6 +191,16 @@ def main() -> None:
                CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
                     ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.answered_nov, 0) = 0 AND coalesce(d.sessions_nov_real, 0) = 0
                           AND coalesce(v.answered_dec, 0) + coalesce(d.sessions_dec_real, 0) > 0)::INT END AS mob_risk_back_in_dec,
+               -- what SmartCare shows of November for a mobile line, as a level from 0 (certainly in use) to 1 (nothing at all):
+               --   0.00  an answered outgoing call or a real data session in November
+               --   0.50  only answered incoming calls
+               --   0.85  only failed or unanswered attempts
+               --   1.00  no record in November
+               CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
+                    WHEN coalesce(v.answered_mo_nov, 0) > 0 OR coalesce(d.sessions_nov_real, 0) > 0 THEN 0.0
+                    WHEN coalesce(v.answered_mt_nov, 0) > 0 THEN 0.5
+                    WHEN coalesce(v.cdr_nov, 0) > 0 OR coalesce(d.sessions_nov, 0) > 0 THEN 0.85
+                    ELSE 1.0 END AS mob_nov_silence,
                CASE WHEN d.sessions IS NULL OR c.product <> 'maxbox' THEN NULL
                     ELSE coalesce(bs.bss_flag_facturation, 0) * least(date_diff('day', DATE '2026-12-01', d.first_data_day) / 2.0, 1) END AS box_risk_late
         FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn) LEFT JOIN hh USING (msisdn) LEFT JOIN bs USING (msisdn) LEFT JOIN cn USING (msisdn) {risk_join} LEFT JOIN win w USING (product)
