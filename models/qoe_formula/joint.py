@@ -165,6 +165,11 @@ def main(argv: list[str]) -> None:
         mix_raw = (100 * (1 - S(base) ** 0.25) + w * np.where(S(R["able"].values), 100 * (1 - np.nan_to_num(S(sig_col), nan=0.5)), 100.0)) / (1 + w)
         note = align(mix_raw, pr, np.ones(seen.sum(), bool))
         res[f"weighted mix: churn score + signature x {w}"] = (link(note, S(y), sets), link(note, S(y), sets, pr == "mobile"), link(note, S(y), sets, pr == "maxbox"))
+    # the two built independently, averaged: how much of each
+    mix1 = (100 * (1 - S(base) ** 0.25) + np.where(S(R["able"].values), 100 * (1 - np.nan_to_num(S(sig_col), nan=0.5)), 100.0)) / 2
+    for w in (0.25, 0.5, 0.75):
+        note = align(w * 100 * (1 - S(joint) ** 0.25) + (1 - w) * mix1, pr, np.ones(seen.sum(), bool))
+        res[f"average: {w:.2f} joint model + {1 - w:.2f} weighted mix"] = (link(note, S(y), sets), link(note, S(y), sets, pr == "mobile"), link(note, S(y), sets, pr == "maxbox"))
     for k, v in res.items():
         print(f"{k:52s} all {v[0]:.4f}  mobile {v[1]:.4f}  maxbox {v[2]:.4f}", flush=True)
 
