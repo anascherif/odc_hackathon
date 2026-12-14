@@ -121,7 +121,7 @@ Behaviour score and its components per customer and month. Rows: 1,593,012.
 
 ## `churn_scores`
 
-Churn probability for December per customer, with the top reasons (JSON). Rows: 109,465.
+Churn probability for November per customer (T1 panel model on the October row), with the top reasons (JSON). Rows: 111,312.
 
 | Column | Type |
 |---|---|
@@ -623,7 +623,7 @@ Forecast of each site's network score for the next 28 days: low (P10), expected 
 
 ## `model_cards`
 
-One row per model: what it predicts, how it was split, headline result next to its reference, and the full card as JSON. Rows: 9.
+One row per model: what it predicts, how it was split, headline result next to its reference, and the full card as JSON. Rows: 11.
 
 | Column | Type |
 |---|---|
@@ -700,6 +700,20 @@ Maxbox: hours seen and cells used per box and day. Rows: 854,584.
 | `rats` | BIGINT |
 | `sessions` | BIGINT |
 
+## `qoe_bayes_score`
+
+ Rows: 109,465.
+
+| Column | Type |
+|---|---|
+| `msisdn` | VARCHAR |
+| `product` | VARCHAR |
+| `able_to_churn` | BIGINT |
+| `churn_risk_bss` | DOUBLE |
+| `signature_inactive` | DOUBLE |
+| `likelihood_ratio` | DOUBLE |
+| `score` | DOUBLE |
+
 ## `qoe_cell_daily`
 
 QoE counts per cell, day, product and technology (input of the twin's transfer model). Rows: 762,651.
@@ -753,6 +767,51 @@ Good / degraded / eligible counts per customer, day and usage (data, video). Any
 | `stall_e` | BIGINT |
 | `stall_g` | BIGINT |
 | `stall_d` | BIGINT |
+
+## `qoe_formula_score`
+
+**T3 final QoE score.** One row per customer of the T3 list: the note of every term of `config/qoe_formula.yaml`, `formula_score`, `joint_score` and the final `score` (the two averaged). Method: `docs/qoe_formula.md`. Rows: 109,465.
+
+| Column | Type |
+|---|---|
+| `msisdn` | VARCHAR |
+| `product` | VARCHAR |
+| `note_outgoing_calls_user_side` | DOUBLE |
+| `note_outgoing_calls_network_side` | DOUBLE |
+| `note_hours_that_deliver` | DOUBLE |
+| `note_session_delivery` | DOUBLE |
+| `note_download_answered` | DOUBLE |
+| `note_session_duration` | DOUBLE |
+| `note_cell_stability` | DOUBLE |
+| `note_packet_loss` | DOUBLE |
+| `note_volume_per_connected_hour` | DOUBLE |
+| `note_days_between_first_and_last` | DOUBLE |
+| `note_hours_seen_per_day` | DOUBLE |
+| `note_share_of_days_seen` | DOUBLE |
+| `note_calls_released_by_network_platform` | DOUBLE |
+| `note_outgoing_calls_in_november` | DOUBLE |
+| `note_calls_in_november` | DOUBLE |
+| `note_first_outgoing_call_day` | DOUBLE |
+| `note_sessions_in_november` | DOUBLE |
+| `note_first_data_day` | DOUBLE |
+| `note_box_days_seen` | DOUBLE |
+| `note_risk_and_silent_calls` | DOUBLE |
+| `note_risk_and_no_outgoing` | DOUBLE |
+| `note_risk_and_no_calls` | DOUBLE |
+| `note_risk_and_silent_data` | DOUBLE |
+| `note_risk_and_late_box` | DOUBLE |
+| `note_risk_inactive_november` | DOUBLE |
+| `note_risk_inactive_november_graded` | DOUBLE |
+| `note_risk_back_in_december` | DOUBLE |
+| `note_cancellation_contact_in_november` | DOUBLE |
+| `note_non_technical_contacts_in_november` | DOUBLE |
+| `note_churn_model` | DOUBLE |
+| `note_smartcare_signature` | DOUBLE |
+| `weight_measured` | DOUBLE |
+| `score_absolute` | DOUBLE |
+| `score` | DOUBLE |
+| `joint_score` | DOUBLE |
+| `formula_score` | DOUBLE |
 
 ## `qoe_refs`
 
