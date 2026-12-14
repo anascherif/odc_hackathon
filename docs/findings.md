@@ -278,6 +278,19 @@ public score, which for T3 is currently a probe and not a formula.
 - **BUILT, with the team for upload** G1 and G2 (timing only, mobile only and Maxbox only, to see which product
   carries it and whether the Maxbox direction is right), F2 (timing weight doubled), F3 (timing as near
   on/off notes), F4 (both).
+- **MEASURED on the hub** Around F1: G1 (timing, mobile only) 0.1752; G2 (timing, Maxbox only) 0.1154;
+  F2 (timing weight doubled) 0.2625; **F3 (timing as near on/off notes) 0.2997**; F4 (both) 0.2710;
+  **F5 (F3, timing weight x 0.6) 0.3038**; F6 (centred within evidence group) 0.2869; F7 (five more November
+  parameters) 0.3020. Plateau near 0.30: over-weighting timing hurts, centring hurts, more November
+  parameters repeat what timing already says.
+- **PROVEN OFFLINE, a different kind of input** The customer's BSS state in October. Rehearsed with real labels one
+  month earlier (September state against October churn, T3 customers with SmartCare data, churners matched one to
+  one on product, offer, tenure band, traffic band and call band, 20 random matchings):
+  a block of ten BSS terms alone gives linear 0.452 (mobile 0.517, Maxbox 0.221), standard deviation 0.012.
+  Strongest term: whether the mobile line was active in the last 30 days of the month before (separation 0.755):
+  churn is an event, a line already inactive cannot churn again. These are behaviour terms, not QoS / QoE
+  measurements; they are in variants H0 (block alone) and H1 (F5 plus the block), built after the organisers'
+  message that everything is allowed. `config/qoe_formula_h1.yaml`.
 - **FACT** Structure matches ETSI TR 103 559 (success ratios carry half of a service's score, timing and quality
   the rest). Used as the outside justification for putting completion first.
 - **RISK to state in the method note** The weights will have been informed by public leaderboard feedback,
@@ -334,4 +347,5 @@ public score, which for T3 is currently a probe and not a formula.
 | 01:45 | T3 file A uploaded by the team | 0.1338; B and C dropped |
 | 02:00 | T3 files D and E uploaded by the team | 0.1683 and 0.2153 |
 | 02:20 | T3 file F1 (E plus timing) uploaded by the team | 0.2799 / 0.2710 |
-| 02:30 | T3 files G1, G2, F2, F3, F4 built | with the team for upload |
+| 02:30–03:00 | T3 files G1, G2, F2, F3, F4, then F5, F6, F7, uploaded by the team | best F5 0.3038 |
+| 03:15 | T3 BSS block rehearsed offline (September -> October) | 0.452 alone; files H0 and H1 built |
