@@ -3,6 +3,7 @@ import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
 import { date, grid, isNum, pct, prob, score, tnd, trend } from '@/lib/format';
 import { Async, Empty } from '@/components/ui/States';
+import { PanelSkeleton } from '@/components/ui/Skeleton';
 import { ScoreChip, Tag, VerdictChip } from '@/components/ui/Chips';
 import { Ring } from '@/components/ui/Tile';
 import ScoreParts from '@/components/charts/ScoreParts';
@@ -88,7 +89,7 @@ export default function CustomerCard({ customerRef, onClose, onToast }) {
   const [dialog, setDialog] = useState(false);
 
   return (
-    <Async q={q} lines={14}>
+    <Async q={q} skeleton={<PanelSkeleton tiles={3} kind="customer" />}>
       {(c) => (
         <>
           <div className="nv-phead">

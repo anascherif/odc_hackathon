@@ -1,0 +1,177 @@
+/* Executive overview, in the castvalue dashboard language: white cards on a soft page, gradient orbs as markers,
+   dark readable text, generous spacing, cards that rise in one after the other and charts that draw themselves.
+   Colours come from the app's theme variables so the dark theme keeps working. */
+.cvx { --text-2: var(--text); --muted: color-mix(in srgb, var(--text) 90%, var(--card)); --cvx-r: 12px; --cvx-gap: 16px; --cvx-border: var(--line-2); display: flex; flex-direction: column; gap: var(--cvx-gap); padding-bottom: 32px; }
+.cvx * { min-width: 0; }
+
+@keyframes cvx-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes cvx-ring { from { stroke-dasharray: 0 100; } }
+@keyframes cvx-rise { from { transform: scaleY(0); opacity: .35; } to { transform: scaleY(1); opacity: 1; } }
+@keyframes cvx-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes cvx-pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* header */
+.cvx-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 6px 2px 2px; animation: cvx-enter .35s var(--ease) both; }
+.cvx-head h1 { margin: 0; font-size: 30px; font-weight: 650; letter-spacing: -.03em; color: var(--text); }
+.cvx-head p { margin: 6px 0 0; font-size: 15px; color: var(--text-2); }
+.cvx-head p b { color: var(--text); font-weight: 600; }
+.cvx-actions { display: flex; gap: 10px; }
+
+/* castvalue's landing button: a dot that slides across on hover */
+.cvx-btn { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 20px; border: 1px solid var(--line-3, var(--line-2)); border-radius: 9px; background: var(--card); color: var(--text); font-size: 14.5px; font-weight: 550; white-space: nowrap; text-decoration: none; cursor: pointer; transition: background .3s, color .3s, border-color .3s, transform .2s var(--ease), box-shadow .2s; }
+.cvx-btn:hover { color: var(--text); transform: translateY(-1px); box-shadow: 0 6px 16px rgba(var(--ink-rgb), .1); }
+.cvx-btn .tx { transition: transform .3s ease; }
+.cvx-btn .il, .cvx-btn .ir { display: block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--orange); transition: opacity .3s ease, transform .3s ease; }
+.cvx-btn .il { margin-right: -17px; opacity: 0; transform: translateX(-10px); }
+.cvx-btn:hover .tx { transform: translateX(17px); }
+.cvx-btn:hover .il { opacity: 1; transform: none; }
+.cvx-btn:hover .ir { opacity: 0; transform: translateX(10px); }
+.cvx-btn.dark { background: var(--text); color: var(--card); border-color: var(--text); }
+.cvx-btn.dark:hover { color: var(--card); }
+.cvx-btn.dark .il, .cvx-btn.dark .ir { background: var(--orange); }
+
+/* orbs */
+.cvx-orb { display: block; flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 1px 2px rgba(var(--ink-rgb), .12); }
+.cvx-orb.grey { filter: grayscale(1) brightness(1.05); }
+.cvx-who { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 15px; font-weight: 550; }
+
+/* KPI cards */
+.cvx-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.cvx-kpis.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cvx-kpi { position: relative; display: flex; flex-direction: column; padding: 16px 18px 17px; border: 1px solid var(--cvx-border); border-radius: var(--cvx-r); background: var(--card); color: var(--text); text-align: left; cursor: pointer; animation: cvx-enter .4s var(--ease) both; animation-delay: calc(var(--k, 0) * 55ms); transition: border-color .18s, box-shadow .18s, transform .18s var(--ease); }
+.cvx-kpi:hover { transform: translateY(-2px); border-color: rgba(var(--ink-rgb), .28); box-shadow: 0 10px 24px rgba(var(--ink-rgb), .08); }
+.cvx-kpi:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.cvx-kpi.on { border-color: var(--kc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kc) 35%, transparent), 0 10px 24px color-mix(in srgb, var(--kc) 14%, transparent); }
+.cvx-kpi .val { display: flex; align-items: baseline; gap: 6px; margin-top: 14px; white-space: nowrap; }
+.cvx-kpi .val strong { font-size: 32px; font-weight: 650; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--text); }
+.cvx-kpi .val small { font-size: 14px; font-weight: 500; color: var(--text-2); }
+.cvx-kpi p { margin: 8px 0 0; font-size: 14px; line-height: 1.4; color: var(--text-2); }
+.cvx-kpi p b { color: var(--text); font-weight: 600; }
+.cvx-kpi .tag { margin-left: auto; align-self: center; padding: 3px 9px; white-space: nowrap; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: color-mix(in srgb, var(--kc) 55%, var(--text)); background: color-mix(in srgb, var(--kc) 16%, transparent); }
+
+/* cards */
+.cvx-card { display: flex; flex-direction: column; border: 1px solid var(--cvx-border); border-radius: var(--cvx-r); background: var(--card); color: var(--text); animation: cvx-enter .45s var(--ease) both; animation-delay: calc(var(--k, 0) * 70ms); }
+.cvx-card-head { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.cvx-card-head h2 { margin: 0; display: inline-flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; letter-spacing: -.015em; color: var(--text); }
+.cvx-card-head .sub { font-size: 14px; color: var(--text-2); }
+.cvx-card-head a.more { font-size: 14px; font-weight: 550; color: var(--orange-2); text-decoration: none; white-space: nowrap; }
+.cvx-card-head a.more:hover { text-decoration: underline; }
+.cvx-card-body { padding: 16px 18px 18px; }
+.cvx-note { margin: 10px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+
+.cvx-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(320px, .85fr); gap: var(--cvx-gap); align-items: stretch; }
+.cvx-grid2 { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: var(--cvx-gap); align-items: stretch; }
+.cvx-grid2.even { grid-template-columns: 1fr 1fr; }
+
+/* the selected figure: castvalue's "Captured value" ring */
+.cvx-ringbody { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-bottom: 6px; }
+.cvx-ringcard .cvx-card-head h2 .cvx-orb { width: 26px; height: 26px; }
+.cvx-ring { position: relative; width: 188px; height: 188px; margin: 22px auto 14px; animation: cvx-pop .45s var(--ease) both; }
+.cvx-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.cvx-ring circle { fill: none; stroke-width: 10; }
+.cvx-ring .trk { stroke: rgba(var(--ink-rgb), .07); }
+.cvx-ring .val { stroke-linecap: round; animation: cvx-ring 1s cubic-bezier(.22, .8, .3, 1) both; }
+.cvx-ring > div { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; }
+.cvx-ring strong { font-size: 36px; font-weight: 680; letter-spacing: -.045em; line-height: 1; color: var(--text); }
+.cvx-ring strong small { margin-left: 2px; font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--text-2); }
+.cvx-ring span.l { max-width: 100px; margin-top: 6px; font-size: 13px; line-height: 1.25; color: var(--text-2); text-wrap: balance; }
+.cvx-legend { margin: 0 18px; border-top: 1px solid var(--line); }
+.cvx-legend > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 1px; border-bottom: 1px solid var(--line); font-size: 14.5px; color: var(--text); }
+.cvx-legend span { display: flex; align-items: center; gap: 9px; }
+.cvx-legend i { width: 9px; height: 9px; flex: none; border-radius: 50%; }
+.cvx-legend strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cvx-cta { display: block; margin: 14px 18px 18px; padding: 11px; border-radius: 9px; background: color-mix(in srgb, var(--kc, var(--orange)) 12%, transparent); color: var(--text); font-size: 14px; font-weight: 600; text-align: center; text-decoration: none; transition: background .2s, transform .2s var(--ease); }
+.cvx-cta:hover { color: var(--text); background: color-mix(in srgb, var(--kc, var(--orange)) 20%, transparent); transform: translateY(-1px); }
+
+/* who owns the problem: castvalue's "Days won" pill bars */
+.cvx-owners { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+.cvx-own { display: flex; align-items: center; gap: 13px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; animation: cvx-enter .4s var(--ease) both; animation-delay: calc(120ms + var(--k, 0) * 60ms); }
+.cvx-own:disabled { cursor: default; }
+.cvx-own .bar { position: relative; flex: 1; height: 46px; overflow: hidden; border: 1px dashed var(--c); border-radius: 10px; transition: transform .2s var(--ease), box-shadow .2s; }
+.cvx-own:first-child .bar { border-style: solid; }
+.cvx-own:not(:disabled):hover .bar { transform: translateX(3px); box-shadow: 0 6px 16px color-mix(in srgb, var(--c) 18%, transparent); }
+.cvx-own .bar > i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 34%, transparent), color-mix(in srgb, var(--c) 12%, transparent)); transform-origin: left; animation: cvx-grow .9s var(--ease) both; animation-delay: calc(200ms + var(--k, 0) * 60ms); }
+.cvx-own .bar > span { position: absolute; top: 50%; left: 9px; display: flex; align-items: center; gap: 7px; padding: 5px 10px; transform: translateY(-50%); border: 1px solid var(--line-2); border-radius: 7px; background: color-mix(in srgb, var(--card) 92%, transparent); box-shadow: 0 1px 3px rgba(var(--ink-rgb), .08); font-size: 14.5px; white-space: nowrap; }
+.cvx-own .bar > span strong { font-weight: 650; font-variant-numeric: tabular-nums; }
+.cvx-own .bar > span em { font-style: normal; color: var(--text-2); }
+.cvx-own .bar > b { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); font-size: 14px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.cvx-own .next { display: block; margin-top: 3px; font-size: 13px; color: var(--text-2); }
+
+/* governorates: castvalue's bar chart with a dashed reference line */
+.cvx-bars { position: relative; padding: 10px 14px 6px; }
+.cvx-bars svg { display: block; overflow: visible; }
+.cvx-bars .grid { stroke: var(--line-2); stroke-width: 1; }
+.cvx-bars .ytick { fill: var(--text-2); font-size: 12px; }
+.cvx-bars .xlab { fill: var(--text); font-size: 13px; font-weight: 500; }
+.cvx-bars .vlab { fill: var(--text); font-size: 13px; font-weight: 650; }
+.cvx-bars .ref { stroke: var(--text); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.cvx-bars .reflab { fill: var(--text); font-size: 12.5px; font-weight: 600; }
+.cvx-bars rect.bar { transform-box: fill-box; transform-origin: bottom; animation: cvx-rise .75s var(--ease) both; cursor: pointer; transition: opacity .2s; }
+.cvx-bars.hovering rect.bar:not(.hot) { opacity: .4; }
+.cvx-tip { position: absolute; z-index: 5; min-width: 190px; display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 9px; background: color-mix(in srgb, var(--card) 96%, transparent); box-shadow: 0 12px 28px rgba(var(--ink-rgb), .14); backdrop-filter: blur(8px); font-size: 13px; pointer-events: none; transform: translate(-50%, -100%); }
+.cvx-tip > strong { font-size: 14px; font-weight: 650; }
+.cvx-tip span { display: flex; justify-content: space-between; gap: 14px; color: var(--text-2); }
+.cvx-tip span b { color: var(--text); font-weight: 600; }
+
+/* the timeline card keeps its own chart; give it room */
+.cvx-chart .cvx-card-body { flex: 1; }
+
+/* briefing in the same cards */
+.cvx .nv-insights { margin: 0; animation: cvx-enter .45s var(--ease) both; }
+.cvx .nv-insights-head h2 { font-size: 18px; color: var(--text); }
+.cvx .nv-insights-head .caption { font-size: 14px; color: var(--text-2); }
+.cvx .nv-insights-grid { gap: 14px; }
+.cvx .nv-insight { border: 1px solid var(--cvx-border); border-radius: var(--cvx-r); background: var(--card); padding: 18px; transition: transform .18s var(--ease), box-shadow .18s, border-color .18s; }
+.cvx .nv-insight:hover { transform: translateY(-2px); border-color: rgba(var(--ink-rgb), .28); box-shadow: 0 10px 24px rgba(var(--ink-rgb), .08); }
+.cvx .nv-insight .fig { font-size: 32px; font-weight: 650; letter-spacing: -.03em; color: var(--text); }
+.cvx .nv-insight p, .cvx .nv-insight .txt { font-size: 14.5px; color: var(--text); }
+
+/* prediction tiles */
+.cvx-pred { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.cvx-pred > div { padding: 15px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card-2); }
+.cvx-pred .l { display: block; font-size: 14px; font-weight: 550; color: var(--text); }
+.cvx-pred .v { display: flex; align-items: baseline; gap: 6px; margin-top: 8px; font-size: 28px; font-weight: 650; letter-spacing: -.03em; color: var(--text); }
+.cvx-pred .v small { font-size: 14px; font-weight: 500; color: var(--text-2); letter-spacing: 0; }
+.cvx-pred .r { display: inline-block; margin-top: 8px; padding: 3px 9px; border-radius: 999px; background: var(--orange-soft); color: var(--text); font-size: 13px; font-weight: 550; }
+.cvx-pred .c { display: block; margin-top: 9px; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
+.cvx-pred .c b { color: var(--text); }
+
+.cvx .nv-matrix th, .cvx .nv-matrix td { font-size: 14px; color: var(--text); }
+
+@media (max-width: 1500px) { .cvx-kpi .val strong { font-size: 28px; } }
+@media (prefers-reduced-motion: reduce) {
+  .cvx *, .cvx { animation: none !important; transition: none !important; }
+}
+
+/* fewer greys: helper captions go, what is left reads dark */
+.cvx .nv-insights-head .caption { display: none; }
+.cvx .caption { color: var(--text-2); }
+.cvx-h2-sub { margin-left: 4px; padding: 3px 10px; border-radius: 999px; background: rgba(var(--ink-rgb), .06); font-size: 13px; font-weight: 550; letter-spacing: 0; color: var(--text); }
+
+/* the year chart: castvalue's Recharts card */
+.cvx-yearchart { width: 100%; }
+.cvx-yearchart .recharts-surface { overflow: visible; }
+.cvx-yearchart .recharts-line-curve { filter: drop-shadow(0 2px 2px rgba(var(--ink-rgb), .08)); }
+.cvx-head-tools { display: flex; align-items: center; gap: 16px; }
+.cvx-key { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 550; color: var(--text); }
+.cvx-key i { width: 14px; height: 3px; border-radius: 2px; }
+.cvx-key.dash i { height: 0; background: none !important; border-top: 2.5px dashed; }
+.dashboard-chart-tooltip { min-width: 170px; display: grid; gap: 7px; padding: 11px 13px; border: 1px solid var(--line-2); border-radius: 10px; background: color-mix(in srgb, var(--card) 96%, transparent); box-shadow: 0 12px 30px rgba(var(--ink-rgb), .14); backdrop-filter: blur(8px); color: var(--text); }
+.dashboard-chart-tooltip > strong { font-size: 13.5px; font-weight: 650; color: var(--text); }
+.dashboard-chart-tooltip span { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; }
+.dashboard-chart-tooltip span i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.dashboard-chart-tooltip span b { margin-left: auto; padding-left: 12px; color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dashboard-chart-tooltip em { margin-top: 2px; padding: 4px 8px; border-radius: 6px; background: var(--orange-soft); color: var(--text); font-size: 12.5px; font-style: normal; font-weight: 600; }
+
+/* castvalue's picker */
+.cvx-pick { position: relative; }
+.cvx-pick > summary { height: 38px; display: flex; align-items: center; gap: 7px; padding: 0 10px 0 12px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--card); color: var(--text); font-size: 14px; font-weight: 550; cursor: pointer; list-style: none; transition: border-color .15s, box-shadow .15s; }
+.cvx-pick > summary::-webkit-details-marker { display: none; }
+.cvx-pick > summary:hover { border-color: rgba(var(--ink-rgb), .3); }
+.cvx-pick[open] > summary .icon:last-child { transform: rotate(180deg); }
+.cvx-pick > div { position: absolute; z-index: 30; top: 44px; right: 0; width: 190px; display: grid; padding: 5px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--card); box-shadow: 0 12px 30px rgba(var(--ink-rgb), .16); animation: cvx-enter .18s var(--ease) both; }
+.cvx-pick > div button { height: 36px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: 14px; text-align: left; cursor: pointer; }
+.cvx-pick > div button:hover, .cvx-pick > div button.on { background: rgba(var(--ink-rgb), .06); }
+.cvx-pick > div button span { color: var(--orange); font-weight: 700; }
+
+/* what the score is made of: three parts in one slim card */

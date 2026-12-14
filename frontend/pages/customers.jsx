@@ -6,6 +6,7 @@ import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
 import { VERDICTS, VERDICT_WHY, num, prob, tnd } from '@/lib/format';
 import { Async, Empty } from '@/components/ui/States';
+import { Bone, CustomersSkeleton } from '@/components/ui/Skeleton';
 import { ScoreChip, VerdictChip } from '@/components/ui/Chips';
 import CustomerCard from '@/components/panels/CustomerCard';
 import ExportDialog from '@/components/ui/ExportDialog';
@@ -71,6 +72,11 @@ export default function Customers() {
         <button type="button" className={`nv-list${!preset ? ' on' : ''}`} onClick={() => nav({ preset: undefined, page: undefined })}>
           <span className="icon">groups</span><span>All customers<small>Every customer, filtered by the bar above</small></span>
         </button>
+        {!meta && Array.from({ length: 5 }, (_, i) => (
+          <div key={`sk${i}`} className="nv-list" aria-hidden="true" style={{ display: 'grid', gap: 9, alignContent: 'start' }}>
+            <Bone w={16} h={16} r={5} /><Bone w="75%" h={13} /><Bone w="90%" h={10} /><Bone w="60%" h={10} />
+          </div>
+        ))}
         {presets.map((p) => (
           <button key={p.id} type="button" title={p.name} className={`nv-list${preset === p.id ? ' on' : ''}`} onClick={() => nav({ preset: p.id, page: undefined })}>
             <span className="icon">{PRESET_ICONS[p.id] || 'list'}</span><span>{SHORT[p.id] || p.name}<small>{p.action}</small></span>
@@ -102,7 +108,7 @@ export default function Customers() {
         </div>
       </div>
 
-      <Async q={q} lines={16}>
+      <Async q={q} skeleton={<CustomersSkeleton />}>
         {(d) => (
           <>
             <div className="nv-sum">

@@ -3,6 +3,7 @@ import { api } from '@/lib/api';
 import { useApi } from '@/lib/useApi';
 import { num, tnd } from '@/lib/format';
 import { Async, Empty, ErrorAlert } from '@/components/ui/States';
+import { TwinSkeleton } from '@/components/ui/Skeleton';
 import { Tag } from '@/components/ui/Chips';
 import ActionDialog from '@/components/ui/ActionDialog';
 
@@ -112,7 +113,7 @@ export default function TwinPanel({ site, onToast }) {
   const q = useApi(`/twin/${encodeURIComponent(site)}`);
   const [pick, setPick] = useState(null);
   return (
-    <Async q={q} lines={12}>
+    <Async q={q} skeleton={<TwinSkeleton />}>
       {(p) => {
         const chosen = pick || p.recommended || p.fixes[0]?.fix.id;
         const r = p.fixes.find((f) => f.fix.id === chosen);

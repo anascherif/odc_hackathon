@@ -1,24 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import Layout from '@/components/layout/Layout';
 import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
-import { GRID, VERDICTS, grid, isNum, num, pct, tnd, trend } from '@/lib/format';
+import { BUCKETS, VERDICTS, grid, isNum, num, pct, tnd, trend } from '@/lib/format';
 import { Async, Empty } from '@/components/ui/States';
-import { BucketChip, ScoreChip } from '@/components/ui/Chips';
+import { OverviewSkeleton, SkChart } from '@/components/ui/Skeleton';
+import { ScoreChip } from '@/components/ui/Chips';
 import Proof from '@/components/ui/Proof';
-import VerdictBar from '@/components/charts/VerdictBar';
-import Timeline from '@/components/charts/Timeline';
+import YearChart from '@/components/charts/YearChart';
 import ActionPlan from '@/components/lists/ActionPlan';
-import Glyph from '@/components/ui/Glyph';
 import Ticker from '@/components/fx/Ticker';
-import Pulse from '@/components/fx/Pulse';
 import Briefing from '@/components/fx/Briefing';
-import DeltaPill from '@/components/fx/DeltaPill';
-import MiniTrend from '@/components/fx/MiniTrend';
 
-const TILE_METRIC = { global: 'mean_score', qoe: 'qoe', qos: 'qos', behaviour: 'behaviour' };
 const USAGE_ICON = { voice: 'call', data: 'swap_vert', video: 'smart_display', access: 'router' };
 const LINES = [['mobile', 'Mobile'], ['maxbox', 'Maxbox']];
 const NEXT_STEP = {
@@ -28,103 +23,254 @@ const NEXT_STEP = {
   low_usage: ['Good experience, little-used line: reactivation or a better-suited offer', 'trending_down'],
   undetermined: ['None proposed: data missing', 'help'],
 };
-
-const PARTS = [
-  ['behaviour', 'Behaviour', 0.4, 'Usage, recharges, stability'],
-  ['qos', 'QoS', 0.2, 'Network score of the home site'],
-  ['qoe', 'QoE', 0.4, 'What the customer lived'],
-];
-// the brief's grid as a 0–100 scale, read from the same GRID the chips use
-const SCALE = [...GRID].reverse().map((g, i, a) => [Math.max(0, g.min), a[i + 1]?.min ?? 100, g.c]);
-
-const Delta = ({ v, unit = 'pts' }) => (isNum(v) ? <DeltaPill v={v} unit={unit} /> : null);
+// gradient orbs (DiceBear Glass, CC0): one per figure and per owner, in the hue of what it stands for
+const OWNER_ORB = { network: 'sky', device: 'pink', customer_side: 'amber-2', low_usage: 'lime', undetermined: 'violet' };
 const share = (part, whole) => (whole ? (100 * part) / whole : null);
+const SPANS = [['year', 'Whole year', 0], ['6m', 'Last 6 months', 26], ['3m', 'Last 3 months', 13]];
 
-/** The national score read as the brief's formula, then the four figures that say how much it costs. */
-function ScoreHero({ d, period, weeks, below }) {
+/** castvalue's period picker: a small menu under a button. */
+function SpanPicker({ value, onChange }) {
+  const cur = SPANS.find((s) => s[0] === value) || SPANS[0];
+  return (
+    <details className="cvx-pick">
+      <summary><span className="icon" style={{ fontSize: 17 }}>calendar_month</span>{cur[1]}<span className="icon" style={{ fontSize: 18 }}>expand_more</span></summary>
+      <div>
+        {SPANS.map(([k, label]) => (
+          <button key={k} type="button" className={k === value ? 'on' : ''} onClick={(e) => { onChange(k); e.currentTarget.closest('details')?.removeAttribute('open'); }}>
+            {label}<span>{k === value ? '✓' : ''}</span>
+          </button>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function Orb({ name, size = 30, grey = false }) {
+  return <img className={`cvx-orb${grey ? ' grey' : ''}`} src={`/img/orbs/${name}.svg`} alt="" width={size} height={size} style={{ width: size, height: size }} />;
+}
+
+function useWidth() {
+  const ref = useRef(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    if (!ref.current) return undefined;
+    const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)));
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+
+/** The five headline figures. Each card also says what the ring card shows when it is picked. */
+function figures(d) {
   const n = d.national;
   const tile = Object.fromEntries(d.tiles.map((t) => [t.key, t]));
   const g = grid(n.mean_score);
-  const pos = Math.max(0, Math.min(100, n.mean_score ?? 0));
-  // the weekly share below 65, and how it moved over the last four weeks (the timeline tile says the same)
-  const b4 = below?.length > 4 ? below[below.length - 1] - below[below.length - 5] : null;
-  const atTop = share(d.top_zones.reduce((s, z) => s + (z.priority_tnd || 0), 0), n.priority_tnd);
+  const top = d.top_zones.reduce((s, z) => s + (z.priority_tnd || 0), 0);
+  const atTop = share(top, n.priority_tnd);
+  const notEval = n.customers - n.measured;
   const cover = share(n.measured, n.customers);
+  return [
+    {
+      key: 'score', orb: 'mint', label: 'Customer score', c: g.c, value: n.mean_score, unit: '/100', tag: g.label,
+      sub: <><b>{pct(n.coverage, 0)}</b> of customers measured</>, proof: 'mean_score',
+      ring: { v: n.mean_score, big: Math.round(n.mean_score), small: '/100', label: g.label },
+      legend: [
+        ['Measured customers', num(n.measured), g.c],
+        ['QoE coverage', pct(n.coverage, 0), '#5ec8f2'],
+        ['Below 65', pct(n.share_below_65), '#ef5350'],
+      ],
+      cta: ['See how a score is made', '/trust'],
+    },
+    {
+      key: 'below', orb: 'red', label: 'Customers below 65', c: '#ef5350', value: n.below_65, unit: '', tag: pct(n.share_below_65),
+      sub: <>of <b>{num(n.measured)}</b> measured customers</>, proof: 'below_65',
+      ring: { v: n.share_below_65, big: n.share_below_65?.toFixed(1), small: '%', label: 'of measured' },
+      legend: [
+        ['Below 65', num(n.below_65), '#ef5350'],
+        ['65 and above', num(n.measured - n.below_65), '#4caf50'],
+        ['Not measured yet', num(notEval), '#8a8a8a'],
+      ],
+      cta: ['Open the target list', '/customers'],
+    },
+    {
+      key: 'value', orb: 'amber', label: 'Value at risk', c: '#ff7900', value: n.priority_tnd, unit: 'TND', tag: null,
+      sub: isNum(atTop) ? <>over 12 months · <b>{pct(atTop, 0)}</b> in {d.top_zones.length} governorates</> : 'Value × churn × (1 + gravity), over 12 months', proof: 'value_at_risk',
+      ring: { v: atTop, big: isNum(atTop) ? atTop.toFixed(1) : 'n.e.', small: '%', label: `in ${d.top_zones.length} governorates` },
+      legend: [
+        ['Total at risk', tnd(n.priority_tnd), '#ff7900'],
+        [`In the ${d.top_zones.length} governorates`, tnd(top), '#ffb74d'],
+        ['Everywhere else', tnd(n.priority_tnd - top), '#8a8a8a'],
+      ],
+      cta: ['Rank the fixes', '/priorities'],
+    },
+    {
+      key: 'churn', orb: 'violet', label: 'Expected churners', c: '#7c5cff', value: n.churn_expected, unit: '', tag: pct(n.churn_rate),
+      sub: <>of <b>{num(n.customers)}</b> customers</>, proof: 'churn_expected',
+      ring: { v: n.churn_rate, big: n.churn_rate?.toFixed(1), small: '%', label: 'of customers' },
+      legend: [
+        ['Expected churners', num(Math.round(n.churn_expected)), '#7c5cff'],
+        ['Contacts per 1,000', num(n.complaints_per_1000), '#b39dff'],
+        ['Silent per 1,000', num(n.silent_per_1000), '#8a8a8a'],
+      ],
+      cta: ['See who may leave', '/customers'],
+    },
+    {
+      key: 'ne', orb: 'sky', label: 'Not evaluated', c: '#5ec8f2', value: notEval, unit: '', tag: 'no QoE yet',
+      sub: <><b>{pct(cover, 0)}</b> measured, never averaged in</>, proof: 'not_evaluated',
+      ring: { v: cover, big: isNum(cover) ? cover.toFixed(1) : 'n.e.', small: '%', label: 'measured' },
+      legend: [
+        ['Measured', num(n.measured), '#5ec8f2'],
+        ['Not evaluated', num(notEval), '#8a8a8a'],
+        ['All customers', num(n.customers), '#15171c'],
+      ],
+      cta: ['Check data quality', '/trust'],
+    },
+  ];
+}
+
+const PARTS = [
+  ['behaviour', 'Behaviour', 'rose', 0.4, 'mean_behaviour'],
+  ['qos', 'QoS', 'lime', 0.2, 'mean_qos'],
+  ['qoe', 'QoE', 'purple', 0.4, 'mean_qoe'],
+];
+
+/** The three parts of the score (0.4 Behaviour + 0.2 QoS + 0.4 QoE), shaped like the headline figures. */
+function parts(d) {
+  const n = d.national;
+  const tile = Object.fromEntries(d.tiles.map((t) => [t.key, t]));
+  return PARTS.map(([key, label, orb, w, proof]) => {
+    const t = tile[key] || {};
+    const g = grid(t.score);
+    const below = t.share_below_65;
+    return {
+      key, orb, label, c: g.c, value: t.score, unit: '/100', tag: g.label, proof,
+      sub: <><b>{pct(below)}</b> below 65 · <b>{Math.round(w * 100)} %</b> of the score</>,
+      ring: { v: t.score, big: isNum(t.score) ? Math.round(t.score) : 'n.e.', small: '/100', label: g.label },
+      legend: [
+        ['Weight in the score', `${w} ×`, g.c],
+        ['Below 65', pct(below), '#ef5350'],
+        key === 'qoe' ? ['Customers measured', pct(n.coverage, 0), '#5ec8f2'] : ['65 and above', isNum(below) ? pct(100 - below) : 'n.e.', '#4caf50'],
+      ],
+      cta: ['See how a score is made', '/trust'],
+    };
+  });
+}
+
+/** One headline card. Picking it shows it in the ring card. */
+function Kpi({ x, k, on, onPick }) {
   return (
-    <section className="nv-hero" aria-label="National customer score">
-      <div className="nv-hero-top">
-        <div className="nv-hero-score">
-          <div className="lead">National customer score{period ? ` · ${period}` : ''}{weeks?.length > 1 && <span className="nv-pulse-key" title="The line behind the score: the national score, week by week">{weeks.length} weeks</span>}</div>
-          <Proof metric="mean_score" block>
-            <div className="nv-hero-num"><b>{isNum(n.mean_score) ? <Ticker value={Math.round(n.mean_score)} duration={1.2} /> : 'n.e.'}</b><small>/100</small></div>
-          </Proof>
-          {weeks?.length > 1 && <Pulse values={weeks} height={56} label={`National score week by week: ${weeks.length} weeks, from ${weeks[0]} to ${weeks[weeks.length - 1]}`} />}
-          <div className="nv-hero-grade">
-            <span className="lvl" style={{ '--c': g.c }}>{g.label}</span>
-            <Delta v={tile.global?.trend} />
-            <span className="caption">vs previous period</span>
-          </div>
-          <div className="nv-scale" aria-hidden="true">
-            {SCALE.map(([a, b, c]) => <span key={a} style={{ width: `${b - a}%`, background: c }} />)}
-            <i style={{ left: `${pos}%` }} />
-          </div>
-          <div className="nv-scale-labels" aria-hidden="true">{[0, 50, 65, 80, 90, 100].map((v) => <span key={v} style={{ left: `${v}%` }}>{v}</span>)}</div>
-        </div>
+    <div role="button" tabIndex={0} aria-pressed={on} className={`cvx-kpi${on ? ' on' : ''}`} style={{ '--k': k, '--kc': x.c }}
+      onClick={() => onPick(x.key)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(x.key); } }}>
+      <span className="cvx-who"><Orb name={x.orb} size={30} />{x.label}</span>
+      <div className="val"><strong>{isNum(x.value) ? <Ticker value={Math.round(x.value)} /> : 'n.e.'}</strong>{x.unit && <small>{x.unit}</small>}{x.tag && <span className="tag">{x.tag}</span>}</div>
+      <p>{x.sub}</p>
+    </div>
+  );
+}
 
-        <div className="nv-eq">
-          <div className="nv-eq-head">
-            <h2>What the score is made of</h2>
-            <span className="caption">Global = 0.4 × behaviour + 0.2 × QoS + 0.4 × QoE · the line marks 65</span>
-          </div>
-          <div className="nv-eq-terms">
-            {PARTS.map(([k, label, w, note], i) => {
-              const t = tile[k] || {};
-              const c = grid(t.score).c;
-              return [
-                i > 0 && <span key={`op${k}`} className="nv-eq-op" aria-hidden="true">+</span>,
-                <Proof key={k} metric={TILE_METRIC[k]} block>
-                  <div className="nv-term" style={{ '--c': c }}>
-                    <span className="w">{w} ×</span>
-                    <span className="n">{label}</span>
-                    <div className="v"><b>{isNum(t.score) ? <Ticker value={Math.round(t.score)} /> : 'n.e.'}</b><Delta v={t.trend} /></div>
-                    <div className="bar"><span style={{ width: `${Math.max(0, Math.min(100, t.score ?? 0))}%` }} /><i /></div>
-                    <div className="facts"><strong>{pct(t.share_below_65)}</strong> of customers below 65<br />{k === 'qoe' ? <>Measured for <strong>{pct(n.coverage, 0)}</strong> of customers</> : note}</div>
-                  </div>
-                </Proof>,
-              ];
-            })}
-          </div>
-        </div>
+function Ring({ f }) {
+  const v = Math.max(0, Math.min(100, f.ring.v ?? 0));
+  return (
+    <div className="cvx-ring" key={f.key}>
+      <svg viewBox="0 0 120 120" role="img" aria-label={`${f.ring.big}${f.ring.small} ${f.ring.label}`}>
+        <circle className="trk" cx="60" cy="60" r="46" />
+        <circle className="val" cx="60" cy="60" r="46" pathLength="100" strokeDasharray={`${v} ${100 - v}`} style={{ stroke: f.c }} />
+      </svg>
+      <div>
+        <Proof metric={f.proof}><strong>{f.ring.big}<small>{f.ring.small}</small></strong></Proof>
+        <span className="l">{f.ring.label}</span>
       </div>
+    </div>
+  );
+}
 
-      <div className="nv-ledger">
-        <div>
-          <div className="k">Customers below 65<Link href="/customers">Target list<span className="icon">chevron_right</span></Link></div>
-          <div className="row-v">
-            <div className="v"><Proof metric="below_65"><Ticker value={n.below_65} /></Proof></div>
-            <MiniTrend values={below} up="bad" label={below ? `Share below 65, week by week: from ${below[0]} % to ${below[below.length - 1]} %` : undefined} />
-          </div>
-          <div className="s">{isNum(b4) && <DeltaPill v={b4} unit="pts" up="bad" title="Share below 65, against four weeks earlier" />}{pct(n.share_below_65)} of {num(n.measured)} measured</div>
+/** Who owns the problem, as castvalue's "Days won": an orb and a pill bar per owner, true to scale. */
+function Owners({ rows, onPick }) {
+  const list = rows.filter((r) => r.n > 0).sort((a, b) => b.n - a.n);
+  const max = Math.max(...list.map((r) => r.n), 1);
+  return (
+    <div className="cvx-owners">
+      {list.map((r, k) => {
+        const v = VERDICTS[r.verdict];
+        const owner = v.owner === '—' ? 'nobody yet' : v.owner;
+        return (
+          <button key={r.verdict} type="button" className="cvx-own" style={{ '--c': v.c, '--k': k }} disabled={r.verdict === 'undetermined'}
+            onClick={() => onPick(r.verdict)} title={`${v.label}: ${num(r.n)} customers · next step: ${NEXT_STEP[r.verdict][0]}`}>
+            <Orb name={OWNER_ORB[r.verdict]} size={42} grey={r.verdict === 'undetermined'} />
+            <div style={{ flex: 1 }}>
+              <div className="bar">
+                <i style={{ width: `${Math.max(2, (100 * r.n) / max)}%` }} />
+                <span><strong>{num(r.n)}</strong>{v.label}<em>· {owner}</em></span>
+                <b>{pct(r.share, r.share < 1 ? 1 : 0)}</b>
+              </div>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The governorates to look at first, as castvalue's bar chart: share below 65, with the national rate dashed. */
+function GovBars({ zones, national, onPick }) {
+  const [ref, W] = useWidth();
+  const [hot, setHot] = useState(null);
+  const H = 290; const L = 40; const R = 92; const T = 26; const B = 48;
+  const vals = zones.map((z) => z.share_below_65 || 0);
+  const step = Math.max(...vals, national || 0) > 20 ? 10 : 5;
+  const top = Math.ceil((Math.max(...vals, national || 0) * 1.12) / step) * step || step;
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  const bw = W > 0 ? (W - L - R) / zones.length : 0;
+  const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
+  const lines = (name) => {
+    if (name.length <= 11 || !name.includes(' ')) return [name];
+    const cut = name.lastIndexOf(' ', Math.ceil(name.length / 2) + 2);
+    return cut > 0 ? [name.slice(0, cut), name.slice(cut + 1)] : [name];
+  };
+  const z = hot != null ? zones[hot] : null;
+  return (
+    <div className={`cvx-bars${hot != null ? ' hovering' : ''}`} ref={ref}>
+      {W > 0 && (
+        <svg width={W} height={H} role="img" aria-label={`Share of measured customers below 65 in ${zones.length} governorates, national rate ${national} %`}>
+          {ticks.map((t) => (
+            <g key={t}>
+              <line className="grid" x1={L} x2={W - R + 4} y1={y(t)} y2={y(t)} />
+              <text className="ytick" x={L - 8} y={y(t) + 4} textAnchor="end">{t} %</text>
+            </g>
+          ))}
+          {zones.map((zn, i) => {
+            const v = zn.share_below_65 || 0;
+            const x = L + i * bw + bw * 0.2;
+            const w = bw * 0.6;
+            return (
+              <g key={zn.id} onMouseEnter={() => setHot(i)} onMouseLeave={() => setHot(null)} onClick={() => onPick(zn.id)}>
+                <rect x={L + i * bw} y={T} width={bw} height={H - T - B} fill="transparent" style={{ cursor: 'pointer' }} />
+                <rect className={`bar${hot === i ? ' hot' : ''}`} x={x} y={y(v)} width={w} height={Math.max(0, y(0) - y(v))} rx="5" fill={BUCKETS[zn.bucket]?.c || '#8a8a8a'} style={{ animationDelay: `${200 + i * 60}ms` }} />
+                <text className="vlab" x={x + w / 2} y={y(v) - 7} textAnchor="middle">{v.toFixed(1)}</text>
+                {lines(zn.name).map((t, j) => <text key={j} className="xlab" x={x + w / 2} y={H - B + 19 + j * 15} textAnchor="middle">{t}</text>)}
+              </g>
+            );
+          })}
+          {isNum(national) && (
+            <g>
+              <line className="ref" x1={L} x2={W - R} y1={y(national)} y2={y(national)} />
+              <text className="reflab" x={W - R + 8} y={y(national) - 3} textAnchor="start">National</text>
+              <text className="reflab" x={W - R + 8} y={y(national) + 13} textAnchor="start">{national} %</text>
+            </g>
+          )}
+        </svg>
+      )}
+      {z && (
+        <div className="cvx-tip" style={{ left: 14 + L + hot * bw + bw / 2, top: y(z.share_below_65 || 0) - 4 }}>
+          <strong>{z.name}</strong>
+          <span>Below 65<b>{pct(z.share_below_65)} · {num(z.below_65)}</b></span>
+          <span>Score<b>{isNum(z.mean_score) ? Math.round(z.mean_score) : 'n.e.'}/100</b></span>
+          <span>Value at risk<b>{tnd(z.priority_tnd)}</b></span>
+          {isNum(z.trend) && <span>Trend<b>{trend(z.trend)} pts</b></span>}
         </div>
-        <div>
-          <div className="k">Value at risk<Link href="/priorities">Fix first<span className="icon">chevron_right</span></Link></div>
-          <div className="v hot"><Proof metric="value_at_risk"><Ticker value={n.priority_tnd} /></Proof><small>TND</small></div>
-          {isNum(atTop) && <div className="nv-meter" title={`${pct(atTop, 0)} of the value at risk sits in the ${d.top_zones.length} governorates listed below`}><span style={{ width: `${Math.min(100, atTop)}%` }} /></div>}
-          <div className="s">{isNum(atTop) ? <><b>{pct(atTop, 0)}</b> in the {d.top_zones.length} governorates below</> : 'Value × churn × (1 + gravity)'}</div>
-        </div>
-        <div>
-          <div className="k">Expected churners</div>
-          <div className="v"><Proof metric="churn_expected"><Ticker value={n.churn_expected} /></Proof></div>
-          <div className="s" title="The sum of every customer's churn probability">{isNum(n.churn_rate) ? <><b>{pct(n.churn_rate)}</b> of {num(n.customers)} customers</> : 'Sum of churn probabilities'}</div>
-        </div>
-        <div>
-          <div className="k">Not evaluated<Link href="/trust">Data quality<span className="icon">chevron_right</span></Link></div>
-          <div className="v" style={{ color: 'var(--text-2)' }}><Proof metric="not_evaluated"><Ticker value={n.customers - n.measured} /></Proof></div>
-          {isNum(cover) && <div className="nv-meter ink" title={`${pct(cover, 0)} of customers have a QoE measure`}><span style={{ width: `${Math.min(100, cover)}%` }} /></div>}
-          <div className="s">{isNum(cover) ? <><b>{pct(cover, 0)}</b> measured · no QoE yet, never averaged in</> : 'No QoE yet, never averaged in'}</div>
-        </div>
-      </div>
-    </section>
+      )}
+    </div>
   );
 }
 
@@ -164,31 +310,29 @@ const PERIOD = (p) => new Date(`${p}-01`).toLocaleDateString('en-GB', { month: '
 /** Predictive CX KPIs (M9): next month with its range, beside the last check against what happened. */
 function Predictive({ d }) {
   return (
-    <div className="nv-box mb-3">
-      <h2><span className="icon">online_prediction</span>Next month, predicted<span className="caption ms-auto">{d.scope === 'governorate' ? 'Selected governorate' : 'National'} · weighted by customers · M9</span></h2>
-      <div className="nv-pred">
-        {d.kpis.map((k) => (
-          <div key={k.kpi} className="nv-pred-tile">
-            <span className="l">{k.label}</span>
-            {k.forecast && (
-              <span className="v">{k.forecast.value}<small>{k.unit}</small><span className="caption ms-2">in {PERIOD(k.forecast.period)}</span></span>
-            )}
-            {k.forecast?.low != null && (
-              <span className="nv-pred-range" title={`Range ${k.forecast.low} – ${k.forecast.high} ${k.unit}`}>
-                {k.forecast.low} – {k.forecast.high} {k.unit}
-              </span>
-            )}
-            {k.backtest && (
-              <span className="nv-pred-check">
-                Last check, {PERIOD(k.backtest.period)}: predicted <b>{k.backtest.predicted}</b>, observed <b>{k.backtest.observed}</b>
-                {k.backtest.inside_range_pct != null && <> · {k.backtest.inside_range_pct} % of zones inside the range</>}
-              </span>
-            )}
-          </div>
-        ))}
+    <article className="cvx-card" style={{ '--k': 1 }}>
+      <div className="cvx-card-head">
+        <h2><Orb name="purple" size={26} />Next month, predicted</h2>
+        <span className="sub">{d.scope === 'governorate' ? 'Selected governorate' : 'National'} · weighted by customers</span>
       </div>
-      <div className="caption mt-2">{d.note} A prediction, not a promise: the check shows how far it was last time.</div>
-    </div>
+      <div className="cvx-card-body">
+        <div className="cvx-pred">
+          {d.kpis.map((k) => (
+            <div key={k.kpi}>
+              <span className="l">{k.label}</span>
+              {k.forecast && <span className="v">{k.forecast.value}<small>{k.unit} in {PERIOD(k.forecast.period)}</small></span>}
+              {k.forecast?.low != null && <span className="r">Range {k.forecast.low} – {k.forecast.high} {k.unit}</span>}
+              {k.backtest && (
+                <span className="c">
+                  Last check, {PERIOD(k.backtest.period)}: predicted <b>{k.backtest.predicted}</b>, observed <b>{k.backtest.observed}</b>
+                  {k.backtest.inside_range_pct != null && <> · {k.backtest.inside_range_pct} % of zones inside the range</>}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </article>
   );
 }
 
@@ -237,93 +381,116 @@ function UsageMatrix({ usages, matrix }) {
 export default function Executive() {
   const router = useRouter();
   const { filters, setFilter, reset, meta } = useFilters();
-  // the weekly series is national (product only): drawn beside the score only when the score is national too
-  const national = Object.entries(filters).every(([k, v]) => k === 'product' || !v);
   const q = useApi('/dashboard', filters);
+  const tl = useApi('/timeline', { product: filters.product });
+  const pred = useApi('/predictive', { product: filters.product, gov: filters.gov });
+  const [pick, setPick] = useState('score');
+  const [span, setSpan] = useState('year');
   const openVerdict = (v) => {
     if (v === 'network') { router.push('/priorities'); return; }
     if (v === 'low_usage') { router.push('/zones'); return; }
     setFilter('verdict', v); router.push('/customers');
   };
-  const tl = useApi('/timeline', { product: filters.product });
-  const [hotVerdict, setHotVerdict] = useState(null);
-  const pred = useApi('/predictive', { product: filters.product, gov: filters.gov });
 
   return (
     <Layout title="Executive overview">
-      <Async q={q} lines={16}>
-        {(d) => (d.national.customers === 0 ? (
-          <Empty title="No customer matches these filters" icons={['filter_alt', 'filter_alt_off', 'groups']}
-            action={<button type="button" className="nv-act primary" onClick={reset}><span className="icon">restart_alt</span>Clear the filters</button>}>
-            The combination leaves nobody to score. Remove a filter from the bar above, or start again.
-          </Empty>
-        ) : (
-          <>
-            <ScoreHero d={d} period={meta?.period} weeks={national ? tl.data?.rows?.map((r) => r.mean_score) : null} below={national ? tl.data?.rows?.map((r) => r.share_below_65) : null} />
-            <Briefing key={JSON.stringify(filters)} items={briefing(d, router, openVerdict)} />
+      <Async q={q} skeleton={<OverviewSkeleton />}>
+        {(d) => {
+          if (d.national.customers === 0) {
+            return (
+              <Empty title="No customer matches these filters" icons={['filter_alt', 'filter_alt_off', 'groups']}
+                action={<button type="button" className="nv-act primary" onClick={reset}><span className="icon">restart_alt</span>Clear the filters</button>}>
+                The combination leaves nobody to score. Remove a filter from the bar above, or start again.
+              </Empty>
+            );
+          }
+          const n = d.national;
+          const figs = figures(d);
+          const scoreParts = parts(d);
+          const f = [...figs, ...scoreParts].find((x) => x.key === pick) || figs[0];
+          return (
+            <div className="cvx">
+              <div className="cvx-head"><h1>Executive overview</h1></div>
 
-            <div className="nv-box">
-              <h2><span className="icon">timeline</span>The year, week by week<span className="caption ms-auto">{tl.data?.scope === 'Network, all sites' ? 'Network, all sites' : `National · ${filters.product ? (filters.product === 'maxbox' ? 'Maxbox' : 'Mobile') : 'all product lines'} · measured customers`}</span></h2>
-              <Async q={tl} lines={6}>
-                {(t) => (t.rows.length ? <Timeline key={filters.product || 'all'} rows={t.rows} labels={t.labels} forecast={t.forecast} effects={t.events} /> : <Empty icon="timeline">The weekly series appears when timeline_national is built.</Empty>)}
-              </Async>
-              {tl.data?.note && <div className="caption mt-2">{tl.data.note}</div>}
-              {tl.data?.forecast_note && <div className="caption mt-2"><span className="icon" style={{ fontSize: 14, verticalAlign: -2 }}>schedule</span> {tl.data.forecast_note}</div>}
-            </div>
+              <section className="cvx-kpis" aria-label="Headline figures: pick one to read it in the ring">
+                {figs.map((x, k) => <Kpi key={x.key} x={x} k={k} on={pick === x.key} onPick={setPick} />)}
+              </section>
 
-            {pred.data?.kpis?.length > 0 && <Predictive d={pred.data} />}
+              <section className="cvx-kpis three" aria-label="The three parts of the score: pick one to read it in the ring">
+                {scoreParts.map((x, k) => <Kpi key={x.key} x={x} k={k + 5} on={pick === x.key} onPick={setPick} />)}
+              </section>
 
-            <div className="row g-3">
-              <div className="col-7">
-                <div className="nv-box">
-                  <h2><span className="icon">location_on</span>Governorates to look at first<Link href="/zones" className="ms-auto" style={{ fontSize: 13 }}>Open the map →</Link></h2>
-                  <table className="nv-table">
-                    <thead><tr><th>Governorate</th><th className="num">Below 65</th><th className="num">Impacted</th><th className="num">Score</th>{d.top_zones.some((z) => z.trend != null) && <th className="num">Trend</th>}<th className="num">Value at risk</th></tr></thead>
-                    <tbody>
-                      {d.top_zones.map((z) => (
-                        <tr key={z.id} className="click" onClick={() => router.push(`/zones?g=${z.id}`)}>
-                          <td><strong>{z.name}</strong></td>
-                          <td className="num"><BucketChip bucket={z.bucket} share={z.share_below_65} /></td>
-                          <td className="num">{num(z.below_65)}</td>
-                          <td className="num"><ScoreChip value={z.mean_score} /></td>
-                          {d.top_zones.some((x) => x.trend != null) && <td className="num">{isNum(z.trend) ? <DeltaPill v={z.trend} unit="" /> : '—'}</td>}
-                          <td className="num">{tnd(z.priority_tnd)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="nv-box">
-                  <h2><span className="icon">grid_view</span>QoE by usage and product line</h2>
-                  <UsageMatrix usages={d.usages} matrix={d.matrix} />
-                  <div className="caption mt-2">Mean QoE of the measured customers; the small figure is how many were observed. Grey “n.e.”: not observed, never averaged.</div>
-                </div>
-              </div>
-              <div className="col-5">
-                <div className="nv-box">
-                  <h2><span className="icon">alt_route</span>Who owns the problem?</h2>
-                  <VerdictBar rows={d.verdicts} hot={hotVerdict} onHover={setHotVerdict} onPick={openVerdict} />
-                  <div className="nv-owners" onMouseLeave={() => setHotVerdict(null)}>
-                    {d.verdicts.filter((r) => r.n > 0).map((r) => (
-                      <button key={r.verdict} type="button" className={`nv-owner${hotVerdict === r.verdict ? ' hot' : ''}`} style={{ '--c': VERDICTS[r.verdict].c }}
-                        onMouseEnter={() => setHotVerdict(r.verdict)} onFocus={() => setHotVerdict(r.verdict)}
-                        disabled={r.verdict === 'undetermined'} onClick={() => openVerdict(r.verdict)}>
-                        <span className="nv-owner-ic"><Glyph name={r.verdict} size={19} /><i /></span>
-                        <span className="who"><b>{VERDICTS[r.verdict].owner === '—' ? 'Nobody yet' : VERDICTS[r.verdict].owner}</b><small>{NEXT_STEP[r.verdict][0]}</small></span>
-                        <strong><Ticker value={r.n} /></strong>
-                        {r.verdict !== 'undetermined' && <span className="icon go">chevron_right</span>}
-                      </button>
-                    ))}
+              <section className="cvx-grid">
+                <article className="cvx-card cvx-chart" style={{ '--k': 1 }}>
+                  <div className="cvx-card-head">
+                    <h2><Orb name="emerald" size={26} />The year, week by week</h2>
+                    <div className="cvx-head-tools">
+                      <span className="cvx-key"><i style={{ background: '#ff7900' }} />{tl.data?.labels?.score || 'Score'}</span>
+                      <span className="cvx-key dash"><i style={{ borderColor: '#7c5cff' }} />Next 4 weeks</span>
+                      <SpanPicker value={span} onChange={setSpan} />
+                    </div>
                   </div>
-                </div>
-                <div className="nv-box">
-                  <h2><span className="icon">task_alt</span>Action plan<Link href="/priorities" className="ms-auto" style={{ fontSize: 13 }}>All actions →</Link></h2>
-                  <ActionPlan compact />
-                </div>
-              </div>
+                  <div className="cvx-card-body">
+                    <Async q={tl} skeleton={<SkChart height={360} />}>
+                      {(t) => {
+                        const weeks = SPANS.find((s) => s[0] === span)?.[2] || 0;
+                        const rows = weeks ? t.rows.slice(-weeks) : t.rows;
+                        return rows.length
+                          ? <YearChart key={`${filters.product || 'all'}-${span}`} rows={rows} forecast={t.forecast} labels={t.labels} height={360} />
+                          : <Empty icon="timeline">The weekly series appears when timeline_national is built.</Empty>;
+                      }}
+                    </Async>
+                  </div>
+                </article>
+
+                <article className="cvx-card cvx-ringcard" style={{ '--k': 2, '--kc': f.c }}>
+                  <div className="cvx-card-head"><h2><Orb name={f.orb} size={26} />{f.label}</h2></div>
+                  <div className="cvx-ringbody">
+                    <Ring f={f} />
+                    <div className="cvx-legend">
+                      {f.legend.map(([l, v, c]) => <div key={l}><span><i style={{ background: c }} />{l}</span><strong>{v}</strong></div>)}
+                    </div>
+                    <Link className="cvx-cta" href={f.cta[1]}>{f.cta[0]} →</Link>
+                  </div>
+                </article>
+              </section>
+
+              <section className="cvx-grid2">
+                <article className="cvx-card" style={{ '--k': 3 }}>
+                  <div className="cvx-card-head">
+                    <h2>Who owns the problem?</h2>
+                    <span className="sub">{num(d.verdicts.reduce((s, r) => s + r.n, 0))} impacted customers</span>
+                  </div>
+                  <Owners rows={d.verdicts} onPick={openVerdict} />
+                </article>
+                <article className="cvx-card" style={{ '--k': 4 }}>
+                  <div className="cvx-card-head">
+                    <h2>Governorates to look at first<span className="cvx-h2-sub">share below 65</span></h2>
+                    <Link href="/zones" className="more">Open the map →</Link>
+                  </div>
+                  <GovBars zones={d.top_zones} national={n.share_below_65} onPick={(id) => router.push(`/zones?g=${id}`)} />
+                </article>
+              </section>
+
+              <Briefing key={JSON.stringify(filters)} items={briefing(d, router, openVerdict)} />
+
+              {pred.data?.kpis?.length > 0 && <Predictive d={pred.data} />}
+
+              <section className="cvx-grid2 even">
+                <article className="cvx-card" style={{ '--k': 1 }}>
+                  <div className="cvx-card-head"><h2>QoE by usage and product line</h2></div>
+                  <div className="cvx-card-body">
+                    <UsageMatrix usages={d.usages} matrix={d.matrix} />
+                  </div>
+                </article>
+                <article className="cvx-card" style={{ '--k': 2 }}>
+                  <div className="cvx-card-head"><h2>Action plan</h2><Link href="/priorities" className="more">All actions →</Link></div>
+                  <div className="cvx-card-body"><ActionPlan compact /></div>
+                </article>
+              </section>
             </div>
-          </>
-        ))}
+          );
+        }}
       </Async>
     </Layout>
   );

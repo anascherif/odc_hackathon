@@ -8,6 +8,7 @@ import { useFilters } from '@/state/filters';
 import { VERDICTS, VERDICT_WHY, num, prob, tnd } from '@/lib/format';
 import ActionPlan from '@/components/lists/ActionPlan';
 import { Async, Empty } from '@/components/ui/States';
+import { PriorityCustomersSkeleton, PrioritySitesSkeleton, QuadrantSkeleton } from '@/components/ui/Skeleton';
 import { ScoreChip, VerdictChip } from '@/components/ui/Chips';
 import SortTable from '@/components/lists/SortTable';
 import Quadrant, { QUADRANTS } from '@/components/charts/Quadrant';
@@ -78,7 +79,7 @@ export default function Priorities() {
               </div>
             </h2>
             {list === 'sites' ? (
-              <Async q={sites} lines={10}>
+              <Async q={sites} skeleton={<PrioritySitesSkeleton />}>
                 {(d) => (
                   <>
                     <div className="nv-sum">
@@ -111,7 +112,7 @@ export default function Priorities() {
                 )}
               </Async>
             ) : (
-              <Async q={custs} lines={10}>
+              <Async q={custs} skeleton={<PriorityCustomersSkeleton />}>
                 {(d) => (
                   <>
                     <div className="nv-sum">
@@ -129,7 +130,7 @@ export default function Priorities() {
         <div className={site ? 'col-12' : 'col-5 nv-prio-side'}>
           <div className="nv-box">
             <h2><span className="icon">scatter_plot</span>Is it the network?</h2>
-            <Async q={quad} lines={10}>
+            <Async q={quad} skeleton={<QuadrantSkeleton />}>
               {(d) => <Quadrant data={d} onPoint={(p) => setSite(p.site_code)} hot={hot || site} onHover={setHot} region={region} onRegion={(r) => { setRegion(r); setList('sites'); }} />}
             </Async>
             <div className="nv-qread">

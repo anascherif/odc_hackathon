@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { useApi } from '@/lib/useApi';
 import { date } from '@/lib/format';
 import { Async, Empty, ErrorAlert } from '@/components/ui/States';
+import { ActionPlanSkeleton } from '@/components/ui/Skeleton';
 import { Tag } from '@/components/ui/Chips';
 
 export const STATUS = { to_validate: 'To validate', in_progress: 'In progress', done: 'Done', rejected: 'Rejected' };
@@ -19,7 +20,7 @@ export default function ActionPlan({ refreshKey, compact = false }) {
     try { await api.patch(`/actions/${id}`, { status }); q.reload(); } catch (e) { setError(e); }
   };
   return (
-    <Async q={q} lines={4}>
+    <Async q={q} skeleton={<ActionPlanSkeleton />}>
       {(rows) => {
         if (rows.length === 0) {
           return (

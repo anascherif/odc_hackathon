@@ -4,6 +4,7 @@
 // setVisualizationMode, switchBasemap, legend, cell-info-panel, loading overlay.
 // On top: the governorate / delegation separation coloured by customer experience.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { MapSkeleton } from '@/components/ui/Skeleton';
 import Link from 'next/link';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -54,9 +55,9 @@ const CONFIG = {
   SECTOR_AZIMUTHS: [0, 120, 240],
   BAND_RADIUS: { 20: 1500, 8: 1200, 3: 800, 1: 600, 7: 500, 38: 400, 40: 350, 41: 300 },
   COLORS: {
-    // sites stay neutral (load = lightness) so the zones carry the customer reading; only alarms take colour
-    CONGESTED: '#FF7900', HIGH_LOAD: '#f3f4f7', MEDIUM_LOAD: '#cfd4de', LOW_LOAD: '#a6adbd',
-    HEALTHY: '#7d8598', IDLE: '#4b5160', NO_DATA: '#5d6370', SITE_MARKER: '#FF7900', CQI_POOR: '#cd3c14',
+    // original site colours: load reads as a traffic light (orange = congested ... green = healthy, blue = idle)
+    CONGESTED: '#FF7900', HIGH_LOAD: '#FFB74D', MEDIUM_LOAD: '#FDD835', LOW_LOAD: '#AED581',
+    HEALTHY: '#66BB6A', IDLE: '#90CAF9', NO_DATA: '#9E9E9E', SITE_MARKER: '#FF7900', CQI_POOR: '#E53935',
   },
   BASEMAPS: {
     satellite: { label: 'Satellite', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], attribution: '&copy; Esri' },
@@ -121,6 +122,8 @@ const PALE_MIX = 0.7;
 const PALE_OPACITY = 0.8;
 // only once zoomed in on the site, where its sectors are read; zoomed out the zone keeps its normal colour
 const PALE_ZOOM = [11.5, 12.5];
+// the chosen imada: the same pale tint, at every zoom, so it never turns see-through
+const ZONE_SEL_OPACITY = 0.5;
 function pale(hex) {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
   if (!m) return '#f2f2f2';
@@ -163,7 +166,8 @@ function decorate(fc, rows, key, metric) {
     features: fc.features.map((f) => {
       const row = byId.get(f.properties[key]);
       return { ...f, properties: { ...f.properties, color: colourOf(row, metric, scale), share: row?.share_below_65 ?? null, churn: row?.churn_rate ?? null, contacts: row?.complaints_per_1000 ?? null,
-        tech_share: row?.technical_share ?? null, top_typology: row?.top_typology ?? null, incidents: row?.incidents ?? null, incidents_major: row?.incidents_major ?? null, below: row?.below_65 ?? 0, measured: row?.measured ?? 0, score: row?.mean_score ?? null } };
+        tech_share: row?.technical_share ?? null, top_typology: row?.top_typology ?? null, incidents: row?.incidents ?? null, incidents_major: row?.incidents_major ?? null, below: row?.below_65 ?? 0, measured: row?.measured ?? 0, score: row?.mean_score ?? null,
+        served: row?.served ? 1 : 0, served_by: row?.served_by ?? null, served_km: row?.served_km ?? null } };
     }),
   };
 }
@@ -245,14 +249,9 @@ function popupNode(title, colour, lines) {
   return root;
 }
 
-// raster grading per basemap: imagery is toned down so the data colours stay the loudest thing on screen
-const SAT_PAINT = { 'raster-saturation': -0.4, 'raster-brightness-max': 0.7, 'raster-contrast': 0.06 };
-const RASTER_PAINT = {
-  satellite: SAT_PAINT,
-  dark: { 'raster-saturation': 0, 'raster-brightness-max': 1, 'raster-contrast': 0 },
-  streets: { 'raster-saturation': -0.6, 'raster-brightness-max': 0.85, 'raster-contrast': 0 },
-  light: { 'raster-saturation': 0, 'raster-brightness-max': 1, 'raster-contrast': 0 },
-};
+// basemaps keep their full original colours (the user rejected a toned-down satellite)
+const SAT_PAINT = { 'raster-saturation': 0, 'raster-brightness-max': 1, 'raster-contrast': 0 };
+const RASTER_PAINT = { satellite: SAT_PAINT, dark: SAT_PAINT, streets: SAT_PAINT, light: SAT_PAINT };
 
 export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows, scope, metric, onMetric, onGov, onDeleg, onSite, onClearSite,
   by = 'governorate', partGeo, partRows, imadaGeo, imadaRows, onPart, onImada }) {
@@ -369,6 +368,8 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
       map.addLayer({ id: 'imada-line', type: 'line', source: 'imada', filter: ['==', ['get', 'deleg_id'], '__none__'], paint: { 'line-color': '#f3f3f3', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2, 0.8], 'line-opacity': 0.7, 'line-dasharray': [2, 1.5] } });
       map.addLayer({ id: 'imada-inner', type: 'line', source: 'imada', filter: ['==', ['get', 'deleg_id'], '__none__'], paint: { 'line-color': '#ffffff', 'line-width': 1.4, 'line-opacity': 0.85 } });
       map.addSource('imada-lbl', { type: 'geojson', data: EMPTY });
+      map.addSource('zone-sel', { type: 'geojson', data: EMPTY });
+      map.addLayer({ id: 'zone-sel', type: 'fill', source: 'zone-sel', paint: { 'fill-color': ['get', 'pale'], 'fill-opacity': ZONE_SEL_OPACITY } });
       map.addSource('site-area', { type: 'geojson', data: EMPTY });
       map.addLayer({ id: 'site-area', type: 'fill', source: 'site-area', paint: { 'fill-color': ['get', 'pale'],
         'fill-opacity': ['interpolate', ['linear'], ['zoom'], PALE_ZOOM[0], 0, PALE_ZOOM[1], PALE_OPACITY] } });
@@ -391,7 +392,7 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
         'heatmap-radius': ['interpolate', ['exponential', 2], ['zoom'], 0, 1, 10, 10, 15, 100],
         'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 10, 1, 15, 5],
         'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 8, CONFIG.HEATMAP_OPACITY, 15, 0.95],
-        'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0.0, 'rgba(0,0,0,0)', 0.15, 'rgba(125,90,69,0.55)', 0.4, 'rgba(176,90,32,0.8)', 0.65, 'rgb(224,104,12)', 0.85, 'rgb(255,121,0)', 1, 'rgb(255,214,178)'],
+        'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0.0, 'rgba(0,0,0,0)', 0.1, 'rgb(0, 0, 255)', 0.4, 'rgb(0, 200, 100)', 0.7, 'rgb(255, 0, 0)', 0.95, 'rgb(128, 0, 128)'],
       } });
       // customer hotspot: pulsing halo where >= 35 % of measured customers are below 65
       map.addLayer({ id: 'cells-hotspot-pulse', type: 'circle', source: 'cells', minzoom: 7, filter: ['==', ['get', 'hotspot'], true], paint: {
@@ -462,11 +463,11 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
         setHover(kind[0], kind[1]);
         popupRef.current.setLngLat(e.lngLat).setDOMContent(popupNode(p.display_name || p.deleg_name || p.gov_name, p.color,
           Number(p.measured) > 0
-            ? [kind[2], `Below 65: ${formatNumber(p.share)} % (${p.below} of ${p.measured})`, `Mean score: ${formatNumber(p.score, 0)}/100`,
+            ? [kind[2], ...(Number(p.served) ? [`No measured customer inside: from the nearest site${String(p.served_by).includes(',') ? 's' : ''} covering it (${p.served_by}; ${formatNumber(p.served_km)} km)`] : []), `Below 65: ${formatNumber(p.share)} % (${p.below} of ${p.measured})`, `Mean score: ${formatNumber(p.score, 0)}/100`,
               ...(isNum(p.churn) ? [`Expected churn: ${formatNumber(p.churn, 2)} %`] : []), ...(isNum(p.contacts) ? [`Contacts: ${formatNumber(p.contacts, 0)} per 1,000`] : []),
               ...(isNum(p.tech_share) ? [`Technical contacts: ${formatNumber(p.tech_share, 0)} % of typed`] : []), ...(p.top_typology && p.top_typology !== 'null' ? [`Top typology: ${p.top_typology}`] : []),
               ...(isNum(p.incidents) ? [`Incidents 2026: ${p.incidents} (${p.incidents_major} major or critical)`] : []), 'Click to zoom in']
-            : ['Not evaluated: no measured customer'])).addTo(map);
+            : ['Not evaluated: no measured customer, and no measured site within 15 km'])).addTo(map);
       });
       map.on('mouseout', () => { setHover(null, null); popupRef.current.remove(); });
       setProgress(75);
@@ -560,6 +561,8 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
     const zone = inImada ? imadaSrc.features.find((f) => f.properties.imada_id === selected.imada_id)
       : selected?.deleg_id && g ? delSrc.features.find((f) => f.properties.deleg_id === selected.deleg_id) : null;
     map.getSource('site-area').setData(zone ? { type: 'FeatureCollection', features: [{ ...zone, properties: { pale: pale(zone.properties.color) } }] } : EMPTY);
+    const chosen = scope.imada ? imadaSrc.features.find((f) => f.properties.imada_id === scope.imada) : null;
+    map.getSource('zone-sel').setData(chosen ? { type: 'FeatureCollection', features: [{ ...chosen, properties: { pale: pale(chosen.properties.color) } }] } : EMPTY);
     const fade = (key, id, base) => base; // the pale layer covers the zone when zoomed in
     map.setPaintProperty('del-fill', 'fill-opacity', fade('deleg_id', !inImada && selected?.deleg_id, scope.deleg
       ? ['case', ['==', ['get', 'deleg_id'], scope.deleg], 0, hov(0.5, 0.3)]
@@ -761,10 +764,8 @@ export default function TunisiaMap({ govGeo, delGeo, govRows, delRows, siteRows,
         )}
       </div>
 
-      <div className={`loading-overlay${loading ? '' : ' hidden'}`}>
-        <div className="loading-spinner" />
-        <div className="loading-text">Loading the network</div>
-        <div className="loading-progress">{progress} %</div>
+      <div className={`loading-overlay sk-mapover${loading ? '' : ' hidden'}`} aria-busy={loading}>
+        <MapSkeleton />
       </div>
     </div>
   );

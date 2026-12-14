@@ -1,8 +1,5 @@
 import Glyph, { GLYPHS } from '@/components/ui/Glyph';
-
-export function Loading({ lines = 6 }) {
-  return <div aria-busy="true">{Array.from({ length: lines }).map((_, i) => <div key={i} className="nv-placeholder" style={{ width: `${60 + ((i * 37) % 40)}%` }} />)}</div>;
-}
+import { BlockSkeleton } from '@/components/ui/Skeleton';
 
 /**
  * Empty state. Compact by default (one line). With a title it becomes the 21st "Interactive Empty State":
@@ -33,10 +30,10 @@ export function ErrorAlert({ error, onRetry }) {
   );
 }
 
-/** Loading / error / content in one wrapper. */
-export function Async({ q, lines, children }) {
+/** Loading / error / content in one wrapper. While loading it draws the skeleton of what is coming. */
+export function Async({ q, skeleton, children }) {
   if (q.error && !q.data) return <ErrorAlert error={q.error} onRetry={q.reload} />;
-  if (!q.data) return <Loading lines={lines} />;
+  if (!q.data) return skeleton || <BlockSkeleton />;
   return (
     <>
       {q.error && <ErrorAlert error={q.error} onRetry={q.reload} />}

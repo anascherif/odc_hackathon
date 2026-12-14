@@ -5,6 +5,7 @@ import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
 import { num, pct } from '@/lib/format';
 import { Async } from '@/components/ui/States';
+import { IrritantsSkeleton } from '@/components/ui/Skeleton';
 import HBars from '@/components/charts/HBars';
 import Breakdown from '@/components/charts/Breakdown';
 import Ticker from '@/components/fx/Ticker';
@@ -82,7 +83,7 @@ export default function Irritants() {
   const FAMILY_COLOURS = familyColours(useTheme().theme);
   return (
     <Layout title="Irritants">
-      <Async q={q} lines={14}>
+      <Async q={q} skeleton={<IrritantsSkeleton />}>
         {(d) => {
           const confirmedTotal = d.confirmed.reduce((s, r) => s + r.n, 0);
           const measurable = d.confirmed.filter((r) => r.confirmed === 'confirmed' || r.confirmed === 'not_confirmed').reduce((s, r) => s + r.n, 0);

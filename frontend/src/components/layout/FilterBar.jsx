@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useFilters } from '@/state/filters';
 import { VERDICTS } from '@/lib/format';
 import Segmented from '@/components/fx/Segmented';
+import { Bone } from '@/components/ui/Skeleton';
 
 function Select({ id, label, value, onChange, options }) {
   return (
@@ -47,9 +48,16 @@ export default function FilterBar() {
 
   return (
     <div className="nv-filters">
-      {meta?.period && <span className="period"><span className="icon">calendar_month</span>{meta.period}</span>}
-      <Segmented size="sm" label="Product line" value={filters.product || ''} onChange={(v) => setFilter('product', v)}
-        options={[['', 'All lines'], ...m.products.map((p) => [p.id, p.label])]} />
+      {!meta ? (
+        // the period and the product lines arrive with the metadata: hold their place meanwhile
+        <span className="sk-row" aria-busy="true" style={{ gap: 12 }}><Bone w={170} h={14} /><Bone w={196} h={30} r={8} /></span>
+      ) : (
+        <>
+          {meta.period && <span className="period"><span className="icon">calendar_month</span>{meta.period}</span>}
+          <Segmented size="sm" label="Product line" value={filters.product || ''} onChange={(v) => setFilter('product', v)}
+            options={[['', 'All lines'], ...m.products.map((p) => [p.id, p.label])]} />
+        </>
+      )}
       <span className="sep" aria-hidden="true" />
       <AnimatePresence initial={false}>
         {chips.map(([k, label, text]) => (

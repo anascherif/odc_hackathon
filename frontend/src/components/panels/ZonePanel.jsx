@@ -4,6 +4,7 @@ import { useApi } from '@/lib/useApi';
 import { num, pct, score, trend } from '@/lib/format';
 import { useFilters } from '@/state/filters';
 import { Async, Empty } from '@/components/ui/States';
+import { PanelSkeleton } from '@/components/ui/Skeleton';
 import { BucketChip, ScoreChip } from '@/components/ui/Chips';
 import { Ring } from '@/components/ui/Tile';
 import VerdictBar from '@/components/charts/VerdictBar';
@@ -81,7 +82,7 @@ export default function ZonePanel({ level, id, name, onClose, onSite, onToast, p
   }
 
   return (
-    <Async q={q} lines={12}>
+    <Async q={q} skeleton={<PanelSkeleton tiles={4} kind="zone" />}>
       {(z) => (
         <>
           <div className="nv-phead">
@@ -110,6 +111,17 @@ export default function ZonePanel({ level, id, name, onClose, onSite, onToast, p
             <div><div className="caption">Coverage</div><div className="fig"><Proof metric="coverage" scope={scope}>{pct(z.coverage, 0)}</Proof></div></div>
             <div><div className="caption">Churners</div><div className="fig"><Proof metric="churn_expected" scope={scope}>{num(z.churn_expected)}</Proof></div></div>
           </div>
+
+          {z.served && (
+            <div className="nv-box flat">
+              <h3>Read from nearby sites</h3>
+              <p className="mb-0">
+                No measured customer lives on a site inside this imada{z.own_customers ? ` (${num(z.own_customers)} customers, none measured by SmartCare)` : ''}.
+                These figures are the measured customers of the {z.served.sites.length === 1 ? 'nearest site' : `${z.served.sites.length} nearest sites`} that
+                cover it: {z.served.sites.map((s) => `${s.site_code} (${s.km === 0 ? 'inside' : `${s.km} km`})`).join(', ')}.
+              </p>
+            </div>
+          )}
 
           {z.why?.length > 0 && (
             <div className="nv-box flat">

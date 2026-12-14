@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { score, VERDICTS } from '@/lib/format';
 import Modal from './Modal';
-import { ErrorAlert, Loading } from './States';
+import { ErrorAlert } from './States';
+import { Bone, SkTable } from './Skeleton';
 
 /** Export a target list: the preview gives the row count, columns and a sample; Download confirms. No msisdn is exported. */
 export default function ExportDialog({ filters, sort, name = 'target_list', onClose, onDone }) {
@@ -38,7 +39,7 @@ export default function ExportDialog({ filters, sort, name = 'target_list', onCl
       </>}
     >
       <ErrorAlert error={error} />
-      {!preview && !error && <Loading lines={3} />}
+      {!preview && !error && <div aria-busy="true" aria-label="Loading the preview"><Bone w="80%" h={12} /><Bone w="55%" h={12} style={{ margin: '9px 0 16px' }} /><SkTable rows={3} cols={[1, 1, 1]} two={false} /></div>}
       {preview && (
         <>
           <p><strong>{preview.rows.toLocaleString('en-US')}</strong> customers will be exported{preview.capped ? ` (the first ${preview.rows.toLocaleString('en-US')} by priority, out of ${preview.matching.toLocaleString('en-US')} matching: narrow the filters to get the rest)` : ''}. Customers are identified by reference only; no phone number or hash leaves the app. The export is logged.</p>

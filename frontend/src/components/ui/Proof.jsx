@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from '@/lib/api';
 import { useFilters } from '@/state/filters';
 import { num } from '@/lib/format';
+import { Bone } from '@/components/ui/Skeleton';
 
 const FILTER_NAMES = { product: 'Product', gov: 'Governorate', deleg: 'Delegation', site: 'Site', offer: 'Offer', verdict: 'Verdict', state: 'Evaluation', is_new: 'New customer', preset: 'List' };
 
@@ -60,7 +61,7 @@ export default function Proof({ metric, scope = {}, children, block = false }) {
         <div ref={card} className="nv-proof" style={style || { left: -9999, top: 0 }} role="dialog" aria-label="Proof card">
           <div className="nv-proof-head"><span className="icon">verified</span>Proof card</div>
           {error && <div className="caption" style={{ color: 'var(--bad)' }}>Could not load the proof.</div>}
-          {!data && !error && <div className="caption">Loading…</div>}
+          {!data && !error && <div aria-busy="true" aria-label="Loading the proof" style={{ display: 'grid', gap: 8 }}><Bone w="60%" h={13} /><Bone w="92%" h={10} /><Bone w="78%" h={10} /><Bone w="85%" h={10} /></div>}
           {data && (
             <>
               <div className="nv-proof-title">{data.label}</div>

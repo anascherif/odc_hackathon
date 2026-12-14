@@ -3,6 +3,7 @@ import { api } from '@/lib/api';
 import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
 import { date } from '@/lib/format';
+import { Bone } from '@/components/ui/Skeleton';
 
 const KEYS = { g: 'Governorate', d: 'Delegation', s: 'Site', metric: 'Colour', view: 'View' };
 const FILTERS = { product: 'Product', offer: 'Offer', gov: 'Governorate filter', verdict: 'Verdict', state: 'Evaluation', is_new: 'Tenure' };
@@ -70,7 +71,7 @@ export default function SavedViews({ query, onRestore, onToast }) {
           )}
           {error && <div className="caption mt-1" style={{ color: 'var(--bad)' }}>{error}</div>}
           <div className="nv-views-list">
-            {q.loading && !q.data && <div className="caption p-2">Loading…</div>}
+            {q.loading && !q.data && <div className="p-2" aria-busy="true" style={{ display: 'grid', gap: 8 }}><Bone w="70%" h={11} /><Bone w="55%" h={11} /></div>}
             {q.error && <div className="caption p-2">Saved views need the database (docker compose up db).</div>}
             {q.data?.length === 0 && <div className="caption p-2">No saved view yet.</div>}
             {q.data?.map((v) => (

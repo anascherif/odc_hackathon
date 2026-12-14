@@ -1,17 +1,17 @@
 // Colour roles for data. Colour sits on marks (ticks, bars, fills); numbers and labels stay in text inks.
 // - GRID: the brief's five score levels, exactly as config/thresholds.yaml declares them (source: brief).
-// - BUCKETS: share of measured customers below 65 is a magnitude, so one hue, dim to bright
-//   (validated as an ordinal ramp on the dark card surface).
+// - BUCKETS: share of measured customers below 65, read as a traffic light (green = few, red = many).
+//   GRID and BUCKETS keep the original map colours (green / yellow / orange / red), at the user's request.
 // - VERDICTS: categorical, fixed order, validated all-pairs for colour-blind separation; "undetermined" is neutral.
 
 export const GRID = [
-  { min: 90, label: 'Very good', c: '#32c832' },
-  { min: 80, label: 'Satisfactory', c: '#50be87' },
-  { min: 65, label: 'Degraded', c: '#ffcc00' },
-  { min: 50, label: 'Strongly degraded', c: '#ff7900' },
-  { min: -Infinity, label: 'Critical', c: '#cd3c14' },
+  { min: 90, label: 'Very good', c: '#4caf50' },
+  { min: 80, label: 'Satisfactory', c: '#9ccc65' },
+  { min: 65, label: 'Degraded', c: '#ffd54f' },
+  { min: 50, label: 'Strongly degraded', c: '#ff9100' },
+  { min: -Infinity, label: 'Critical', c: '#ef5350' },
 ];
-export const NOT_EVALUATED = { label: 'Not evaluated', short: 'n.e.', c: '#5d6370' };
+export const NOT_EVALUATED = { label: 'Not evaluated', short: 'n.e.', c: '#8a8a8a' };
 
 export function grid(score) {
   if (score === null || score === undefined || Number.isNaN(score)) return NOT_EVALUATED;
@@ -19,11 +19,11 @@ export function grid(score) {
 }
 
 export const BUCKETS = {
-  lt10: { label: '< 10 %', c: '#7d5a45' },
-  '10to20': { label: '10–20 %', c: '#b05a20' },
-  '20to35': { label: '20–35 %', c: '#e0680c' },
-  ge35: { label: '≥ 35 %', c: '#ff7900' },
-  ne: { label: 'Not evaluated', c: '#5d6370' },
+  lt10: { label: '< 10 %', c: '#4caf50' },
+  '10to20': { label: '10–20 %', c: '#ffd54f' },
+  '20to35': { label: '20–35 %', c: '#ff9100' },
+  ge35: { label: '≥ 35 %', c: '#ef5350' },
+  ne: { label: 'Not evaluated', c: '#8a8a8a' },
 };
 
 export const VERDICTS = {

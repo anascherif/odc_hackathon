@@ -6,6 +6,7 @@ import How from '@/components/ui/How';
 import { useApi } from '@/lib/useApi';
 import { GRID, num, pct } from '@/lib/format';
 import { Async, Empty } from '@/components/ui/States';
+import { Bone, HowScoresSkeleton, ListSkeleton, ModelsSkeleton } from '@/components/ui/Skeleton';
 
 const TECH = { '4g': '4G', '5g': '5G', '3g': '3G', '2g': '2G' };
 const USAGE = { voice: 'Voice calls', data: 'Mobile data', video: 'Video', access: 'Home internet (Maxbox)' };
@@ -64,6 +65,8 @@ function Verdict({ quality, drift, models, audit }) {
       t: 'Every export, action and status change is written down with its time.',
     },
   ].filter(Boolean);
+  // while a figure is still on its way, draw its skeleton: never a made-up "0" or "None yet"
+  const waiting = { 'Data checks': !quality, Models: !models, 'Logged actions': !audit };
   return (
     <section className="nv-trust-top" aria-label="Can these figures be trusted?">
       <div className="nv-trust-q">
@@ -73,9 +76,15 @@ function Verdict({ quality, drift, models, audit }) {
       <div className="nv-trust-grid">
         {items.map((x) => (
           <div key={x.k} className="nv-trust-item">
-            <div className="k"><Mark s={x.s} />{x.k}</div>
-            <div className="v">{x.v}</div>
-            <p>{x.t}</p>
+            <div className="k">{waiting[x.k] ? <Bone w={14} h={14} r={999} style={{ marginRight: 6 }} /> : <Mark s={x.s} />}{x.k}</div>
+            {waiting[x.k] ? (
+              <div aria-busy="true" style={{ display: 'grid', gap: 9, marginTop: 8 }}><Bone w="55%" h={26} r={7} /><Bone w="90%" h={10} /><Bone w="65%" h={10} /></div>
+            ) : (
+              <>
+                <div className="v">{x.v}</div>
+                <p>{x.t}</p>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -360,16 +369,16 @@ export default function Trust() {
   const audit = useApi('/audit', { limit: 50 });
   const drift = useApi('/drift', { limit: 1 });
   return (
-    <Layout title="Trust">
+    <Layout title="Trust" filters={false}>
       <Verdict quality={quality.data} drift={drift.data} models={models.data} audit={audit.data} />
       <div className="nv-box">
         <div className="nv-trust-tabs">
           <Segmented label="Section" value={tab} onChange={setTab} options={TABS} />
         </div>
-        {tab === 'scores' && <Async q={formulas} lines={10}>{(f) => <HowScores f={f} />}</Async>}
-        {tab === 'data' && <Async q={quality} lines={6}>{(d) => <Checks d={d} />}</Async>}
+        {tab === 'scores' && <Async q={formulas} skeleton={<HowScoresSkeleton />}>{(f) => <HowScores f={f} />}</Async>}
+        {tab === 'data' && <Async q={quality} skeleton={<ListSkeleton rows={8} label="Loading the data checks" />}>{(d) => <Checks d={d} />}</Async>}
         {tab === 'models' && (
-          <Async q={models} lines={3}>
+          <Async q={models} skeleton={<ModelsSkeleton />}>
             {(d) => (d.models.length === 0 ? <Empty title="No model card yet" icons={['model_training', 'fact_check', 'insights']}>Each model publishes its card here when it is trained: the data it learned from, its scores on data it never saw, and its limits.</Empty> : (
               <>
                 {d.models.map((m) => <ModelCard key={m.id} m={m} />)}
@@ -379,7 +388,7 @@ export default function Trust() {
           </Async>
         )}
         {tab === 'log' && (
-          <Async q={audit} lines={6}>
+          <Async q={audit} skeleton={<ListSkeleton rows={7} label="Loading the activity log" />}>
             {(rows) => (rows.length === 0 ? <Empty title="Nothing logged yet" icons={['download', 'history', 'add_task']}>Every export, action and status change is written here, with when it happened.</Empty> : (
               <ul className="nv-log nv-scroll">
                 {rows.map((r, i) => {

@@ -1,19 +1,18 @@
 import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import Layout from '@/components/layout/Layout';
-import Segmented from '@/components/fx/Segmented';
 import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
 import { BUCKETS, num, pct, tnd, trend } from '@/lib/format';
-import { Async, Empty, Loading } from '@/components/ui/States';
+import { Async, Empty } from '@/components/ui/States';
+import { MapSkeleton, TableSkeleton } from '@/components/ui/Skeleton';
 import { BucketChip, ScoreChip } from '@/components/ui/Chips';
 import SortTable from '@/components/lists/SortTable';
 import ZonePanel from '@/components/panels/ZonePanel';
 import { useToast } from '@/components/ui/Toast';
-import SavedViews from '@/components/layout/SavedViews';
 
-const TunisiaMap = dynamic(() => import('@/components/map/TunisiaMap'), { ssr: false, loading: () => <div className="nv-map"><div className="p-4"><Loading lines={4} /></div></div> });
+const TunisiaMap = dynamic(() => import('@/components/map/TunisiaMap'), { ssr: false, loading: () => <MapSkeleton /> });
 
 // the boundaries never change: load them once per tab and keep them across pages
 const geoMemo = { geo: null, p: null };
@@ -48,7 +47,6 @@ function useGeoFile(url) {
   return url && state.url === url ? state.fc : null;
 }
 
-const PARTS = [['region', 'Regions'], ['district', 'Districts'], ['governorate', 'Governorates']];
 
 export default function Zones() {
   const router = useRouter();
@@ -72,10 +70,31 @@ export default function Zones() {
 
   const base = { ...filters };
   const govs = useApi(ready ? '/zones' : null, { ...base, level: 'governorate' });
-  const dels = useApi(ready && g ? '/zones' : null, { ...base, level: 'delegation', gov: g });
+  // every delegation and every imada of the country, loaded once with the page (0.3 s each), then cut to the open
+  // governorate / delegation here: a click paints its subparts at once instead of waiting for a request
+  const allDels = useApi(ready ? '/zones' : null, { ...base, level: 'delegation' });
+  const delRows = useMemo(() => {
+    if (!g || !allDels.data || !geo.del) return null;
+    const ids = new Set(geo.del.features.filter((x) => x.properties.gov_id === g).map((x) => x.properties.deleg_id));
+    return allDels.data.rows.filter((x) => ids.has(x.id));
+  }, [g, allDels.data, geo.del]);
+  const dels = { ...allDels, data: delRows ? { ...allDels.data, rows: delRows } : null };
   const parts = useApi(ready && by !== 'governorate' ? '/zones' : null, { ...base, level: by });
   const partGovs = useApi(ready && r && !g ? '/zones' : null, { ...base, level: 'governorate', [by]: r });
-  const imadas = useApi(ready && d ? '/zones' : null, { ...base, level: 'imada', gov: g, deleg: d });
+  const allImadas = useApi(ready ? '/zones' : null, { ...base, level: 'imada' });
+  // an imada belongs to the delegation its boundary file says (its id does not always start with the delegation's)
+  const imadaRows = useMemo(() => {
+    if (!d || !allImadas.data || !imadaGeo) return null;
+    const ids = new Set(imadaGeo.features.filter((x) => x.properties.deleg_id === d).map((x) => x.properties.imada_id));
+    return allImadas.data.rows.filter((x) => ids.has(x.id));
+  }, [d, allImadas.data, imadaGeo]);
+  const imadas = { ...allImadas, data: imadaRows ? { ...allImadas.data, rows: imadaRows } : null };
+  // the imada boundaries of every governorate, fetched in the background once the page is up
+  useEffect(() => {
+    if (!geo.gov) return undefined;
+    const t = setTimeout(() => geo.gov.features.forEach((x) => loadGeo(`/geo/imadas/${x.properties.gov_id}.geojson`)), 1500);
+    return () => clearTimeout(t);
+  }, [geo.gov]);
   const sites = useApi(ready && g ? '/zones' : null, { ...base, level: 'site', gov: g, deleg: d || undefined, imada: i || undefined });
   const mapSites = useApi(ready && view === 'map' ? '/zones' : null, { ...base, level: 'site' });
 
@@ -98,7 +117,6 @@ export default function Zones() {
   const govName = govs.data?.rows.find((r) => r.id === g)?.name || meta?.governorates?.find((x) => x.id === g)?.name || g;
   const delName = dels.data?.rows.find((x) => x.id === d)?.name || d;
   const imadaName = imadas.data?.rows.find((x) => x.id === i)?.name || imadaGeo?.features.find((f) => f.properties.imada_id === i)?.properties.imada_name || i;
-  const partName = parts.data?.rows.find((x) => x.id === r)?.name || r;
 
   // the side panel follows the deepest selection
   const panel = s ? ['site', s] : i ? ['imada', i] : d ? ['delegation', d] : g ? ['governorate', g] : r && by !== 'governorate' ? [by, r] : null;
@@ -125,36 +143,13 @@ export default function Zones() {
 
   return (
     <Layout title="Zones" side={panel && <ZonePanel key={panel.join("-")} level={panel[0]} id={panel[1]} name={panel[0] === "imada" ? imadaName : undefined} onClose={() => nav(close)} onSite={pickSite} onToast={setToast} pinned={pinned} onPin={(p) => { setPinned(p); if (p) setToast(`${p.name} pinned: open another zone to compare`); }} />}>
-      <div className="d-flex align-items-center gap-3 mb-3">
-        <div className="nv-crumb mb-0">
-          <button type="button" onClick={() => nav({ r: '', g: '', d: '', i: '', s: '' })}><span className="icon" style={{ fontSize: 16 }}>public</span> Tunisia</button>
-          {r && !g && <> › <button type="button" onClick={() => nav({ s: '' })}>{partName}</button></>}
-          {g && <> › <button type="button" onClick={() => nav({ d: '', i: '', s: '' })}>{govName}</button></>}
-          {d && <> › <button type="button" onClick={() => nav({ i: '', s: '' })}>{delName}</button></>}
-          {i && <> › <button type="button" onClick={() => nav({ s: '' })}>{imadaName}</button></>}
-          {s && <> › <strong>{s}</strong></>}
-        </div>
-        {!g && (
-          <div className="nv-seg" role="group" aria-label="Divide Tunisia by">
-            {PARTS.map(([k, label]) => (
-              <button key={k} type="button" className={by === k ? 'on' : ''} onClick={() => nav({ by: k === 'governorate' ? '' : k, r: '' })}>{label}</button>
-            ))}
-          </div>
-        )}
-        <div className="ms-auto">
-          <SavedViews query={router.query} onToast={setToast}
-            onRestore={(q) => router.replace({ pathname: '/zones', query: q }, undefined, { shallow: true })} />
-        </div>
-        <Segmented label="View" value={view} onChange={(v) => nav({ view: v })} options={[['map', 'Map', 'map'], ['table', 'Table', 'table_rows']]} />
-      </div>
-
       {view === 'map' ? (
         <TunisiaMap govGeo={geo.gov} delGeo={geo.del} govRows={govs.data?.rows} delRows={dels.data?.rows} siteRows={mapSites.data?.rows}
           scope={{ part: r, gov: g, deleg: d, imada: i, site: s }} metric={metric} onMetric={(m) => nav({ metric: m })}
           by={by} partGeo={partGeo} partRows={parts.data?.rows} imadaGeo={imadaGeo} imadaRows={imadas.data?.rows}
           onPart={pickPart} onImada={pickImada} onGov={pickGov} onDeleg={pickDeleg} onSite={pickSite} onClearSite={() => nav({ s: '' })} />
       ) : (
-        <Async q={tableQ} lines={14}>
+        <Async q={tableQ} skeleton={<TableSkeleton />}>
           {(data) => (data.rows.length === 0
             ? <Empty>No zone matches these filters. Clear a filter to see more.</Empty>
             : <div className="nv-tablebox"><SortTable columns={columns.filter((c) => c.key !== 'trend' || data.rows.some((r) => r.trend != null))} rows={data.rows} rowKey={(r) => String(r.id)} selected={{ site: s, imada: i, delegation: d, governorate: g, region: r, district: r }[level]} onRow={onRow} /></div>)}
