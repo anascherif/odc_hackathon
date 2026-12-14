@@ -78,7 +78,8 @@ def main(argv: list[str]) -> None:
     sc = [c for c in q.columns if c not in ("msisdn", "product", "home_site") and q[c].dtype.kind in "fiub"
           and not c.startswith(EXCLUDE_PREFIX) and c not in AMOUNTS]
     sig = pd.read_parquet(paths.FEATURES / "qoe_signature.parquet")
-    qq = q[["msisdn", "product", "dl_kb", "calls", "sessions"] + sc].merge(sig, on="msisdn", how="left")
+    qq = q[["msisdn", "product", "dl_kb", "calls", "sessions"]].join(q[sc].add_prefix("sc_")).merge(sig, on="msisdn", how="left")
+    sc = ["sc_" + c for c in sc]                    # prefixed: two site columns have the same name in the BSS table
     qq["seen"] = (qq["calls"].notna() | qq["sessions"].notna()).values
 
     def frame(as_of: int, risk: pd.DataFrame) -> pd.DataFrame:
