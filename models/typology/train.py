@@ -63,11 +63,13 @@ def code_of(s: pd.Series) -> pd.Series:
     return s.str.split("-").str[0].str.strip()
 
 
-def load_context(crowd: bool = False, same_month: bool = False, next_month: bool = False, own_typed: bool = False, max_mode: bool = False) -> pd.DataFrame:
+def load_context(crowd: bool = False, same_month: bool = False, next_month: bool = False, own_typed: bool = False, max_mode: int = 0, crowd2: bool = False) -> pd.DataFrame:
     df = pd.read_parquet(paths.FEATURES / "contact_context.parquet")
     df["second_zero"] = (pd.to_datetime(df["ts"]).dt.second == 0).astype(int)
     if crowd:
         df = df.merge(pd.read_parquet(paths.FEATURES / "typology_crowd.parquet"), on="contact_id", how="left")
+    if crowd2:
+        df = df.merge(pd.read_parquet(paths.FEATURES / "typology_crowd2.parquet"), on="contact_id", how="left")
     if same_month or next_month:
         import duckdb
         cols = ["cs_suspended", "cs_active", "flag_30", "flag_facturation", "churn_now", "total_recharge", "total_usage_data",
@@ -244,12 +246,14 @@ def main(argv: list[str]) -> None:
     seeds = (7, 11, 23, 31, 47)[: int(argv[argv.index("--seeds") + 1]) if "--seeds" in argv else 1]
     variant = ("_max2" if "--max2" in argv else "_max" if "--max" in argv else "_same_next_month" if "--next-month-bss" in argv else "_same_month" if "--same-month-bss" in argv
                else "_own_typed" if "--own-typed" in argv else "")
+    if "--crowd2" in argv:
+        variant += "_c2"
     if "--extra-trees" in argv:
         # second model type for a blend: same inputs, extremely randomised splits (same log-loss, different errors)
         variant += "_xt"
         PARAMS.update(extra_trees=True, path_smooth=20.0)
     ctx = load_context(crowd="--crowd" in argv, same_month="--same-month-bss" in argv, next_month="--next-month-bss" in argv,
-                       own_typed="--own-typed" in argv, max_mode=2 if "--max2" in argv else int("--max" in argv))
+                       own_typed="--own-typed" in argv, max_mode=2 if "--max2" in argv else int("--max" in argv), crowd2="--crowd2" in argv)
     train = pd.read_parquet(paths.SLIM / "task_typology_train.parquet")
     test = pd.read_parquet(paths.SLIM / "task_typology_test.parquet")
     train["code"] = code_of(train["typologie"])
