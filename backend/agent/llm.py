@@ -84,7 +84,7 @@ class Gemini:
 
     def __init__(self):
         self.key = os.environ["GEMINI_API_KEY"]
-        self.model = os.environ.get("NV_GEMINI_MODEL", "gemini-2.5-flash")
+        self.model = os.environ.get("NV_GEMINI_MODEL", "gemini-3.5-flash-lite")
         self.name = f"gemini:{self.model}"
         self.decl = [{"name": s["name"], "description": s["description"], "parameters": s["schema"]} if s["schema"]["properties"]
                      else {"name": s["name"], "description": s["description"]} for s in map(T.spec, T.TOOLS)]

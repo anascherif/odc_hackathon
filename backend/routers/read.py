@@ -1,4 +1,5 @@
 """Read endpoints: meta, health, dashboard, zones, sites, customers, priorities, insights, trust."""
+import threading
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -164,6 +165,9 @@ def customer_card(ref: str):
 ACTION_ROWS = 50  # the twin runs five fixes per site: the recommended action is attached to the top rows only
 
 
+_TWIN_LOCK = threading.Lock()  # the startup warm-up and a request must not run the twin at the same time
+
+
 def _with_actions(res):
     """B5: each top site carries the twin's cheapest working fix (simulation, hypothesis) and why."""
     from simulation import twin
@@ -173,7 +177,8 @@ def _with_actions(res):
             r["action"] = None
             continue
         try:
-            p = twin.plan(r["site_code"])
+            with _TWIN_LOCK:
+                p = twin.plan(r["site_code"])
         except Exception:  # a site the twin cannot read keeps its rank; its action stays unknown
             r["action"] = None
             continue
