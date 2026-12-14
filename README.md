@@ -18,7 +18,7 @@
   <img alt="Next.js" src="https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white">
   <img alt="React" src="https://img.shields.io/badge/React-19-149ECA?style=for-the-badge&logo=react&logoColor=white">
   <img alt="MapLibre" src="https://img.shields.io/badge/MapLibre-5-396CB2?style=for-the-badge&logo=maplibre&logoColor=white">
-  <img alt="Gemini" src="https://img.shields.io/badge/Gemini-3.5%20Flash%20Lite-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white">
+  <img alt="Amazon Bedrock" src="https://img.shields.io/badge/Amazon%20Bedrock-Nova%20Lite-FF9900?style=for-the-badge&logo=amazonwebservices&logoColor=white">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white">
 </p>
 
@@ -40,7 +40,7 @@ bars then follow that measure.*
 |:---:|:---:|:---:|:---:|:---:|
 | customers scored, 65,235 with measured experience | measured customers below 65, the action line | value at risk over 12 months | expected churners next month | measured sites ranked by the digital twin |
 
-| **0.6542** | **0.4348** | **0.6962** | **18** |
+| **0.5889** | **0.4348** | **0.6962** | **18** |
 |:---:|:---:|:---:|:---:|
 | T1 churn, public score | T2 contact typology, public score | T3 QoE score, public linear | tools the assistant answers from |
 
@@ -159,7 +159,7 @@ flowchart LR
     MARTS --> DUCK
     PG[("PostgreSQL 16<br/>actions · saved views<br/>exports · audit log")]
     SVC <--> PG
-    LLM["Gemini<br/>3.5 Flash Lite"]
+    LLM["Amazon Bedrock<br/>Nova Lite"]
     AGENT <-->|"tool calls,<br/>no complaint text"| LLM
 
     subgraph WEB["frontend/ · Next.js 15"]
@@ -188,7 +188,7 @@ sequenceDiagram
     actor U as User
     participant W as Web app
     participant A as API /agent/chat
-    participant L as Gemini
+    participant L as Bedrock
     participant T as Tools
     participant D as DuckDB tables
 
@@ -236,7 +236,7 @@ that failed, is in [`docs/findings.md`](docs/findings.md).
 
 | Task | Model | Final file | Public |
 |---|---|---|---|
-| **T1** churn next month | LightGBM on a customer-month panel (BSS measures with lags and trends, history stability, point-of-sale churn), backtested forward in time; final file is a rank blend of two team models | `t1_blend_50_50.csv` | **0.6542** |
+| **T1** churn next month | LightGBM on a customer-month panel (BSS measures with lags and trends, history stability, point-of-sale churn), backtested forward in time | `t1_final.csv` | **0.5889** |
 | **T2** typology of a contact | LightGBM on the contact's context (timing, other contacts, BSS months around it, home-site incidents and network days), then a filter along the customer's own sequence of contacts | `t2_typology_all_final.csv` | **0.4348** |
 | **T3** QoE score | Weighted formula with fixed thresholds (configuration H30) averaged with a joint model on BSS and session data | `t3_avg50.csv` | **0.6962** |
 
@@ -268,13 +268,21 @@ Python 3.12, Node.js 20+, Docker for PostgreSQL.
 # backend
 python -m venv .venv && . .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r backend/requirements.txt
-cp .env.example .env                                  # on a laptop: leave NV_DATA_DIR out, set GEMINI_API_KEY
+cp .env.example .env                                  # on a laptop: leave NV_DATA_DIR out
 docker compose up -d db                               # PostgreSQL on localhost:5434
 bash scripts/fetch_marts.sh                           # copies the tables the app reads into data/marts
 uvicorn backend.main:app --port 8000                  # DATA_MODE=real from .env
 
 # frontend
 cd frontend && npm install && npm run dev             # http://localhost:3001
+```
+
+The assistant calls Amazon Bedrock through a small relay on the workspace, whose role may call Bedrock:
+
+```bash
+python scripts/agent_relay.py                         # on the workspace: listens on 127.0.0.1:8765 only
+ssh -N -L 8765:127.0.0.1:8765 <workspace>             # on the laptop
+# .env: NV_LLM=bedrock  NV_BEDROCK_RELAY=http://127.0.0.1:8765
 ```
 
 Without the real tables, `python scripts/make_mock.py` writes mock tables in the same schema and `DATA_MODE=mock`
