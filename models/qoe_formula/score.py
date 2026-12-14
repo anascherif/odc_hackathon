@@ -130,6 +130,12 @@ def main(argv: list[str]) -> None:
         s = np.where(params["product"] == "mobile", mob, params["sig_maxbox_all"])
         able = np.where(params["product"] == "mobile", params["bss_flag_30"] == 1, params["bss_flag_facturation"] == 1)
         params["sig_stay_note"] = np.where(able, 100.0 * (1.0 - s), np.nan)
+    jt = paths.FEATURES / "qoe_joint.parquet"
+    if jt.exists():
+        # the model trained on both sources on the labelled rehearsal, as a note: 100 x (1 - risk^(1/4))
+        j = pd.read_parquet(jt)[["msisdn", "joint_risk"]]
+        params = params.merge(j, on="msisdn", how="left")
+        params["joint_stay_note"] = 100.0 * (1.0 - params["joint_risk"].fillna(0).clip(0, 1) ** 0.25)
     res = score(params, cfg, like_for_like="--like-for-like" in argv)
     res.to_parquet(paths.mart("qoe_formula_score"), index=False)
     total_w = sum(p["weight"] for p in cfg["parameters"].values())
