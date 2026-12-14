@@ -179,6 +179,11 @@ public score, which for T3 is currently a probe and not a formula.
   1 hour and 6 hours around the contact for the product, and 1, 3, 7 days and the whole year for the home site):
   one seed, same folds, raw 0.4026 against 0.3980, after rescaling 0.4200 against 0.4174, higher on all five folds.
   The earlier, one-sided windows of a day or more were a dead end; the tight two-sided ones are not.
+- **PROVEN OFFLINE, final file** `--max2 --crowd2`, 3 seeds: stage 1 0.4189, with the two-way chain **0.4222** on unseen
+  folds (max2 without the windows: 0.4110 and 0.4137). Final build (`models/typology/blend.py`): the model alone with
+  the chain is kept; the 0.7 / 0.3 blend with the second model type, which does not have the windows, is lower
+  (0.4192). Class multipliers averaged over eight resamples of customers. File `t2_final`.
+- **MEASURED** On the hub: `t2_max2` 0.4204, `t2_blend2` (second model at half weight, no chain) 0.4145.
 - **FROM THE LITERATURE** Class-wise reweighting of probabilities is the consistent decision rule for F-type metrics
   (Dembczynski et al.; CWPlugin), which is what we do. Stacking beats fixed-weight blends in competition write-ups.
   One-vs-one helps confusable classes under imbalance (Chen and Lin): supports a specialist for the three Maxbox
@@ -377,6 +382,13 @@ public score, which for T3 is currently a probe and not a formula.
 - **DEAD END, offline** A churn model trained on pairs matched like the organisers' (same product, offer, tenure band,
   usage bands, customers able to churn only): 0.567 to 0.572 on the rehearsal against 0.594 for the T1 model; their
   average 0.597. Training on everyone is better; the matching can be left to the score's shape.
+- **MEASURED on the hub** Bayes form 0.6248 (gamma 1) and 0.6108 (gamma 0.6): under H21. Multiplying the two sources
+  needs calibrated outputs, which ours are not. The signature as a term in the weighted form works:
+  **H28 (H21 + signature, weight 500) 0.6771**; H29 (improved signature) 0.6825; **H30 (weight 1000) 0.6875**;
+  **H31 (only the two learnt terms, the T1 churn model and the signature, no hand-built term) 0.6662**.
+  H31 equals H21 (0.6639), which has about 25 hand-built terms tuned over many uploads: the bulk of the score does not
+  depend on anything fitted to the public sample. The hand-built terms add about 0.02 on top.
+- **ESTIMATE for the private part** H30 0.66 to 0.69; H31 0.645 to 0.685.
 - **FACT** Structure matches ETSI TR 103 559 (success ratios carry half of a service's score, timing and quality
   the rest). Used as the outside justification for putting completion first.
 - **RISK to state in the method note** The weights will have been informed by public leaderboard feedback,
