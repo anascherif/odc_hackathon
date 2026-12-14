@@ -13,24 +13,24 @@ const day = (w) => new Date(`${w}T00:00:00`);
 const short = (w) => day(w).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const month = (w) => day(w).toLocaleDateString('en-GB', { month: 'short' });
 
-function Tip({ active, payload, labels }) {
+function Tip({ active, payload, labels, color = ORANGE, period = 'week', unit = '/100' }) {
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
   const rows = [];
-  if (p.score != null) rows.push([labels?.score || 'Score', `${p.score.toFixed(1)}/100`, ORANGE]);
+  if (p.score != null) rows.push([labels?.score || 'Score', `${p.score.toFixed(1)}${unit}`, color]);
   if (p.share != null) rows.push([labels?.share || 'Below 65', `${p.share.toFixed(1)} %`, '#ef5350']);
   if (p.fc != null && p.score == null) rows.push(['Forecast', `${p.fc.toFixed(1)}/100`, FC]);
   if (p.band && p.score == null) rows.push(['Range', `${p.band[0].toFixed(1)} – ${p.band[1].toFixed(1)}`, FC]);
   return (
     <div className="dashboard-chart-tooltip">
-      <strong>Week of {short(p.week)}</strong>
+      <strong>{period === 'month' ? day(p.week).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : `Week of ${short(p.week)}`}</strong>
       {rows.map(([n, v, c]) => <span key={n} style={{ color: c }}><i style={{ backgroundColor: c }} />{n} <b>{v}</b></span>)}
       {p.event && <em>{p.event}</em>}
     </div>
   );
 }
 
-export default function YearChart({ rows, forecast, labels, height = 320 }) {
+export default function YearChart({ rows, forecast, labels, height = 320, color = ORANGE, period = 'week', unit = '/100' }) {
   const { c } = useTheme();
   const data = useMemo(() => {
     const out = rows.map((r) => ({ week: r.week, score: r.mean_score, share: r.share_below_65, event: r.event }));
@@ -60,13 +60,13 @@ export default function YearChart({ rows, forecast, labels, height = 320 }) {
           <CartesianGrid strokeDasharray="3 3" stroke={c.line} vertical={false} />
           <XAxis dataKey="week" ticks={ticks} tickFormatter={month} axisLine={false} tickLine={false} tick={tick} interval={0} tickMargin={10} />
           <YAxis domain={[lo, hi]} ticks={yTicks} axisLine={false} tickLine={false} tick={tick} width={44} tickFormatter={(v) => Math.round(v)} />
-          <Tooltip cursor={{ stroke: c.ref, strokeWidth: 1, strokeDasharray: '3 3' }} content={<Tip labels={labels} />}
+          <Tooltip cursor={{ stroke: c.ref, strokeWidth: 1, strokeDasharray: '3 3' }} content={<Tip labels={labels} color={color} period={period} unit={unit} />}
             animationDuration={350} animationEasing="ease-out" wrapperStyle={{ outline: 'none' }} />
           <Area dataKey="band" stroke="none" fill={FC} fillOpacity={0.12} isAnimationActive animationDuration={1200} />
           <Line type="monotone" dataKey="fc" name="Forecast" stroke={FC} strokeWidth={2} strokeDasharray="6 5" dot={false}
             activeDot={{ r: 4, strokeWidth: 0, fill: FC }} isAnimationActive animationDuration={1200} animationBegin={500} />
-          <Line type="monotone" dataKey="score" name={labels?.score || 'Score'} stroke={ORANGE} strokeWidth={2.6} dot={false}
-            activeDot={{ r: 5, strokeWidth: 2, stroke: c.surface, fill: ORANGE }} isAnimationActive animationDuration={1300} />
+          <Line type="monotone" dataKey="score" name={labels?.score || 'Score'} stroke={color} strokeWidth={2.6} dot={period === 'month' ? { r: 3, strokeWidth: 0, fill: color } : false}
+            activeDot={{ r: 5, strokeWidth: 2, stroke: c.surface, fill: color }} isAnimationActive animationDuration={1300} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>

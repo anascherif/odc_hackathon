@@ -152,6 +152,9 @@ AGG = """
     round(avg(qoe) FILTER (WHERE state = 'measured'), 1)            AS mean_qoe,
     round(avg(qos), 1)                                              AS mean_qos,
     round(avg(behaviour), 1)                                        AS mean_behaviour,
+    -- the same two parts over the measured customers only, as the overview's cards count them
+    round(avg(qos) FILTER (WHERE state = 'measured'), 1)            AS mean_qos_measured,
+    round(avg(behaviour) FILTER (WHERE state = 'measured'), 1)      AS mean_behaviour_measured,
     round(100.0 * count(*) FILTER (WHERE state = 'measured') / nullif(count(*), 0), 1) AS coverage,
     round(sum(churn_p), 1)                                          AS churn_expected,
     round(100.0 * avg(churn_p), 2)                                  AS churn_rate,

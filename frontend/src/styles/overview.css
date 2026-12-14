@@ -146,6 +146,7 @@
 /* fewer greys: helper captions go, what is left reads dark */
 .cvx .nv-insights-head .caption { display: none; }
 .cvx .caption { color: var(--text-2); }
+.cvx-chart-note { margin: 12px 18px 0; font-size: 13.5px; line-height: 1.4; color: var(--text); }
 .cvx-h2-sub { margin-left: 4px; padding: 3px 10px; border-radius: 999px; background: rgba(var(--ink-rgb), .06); font-size: 13px; font-weight: 550; letter-spacing: 0; color: var(--text); }
 
 /* the year chart: castvalue's Recharts card */
@@ -175,3 +176,45 @@
 .cvx-pick > div button span { color: var(--orange); font-weight: 700; }
 
 /* what the score is made of: three parts in one slim card */
+
+/* Cells inside a card (briefing, next month, action plan): the headline cards' type, divided instead of boxed */
+.cvx-cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.cvx-cell { display: flex; flex-direction: column; min-width: 0; padding: 18px; border-left: 1px solid var(--line); animation: cvx-enter .4s var(--ease) both; animation-delay: calc(var(--k, 0) * 55ms); }
+.cvx-cell:first-child { border-left: 0; }
+.cvx-cell .lbl { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--text); }
+.cvx-cell .lbl i { width: 9px; height: 9px; border-radius: 50%; }
+.cvx-cell .val { display: flex; align-items: baseline; gap: 6px; margin-top: 12px; white-space: nowrap; }
+.cvx-cell .val strong { font-size: 32px; font-weight: 650; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--text); }
+.cvx-cell .val small { font-size: 14px; font-weight: 500; color: var(--text-2); }
+.cvx-cell p { flex: 1; margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.cvx-cell p b { color: var(--text); font-weight: 600; }
+.cvx-cell .cvx-cta { width: 100%; margin: 14px 0 0; border: 0; font-family: inherit; cursor: pointer; }
+.cvx-cell .tag, .cvx-plan .tag { margin-left: auto; align-self: center; padding: 3px 9px; white-space: nowrap; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: color-mix(in srgb, var(--tc) 55%, var(--text)); background: color-mix(in srgb, var(--tc) 16%, transparent); }
+.cvx-cells.mini { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-bottom: 4px; }
+.cvx-cells.mini .cvx-cell { padding: 2px 16px 12px; }
+.cvx-cells.mini .cvx-cell:first-child { padding-left: 0; }
+.cvx-cells.mini .val { margin-top: 6px; }
+.cvx-cells.mini .val strong { font-size: 28px; }
+
+/* QoE by usage and product line: one tinted tile per cell, coloured by its grade like the cards' pills */
+.cvx-qoe { display: grid; gap: 10px; align-items: center; }
+.cvx-qoe .r { display: contents; }
+.cvx-qoe .h { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 550; color: var(--text); }
+.cvx-qoe .h .icon { font-size: 17px; color: var(--text-2); }
+.cvx-qoe .line { font-size: 15px; font-weight: 600; color: var(--text); }
+.cvx-qoe .c { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 66px; border-radius: 12px; background: color-mix(in srgb, var(--tc) 14%, transparent); animation: cvx-enter .4s var(--ease) both; }
+.cvx-qoe .c b { font-size: 24px; font-weight: 650; letter-spacing: -.02em; line-height: 1.1; color: color-mix(in srgb, var(--tc) 50%, var(--text)); }
+.cvx-qoe .c small { font-size: 12.5px; color: var(--text-2); }
+.cvx-qoe .c.ne { background: none; border: 1px dashed var(--line-2); font-size: 13px; color: var(--text-2); }
+.cvx-qoe .all > * { align-self: stretch; padding-top: 14px; border-top: 1px solid var(--line); }
+.cvx-qoe .all .line { display: flex; align-items: center; }
+.cvx-qoe .t { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.cvx-qoe .t b { font-size: 22px; font-weight: 650; letter-spacing: -.02em; color: var(--text); }
+.cvx-qoe .t b small { margin-left: 2px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.cvx-qoe .t > small { font-size: 13px; color: var(--text-2); }
+
+/* Action plan: the latest actions, one line each */
+.cvx-plan .it { display: grid; grid-template-columns: minmax(110px, .7fr) minmax(0, 2fr) auto; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.cvx-plan .who b { display: block; font-size: 15px; font-weight: 600; color: var(--text); }
+.cvx-plan .who small { font-size: 13px; color: var(--text-2); }
+.cvx-plan .what { font-size: 14px; color: var(--text); }

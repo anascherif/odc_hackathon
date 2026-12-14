@@ -156,6 +156,38 @@ def verdict_split(f: Filters, extra=None, extra_params=()):
     return [{"verdict": v, "n": counts.get(v, 0), "share": round(100 * counts.get(v, 0) / total, 1)} for v in VERDICTS]
 
 
+OWNER_SPLITS = {  # what "Who owns the problem?" counts, for each card of the overview
+    "below": ("count(*)", "state = 'measured' AND global < 65", "customers"),
+    "behaviour": ("count(*)", "state = 'measured' AND behaviour < 65", "customers"),
+    "qos": ("count(*)", "state = 'measured' AND qos < 65", "customers"),
+    "qoe": ("count(*)", "state = 'measured' AND qoe < 65", "customers"),
+    "churn": ("sum(churn_p)", "churn_p IS NOT NULL", "expected churners"),
+    "value": ("sum(priority_tnd)", "priority_tnd > 0", "TND at risk"),
+}
+
+
+def owner_split(f: Filters, by="below"):
+    """The owners of the problem for one card of the overview: below 65 on the score or on one of its parts (customers),
+    or weighted by expected churners or by money at risk. Churn and value also fall on customers with no quality
+    problem (score 65 or more, no triage verdict): they get their own group instead of being hidden."""
+    if by not in OWNER_SPLITS:
+        by = "below"
+    measure, cond, unit = OWNER_SPLITS[by]
+    where, params = f.where(cond)
+    weighted = by in ("churn", "value")
+    rows = query(f"""SELECT CASE WHEN verdict IS NOT NULL THEN verdict
+                                 {"WHEN state = 'measured' AND global >= 65 THEN 'no_problem'" if weighted else ""}
+                                 WHEN qoe >= 65 THEN 'low_usage' ELSE 'undetermined' END AS verdict, {measure} AS n
+                     FROM customer_scores WHERE {where} GROUP BY 1""", params)
+    counts = {}
+    for r in rows:
+        counts[r["verdict"]] = counts.get(r["verdict"], 0) + (r["n"] or 0)
+    total = sum(counts.values()) or 1
+    keys = list(VERDICTS) + (["no_problem"] if weighted else [])
+    return {"by": by, "unit": unit, "total": round(sum(counts.values()), 1),
+            "rows": [{"verdict": v, "n": round(counts.get(v, 0), 1), "share": round(100 * counts.get(v, 0) / total, 1)} for v in keys]}
+
+
 def zone_panel(level, zone_id, f: Filters):
     id_col, name_col = LEVELS[level]
     where, params = f.where(f"{id_col} = ?")
@@ -255,6 +287,21 @@ def _events():
             if b > a:
                 out.append({"event": r["event"], "date_from": a, "date_to": b, "type": r["type"]})
     return out
+
+
+def behaviour_timeline(f: Filters):
+    """Mean behaviour score of the measured customers in scope, month by month, from behaviour_month. The score
+    uses a 3-month window, so January and February (window still filling) are left out. Its last month is the
+    behaviour the overview shows."""
+    if "m_behaviour_month" not in available_tables():
+        return {"rows": [], "note": "behaviour_month not built yet"}
+    where, params = f.where("state = 'measured'")
+    rows = query(f"""SELECT make_date(b.month // 100, b.month % 100, 1) AS week, round(avg(b.behaviour), 1) AS mean_score,
+                            round(100.0 * avg((b.behaviour < 65)::INT), 1) AS share_below_65, count(*) AS measured, NULL AS event
+                     FROM m_behaviour_month b JOIN (SELECT msisdn FROM customer_scores WHERE {where}) s USING (msisdn)
+                     WHERE b.month >= 202603 GROUP BY 1 ORDER BY 1""", params)
+    return {"rows": rows, "labels": {"score": "Behaviour", "share": "Customers below 65"}, "period": "month",
+            "note": "Behaviour score of the measured customers each month (3-month window), March to November."}
 
 
 def timeline(product=None):

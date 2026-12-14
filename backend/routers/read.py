@@ -110,6 +110,18 @@ def national_timeline(product: Optional[str] = None):
     return zones.timeline(product)
 
 
+@router.get("/owners")
+def owners(by: str = "below", f: Filters = Depends(filters)):
+    """Who owns the problem, for one card of the overview (see zones.OWNER_SPLITS)."""
+    return zones.owner_split(f, by)
+
+
+@router.get("/timeline/behaviour")
+def behaviour_timeline(f: Filters = Depends(filters)):
+    """Behaviour of the measured customers, month by month (the overview's Behaviour card, over the year)."""
+    return zones.behaviour_timeline(f)
+
+
 @router.get("/proof/{metric}")
 def proof(metric: str, f: Filters = Depends(filters)):
     p = proofs.proof(metric, f)

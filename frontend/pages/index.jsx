@@ -7,16 +7,15 @@ import { useFilters } from '@/state/filters';
 import { BUCKETS, VERDICTS, grid, isNum, num, pct, tnd, trend } from '@/lib/format';
 import { Async, Empty } from '@/components/ui/States';
 import { OverviewSkeleton, SkChart } from '@/components/ui/Skeleton';
-import { ScoreChip } from '@/components/ui/Chips';
 import Proof from '@/components/ui/Proof';
 import YearChart from '@/components/charts/YearChart';
-import ActionPlan from '@/components/lists/ActionPlan';
+import { STATUS } from '@/components/lists/ActionPlan';
 import Ticker from '@/components/fx/Ticker';
-import Briefing from '@/components/fx/Briefing';
 
 const USAGE_ICON = { voice: 'call', data: 'swap_vert', video: 'smart_display', access: 'router' };
 const LINES = [['mobile', 'Mobile'], ['maxbox', 'Maxbox']];
 const NEXT_STEP = {
+  no_problem: ['A retention offer, not a quality fix', 'loyalty'],
   network: ['Simulate a fix in the digital twin', 'science'],
   device: ['Device or box replacement offer', 'devices'],
   customer_side: ['Call back with an adapted plan', 'support_agent'],
@@ -26,7 +25,14 @@ const NEXT_STEP = {
 // gradient orbs (DiceBear Glass, CC0): one per figure and per owner, in the hue of what it stands for
 // each orb's own hue: a picked card, its ring and its main legend dot take it, so the ring matches the icon
 const ORB_HEX = { mint: '#47ebb4', red: '#eb4762', amber: '#ebb447', violet: '#6247eb', pink: '#eb4799', lime: '#b4eb47', sky: '#5ec8f2' };
-const OWNER_ORB = { network: 'sky', device: 'pink', customer_side: 'amber-2', low_usage: 'lime', undetermined: 'violet' };
+// churn and value at risk also fall on customers with no quality problem: their own group, not hidden
+const OWNERS_OF = { ...VERDICTS, no_problem: { label: 'No quality problem', c: '#3f9b5a', owner: 'no fix needed', icon: 'check' } };
+// what "Who owns the problem?" counts for each card (backend zones.OWNER_SPLITS)
+const OWNER_SPLIT = {
+  behaviour: ['behaviour', 'below 65 on behaviour'], qos: ['qos', 'below 65 on QoS'], qoe: ['qoe', 'below 65 on QoE'],
+  churn: ['churn', 'expected churners'], value: ['value', 'at risk'],
+};
+const OWNER_ORB = { network: 'sky', device: 'pink', customer_side: 'amber-2', low_usage: 'lime', undetermined: 'violet', no_problem: 'green' };
 const share = (part, whole) => (whole ? (100 * part) / whole : null);
 const SPANS = [['year', 'Whole year', 0], ['6m', 'Last 6 months', 26], ['3m', 'Last 3 months', 13]];
 
@@ -176,22 +182,22 @@ function Ring({ f }) {
 }
 
 /** Who owns the problem, as castvalue's "Days won": an orb and a pill bar per owner, true to scale. */
-function Owners({ rows, onPick }) {
+function Owners({ rows, onPick, fmt = num, what = 'customers' }) {
   const list = rows.filter((r) => r.n > 0).sort((a, b) => b.n - a.n);
   const max = Math.max(...list.map((r) => r.n), 1);
   return (
     <div className="cvx-owners">
       {list.map((r, k) => {
-        const v = VERDICTS[r.verdict];
+        const v = OWNERS_OF[r.verdict];
         const owner = v.owner === '—' ? 'nobody yet' : v.owner;
         return (
-          <button key={r.verdict} type="button" className="cvx-own" style={{ '--c': v.c, '--k': k }} disabled={r.verdict === 'undetermined'}
-            onClick={() => onPick(r.verdict)} title={`${v.label}: ${num(r.n)} customers · next step: ${NEXT_STEP[r.verdict][0]}`}>
+          <button key={r.verdict} type="button" className="cvx-own" style={{ '--c': v.c, '--k': k }} disabled={r.verdict === 'undetermined' || r.verdict === 'no_problem'}
+            onClick={() => onPick(r.verdict)} title={`${v.label}: ${fmt(r.n)} ${what} · next step: ${NEXT_STEP[r.verdict][0]}`}>
             <Orb name={OWNER_ORB[r.verdict]} size={42} grey={r.verdict === 'undetermined'} />
             <div style={{ flex: 1 }}>
               <div className="bar">
                 <i style={{ width: `${Math.max(2, (100 * r.n) / max)}%` }} />
-                <span><strong>{num(r.n)}</strong>{v.label}<em>· {owner}</em></span>
+                <span><strong>{fmt(r.n)}</strong>{v.label}<em>· {owner}</em></span>
                 <b>{pct(r.share, r.share < 1 ? 1 : 0)}</b>
               </div>
             </div>
@@ -202,14 +208,49 @@ function Owners({ rows, onPick }) {
   );
 }
 
+const niceStep = (raw) => { const p = 10 ** Math.floor(Math.log10(raw || 1)); const r = raw / p; return (r <= 1 ? 1 : r <= 2 ? 2 : r <= 5 ? 5 : 10) * p; };
+const score100 = (field, name, what) => ({ field, name, label: `mean ${what} score`, worstLow: true, fmt: (v) => (isNum(v) ? `${v.toFixed(1)}/100` : 'n.e.'), tick: (t) => t, short: (v) => v.toFixed(1) });
+const share100 = (field, name, label) => ({ field, name, label, fmt: (v) => (isNum(v) ? `${v.toFixed(1)} %` : 'n.e.'), tick: (t) => `${t} %`, short: (v) => v.toFixed(1) });
+// what the governorate bars show for each picked card, worst governorates first
+const BAR_METRICS = {
+  default: share100('share_below_65', 'Below 65', 'share below 65'),
+  score: score100('mean_score', 'Score', 'customer'),
+  below: share100('share_below_65', 'Below 65', 'share below 65'),
+  value: { field: 'priority_tnd', name: 'Value at risk', label: 'value at risk', fmt: (v) => tnd(v), tick: (t) => (t >= 1000 ? `${t / 1000}k` : t), short: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : Math.round(v)) },
+  churn: share100('churn_rate', 'Expected churn', 'expected churn rate'),
+  behaviour: score100('mean_behaviour_measured', 'Behaviour', 'behaviour'),
+  qos: score100('mean_qos_measured', 'QoS', 'QoS'),
+  qoe: score100('mean_qoe', 'QoE', 'QoE'),
+};
+
+/** What the year chart shows for each picked card. Only behaviour (monthly) and the network score (weekly, which is
+ * the sites' QoS) have a year of history; the others say so and keep the network score. */
+function chartFor(pick, f) {
+  const net = { title: 'The year, week by week', orb: 'emerald', color: '#ff7900', forecast: true, period: 'week' };
+  if (pick === 'behaviour') return { title: 'Behaviour, month by month', orb: f.orb, color: f.c, key: 'Behaviour', period: 'month' };
+  if (pick === 'qos') return { ...net, title: 'QoS, week by week', orb: f.orb, color: f.c, key: 'Network score (QoS)' };
+  if (pick === 'below') {
+    return { ...net, title: 'Sites below 65, week by week', orb: f.orb, color: f.c, share: true, forecast: false, key: 'Sites below 65',
+      note: 'Customers below 65 need QoE, measured 22 Nov to 10 Dec only: over the year, the line is the share of sites below 65.' };
+  }
+  const why = {
+    score: 'The customer score needs QoE, measured 22 Nov to 10 Dec only',
+    qoe: 'QoE is measured 22 Nov to 10 Dec only',
+    value: 'Value at risk uses next month\'s churn prediction only',
+    churn: 'Churn is predicted for next month only',
+  }[pick];
+  return why ? { ...net, note: `${why}, so it has no year: the line is the weekly network score.` } : net;
+}
+
 /** The governorates to look at first, as castvalue's bar chart: share below 65, with the national rate dashed. */
-function GovBars({ zones, national, onPick }) {
+function GovBars({ zones, national, onPick, m = BAR_METRICS.default }) {
   const [ref, W] = useWidth();
   const [hot, setHot] = useState(null);
-  const H = 290; const L = 40; const R = 92; const T = 26; const B = 48;
-  const vals = zones.map((z) => z.share_below_65 || 0);
-  const step = Math.max(...vals, national || 0) > 20 ? 10 : 5;
-  const top = Math.ceil((Math.max(...vals, national || 0) * 1.12) / step) * step || step;
+  const H = 290; const L = m.field === 'priority_tnd' ? 52 : 40; const R = 92; const T = 26; const B = 48;
+  const vals = zones.map((z) => z[m.field] || 0);
+  const max = Math.max(...vals, national || 0) * 1.12;
+  const step = niceStep(max / 4);
+  const top = Math.ceil(max / step) * step || step;
   const y = (v) => T + (H - T - B) * (1 - v / top);
   const bw = W > 0 ? (W - L - R) / zones.length : 0;
   const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
@@ -222,22 +263,22 @@ function GovBars({ zones, national, onPick }) {
   return (
     <div className={`cvx-bars${hot != null ? ' hovering' : ''}`} ref={ref}>
       {W > 0 && (
-        <svg width={W} height={H} role="img" aria-label={`Share of measured customers below 65 in ${zones.length} governorates, national rate ${national} %`}>
+        <svg width={W} height={H} role="img" aria-label={`${m.label} in ${zones.length} governorates${isNum(national) ? `, national ${m.fmt(national)}` : ''}`}>
           {ticks.map((t) => (
             <g key={t}>
               <line className="grid" x1={L} x2={W - R + 4} y1={y(t)} y2={y(t)} />
-              <text className="ytick" x={L - 8} y={y(t) + 4} textAnchor="end">{t} %</text>
+              <text className="ytick" x={L - 8} y={y(t) + 4} textAnchor="end">{m.tick(t)}</text>
             </g>
           ))}
           {zones.map((zn, i) => {
-            const v = zn.share_below_65 || 0;
+            const v = zn[m.field] || 0;
             const x = L + i * bw + bw * 0.2;
             const w = bw * 0.6;
             return (
               <g key={zn.id} onMouseEnter={() => setHot(i)} onMouseLeave={() => setHot(null)} onClick={() => onPick(zn.id)}>
                 <rect x={L + i * bw} y={T} width={bw} height={H - T - B} fill="transparent" style={{ cursor: 'pointer' }} />
-                <rect className={`bar${hot === i ? ' hot' : ''}`} x={x} y={y(v)} width={w} height={Math.max(0, y(0) - y(v))} rx="5" fill={BUCKETS[zn.bucket]?.c || '#8a8a8a'} style={{ animationDelay: `${200 + i * 60}ms` }} />
-                <text className="vlab" x={x + w / 2} y={y(v) - 7} textAnchor="middle">{v.toFixed(1)}</text>
+                <rect className={`bar${hot === i ? ' hot' : ''}`} x={x} y={y(v)} width={w} height={Math.max(0, y(0) - y(v))} rx="5" fill={m.color || BUCKETS[zn.bucket]?.c || '#8a8a8a'} style={{ animationDelay: `${200 + i * 60}ms` }} />
+                <text className="vlab" x={x + w / 2} y={y(v) - 7} textAnchor="middle">{m.short(v)}</text>
                 {lines(zn.name).map((t, j) => <text key={j} className="xlab" x={x + w / 2} y={H - B + 19 + j * 15} textAnchor="middle">{t}</text>)}
               </g>
             );
@@ -246,14 +287,15 @@ function GovBars({ zones, national, onPick }) {
             <g>
               <line className="ref" x1={L} x2={W - R} y1={y(national)} y2={y(national)} />
               <text className="reflab" x={W - R + 8} y={y(national) - 3} textAnchor="start">National</text>
-              <text className="reflab" x={W - R + 8} y={y(national) + 13} textAnchor="start">{national} %</text>
+              <text className="reflab" x={W - R + 8} y={y(national) + 13} textAnchor="start">{m.fmt(national)}</text>
             </g>
           )}
         </svg>
       )}
       {z && (
-        <div className="cvx-tip" style={{ left: 14 + L + hot * bw + bw / 2, top: y(z.share_below_65 || 0) - 4 }}>
+        <div className="cvx-tip" style={{ left: 14 + L + hot * bw + bw / 2, top: y(z[m.field] || 0) - 4 }}>
           <strong>{z.name}</strong>
+          {m.field !== 'share_below_65' && m.field !== 'priority_tnd' && <span>{m.name}<b>{m.fmt(z[m.field])}</b></span>}
           <span>Below 65<b>{pct(z.share_below_65)} · {num(z.below_65)}</b></span>
           <span>Score<b>{isNum(z.mean_score) ? Math.round(z.mean_score) : 'n.e.'}/100</b></span>
           <span>Value at risk<b>{tnd(z.priority_tnd)}</b></span>
@@ -269,27 +311,27 @@ function briefing(d, router, openVerdict) {
   const n = d.national; const out = [];
   const worst = d.top_zones[0];
   if (worst && isNum(worst.share_below_65) && n.share_below_65) {
-    out.push({ figure: Math.round(worst.share_below_65), unit: '%', cta: `Open ${worst.name} on the map`, onOpen: () => router.push(`/zones?g=${worst.id}`),
+    out.push({ title: 'Worst governorate', figure: Math.round(worst.share_below_65), unit: '%', cta: `Open ${worst.name} on the map`, onOpen: () => router.push(`/zones?g=${worst.id}`),
       text: <>of measured customers in <b>{worst.name}</b> are below 65: <b>{(worst.share_below_65 / n.share_below_65).toFixed(1)}×</b> the national rate.</> });
   }
   const v = d.verdicts.filter((x) => x.verdict !== 'undetermined' && x.n > 0).sort((a, b) => b.n - a.n)[0];
   if (v) {
-    out.push({ figure: Math.round(v.share), unit: '%', cta: NEXT_STEP[v.verdict][0], onOpen: () => openVerdict(v.verdict),
+    out.push({ title: 'Main owner', figure: Math.round(v.share), unit: '%', cta: { network: 'Open the sites to fix', low_usage: 'Open the map' }[v.verdict] || `Open these ${num(v.n)} cases`, onOpen: () => openVerdict(v.verdict),
       text: <>of the impacted customers point to the <b>{VERDICTS[v.verdict].label.toLowerCase()}</b>. {VERDICTS[v.verdict].owner} owns <b>{num(v.n)}</b> cases.</> });
   }
   const fall = d.top_zones.filter((z) => isNum(z.trend) && z.trend < 0).sort((a, b) => a.trend - b.trend)[0];
   if (fall) {
-    out.push({ figure: fall.trend.toFixed(1), unit: 'pts', cta: `Open ${fall.name}`, onOpen: () => router.push(`/zones?g=${fall.id}`),
+    out.push({ title: 'Biggest fall', figure: fall.trend.toFixed(1), unit: 'pts', cta: `Open ${fall.name}`, onOpen: () => router.push(`/zones?g=${fall.id}`),
       text: <><b>{fall.name}</b> lost the most ground against the previous period. National: {trend(n.trend)} pts.</> });
   }
   const u = d.usages.filter((x) => isNum(x.score)).sort((a, b) => a.score - b.score)[0];
   if (u) {
-    out.push({ figure: Math.round(u.score), unit: '/100', cta: 'See who is affected', onOpen: () => router.push('/customers'),
+    out.push({ title: 'Weakest usage', figure: Math.round(u.score), unit: '/100', cta: 'See who is affected', onOpen: () => router.push('/customers'),
       text: <><b>{u.label}</b> is the weakest usage: {pct(u.share_below_65, 0)} of the customers who use it are below 65.</> });
   }
   const top = d.top_zones.reduce((s, z) => s + (z.priority_tnd || 0), 0);
   if (n.priority_tnd) {
-    out.push({ figure: num(n.priority_tnd), unit: 'TND', cta: 'Rank the fixes', onOpen: () => router.push('/priorities'),
+    out.push({ title: 'Value at risk', figure: num(n.priority_tnd), unit: 'TND', cta: 'Rank the fixes', onOpen: () => router.push('/priorities'),
       text: <>at risk over 12 months. <b>{pct((100 * top) / n.priority_tnd, 0)}</b> of it sits in the {d.top_zones.length} governorates below.</> });
   }
   return out;
@@ -305,66 +347,110 @@ function Predictive({ d }) {
         <h2><Orb name="purple" size={26} />Next month, predicted</h2>
         <span className="sub">{d.scope === 'governorate' ? 'Selected governorate' : 'National'} · weighted by customers</span>
       </div>
-      <div className="cvx-card-body">
-        <div className="cvx-pred">
-          {d.kpis.map((k) => (
-            <div key={k.kpi}>
-              <span className="l">{k.label}</span>
-              {k.forecast && <span className="v">{k.forecast.value}<small>{k.unit} in {PERIOD(k.forecast.period)}</small></span>}
-              {k.forecast?.low != null && <span className="r">Range {k.forecast.low} – {k.forecast.high} {k.unit}</span>}
-              {k.backtest && (
-                <span className="c">
-                  Last check, {PERIOD(k.backtest.period)}: predicted <b>{k.backtest.predicted}</b>, observed <b>{k.backtest.observed}</b>
-                  {k.backtest.inside_range_pct != null && <> · {k.backtest.inside_range_pct} % of zones inside the range</>}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
+      <div className="cvx-cells">
+        {d.kpis.map((k, i) => (
+          <div key={k.kpi} className="cvx-cell" style={{ '--k': i }}>
+            <span className="lbl">{k.label}</span>
+            {k.forecast && (
+              <div className="val"><strong>{k.forecast.value}</strong><small>{k.unit} in {PERIOD(k.forecast.period)}</small>
+                {k.forecast?.low != null && <span className="tag" style={{ '--tc': '#9b6bf2' }}>{k.forecast.low} – {k.forecast.high}</span>}</div>
+            )}
+            {k.backtest && (
+              <p>Last check, {PERIOD(k.backtest.period)}: predicted <b>{k.backtest.predicted}</b>, observed <b>{k.backtest.observed}</b>
+                {k.backtest.inside_range_pct != null && <>, <b>{k.backtest.inside_range_pct} %</b> of zones inside the range</>}.</p>
+            )}
+          </div>
+        ))}
       </div>
     </article>
   );
 }
 
-/** Product line × usage: QoE per cell; "n.e." where the usage is not observed for that line. */
+/** The briefing, in the overview's card: a few facts computed from the figures, each with where to act. */
+function BriefCard({ items }) {
+  if (!items.length) return null;
+  return (
+    <article className="cvx-card" style={{ '--k': 0 }}>
+      <div className="cvx-card-head">
+        <h2>Briefing</h2>
+        <span className="sub">{items.length} facts from today’s figures</span>
+      </div>
+      <div className="cvx-cells">
+        {items.map((it, i) => (
+          <div key={i} className="cvx-cell" style={{ '--k': i }}>
+            <span className="lbl">{it.title}</span>
+            <div className="val"><strong>{it.figure}</strong>{it.unit && <small>{it.unit}</small>}</div>
+            <p>{it.text}</p>
+            {it.onOpen && <button type="button" className="cvx-cta" onClick={it.onOpen}>{it.cta} →</button>}
+          </div>
+        ))}
+      </div>
+    </article>
+  );
+}
+
+/** Product line × usage: QoE per cell, tinted by its grade like the cards' pills; "n.e." where the usage is not observed. */
 function UsageMatrix({ usages, matrix }) {
   const row = (p) => matrix.find((m) => m.product === p) || {};
   return (
-    <table className="nv-table nv-matrix">
-      <thead>
-        <tr>
-          <th />
-          {usages.map((u) => <th key={u.key} className="num"><span className="icon" style={{ fontSize: 15, verticalAlign: -3, marginRight: 4 }}>{USAGE_ICON[u.key]}</span>{u.label}</th>)}
-        </tr>
-      </thead>
-      <tbody>
-        {LINES.map(([p, label]) => (
-          <tr key={p}>
-            <td><strong>{label}</strong></td>
-            {usages.map((u) => {
-              const v = row(p)[u.key];
-              const n = row(p)[`n_${u.key}`];
-              return (
-                <td key={u.key} className="num">
-                  {isNum(v) && n > 0
-                    ? <span className="nv-mcell" style={{ '--c': grid(v).c }}><b>{Math.round(v)}</b><small>{num(n)}</small></span>
-                    : <span className="nv-mcell ne" title="This usage is not observed for this product line">n.e.</span>}
-                </td>
-              );
-            })}
-          </tr>
+    <div className="cvx-qoe" style={{ gridTemplateColumns: `110px repeat(${usages.length}, minmax(0, 1fr))` }}>
+      <span />
+      {usages.map((u) => <span key={u.key} className="h"><span className="icon">{USAGE_ICON[u.key]}</span>{u.label}</span>)}
+      {LINES.map(([p, label]) => (
+        <div key={p} className="r">
+          <span className="line">{label}</span>
+          {usages.map((u) => {
+            const v = row(p)[u.key];
+            const n = row(p)[`n_${u.key}`];
+            return isNum(v) && n > 0
+              ? <span key={u.key} className="c" style={{ '--tc': grid(v).c }} title={`${label} ${u.label}: ${grid(v).label}`}><b>{Math.round(v)}</b><small>{num(n)} customers</small></span>
+              : <span key={u.key} className="c ne" title="This usage is not observed for this product line">Not observed</span>;
+          })}
+        </div>
+      ))}
+      <div className="r all">
+        <span className="line">All</span>
+        {usages.map((u) => (
+          <span key={u.key} className="t"><b>{isNum(u.score) ? Math.round(u.score) : 'n.e.'}<small>/100</small></b>
+            <small>{pct(u.share_below_65, 0)} below 65</small><small>{pct(u.coverage, 0)} measured</small></span>
         ))}
-        <tr className="nv-matrix-total">
-          <td><strong>All</strong><div className="caption">below 65 · coverage</div></td>
-          {usages.map((u) => (
-            <td key={u.key} className="num">
-              <ScoreChip value={u.score} />
-              <div className="caption mt-1">{pct(u.share_below_65, 0)} · {pct(u.coverage, 0)}</div>
-            </td>
-          ))}
-        </tr>
-      </tbody>
-    </table>
+      </div>
+    </div>
+  );
+}
+
+const PLAN_TONE = { to_validate: '#ebb447', in_progress: '#5ec8f2', done: '#4caf50', rejected: '#8a8a8a' };
+
+/** The action plan in the overview's card: how many at each step, then the latest actions. */
+function PlanCard() {
+  const q = useApi('/actions');
+  return (
+    <Async q={q} skeleton={<SkChart height={180} />}>
+      {(rows) => {
+        if (!rows.length) return <Empty icon="add_task">No action yet. Create one from a site, a zone or a customer.</Empty>;
+        return (
+          <>
+            <div className="cvx-cells mini">
+              {['to_validate', 'in_progress', 'done'].map((st, i) => (
+                <div key={st} className="cvx-cell" style={{ '--k': i }}>
+                  <span className="lbl"><i style={{ background: PLAN_TONE[st] }} />{STATUS[st]}</span>
+                  <div className="val"><strong>{rows.filter((r) => r.status === st).length}</strong></div>
+                </div>
+              ))}
+            </div>
+            <div className="cvx-plan">
+              {rows.slice(0, 5).map((a) => (
+                <div key={a.id} className="it">
+                  <span className="who"><b>{a.target}</b><small>{a.owner}</small></span>
+                  <span className="what">{a.title}</span>
+                  <span className="tag" style={{ '--tc': PLAN_TONE[a.status] }}>{STATUS[a.status] || a.status}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        );
+      }}
+    </Async>
   );
 }
 
@@ -377,6 +463,11 @@ export default function Executive() {
   // no card picked = the general overview (the customer score); picking the picked card again goes back to it
   const [pick, setPick] = useState(null);
   const toggle = (key) => setPick((p) => (p === key ? null : key));
+  // a picked card drives the chart and the governorate bars too
+  const govAll = useApi(pick ? '/zones' : null, { ...filters, level: 'governorate' });
+  const bh = useApi(pick === 'behaviour' ? '/timeline/behaviour' : null, filters);
+  const split = OWNER_SPLIT[pick];
+  const own = useApi(split ? '/owners' : null, { ...filters, by: split?.[0] });
   const [span, setSpan] = useState('year');
   const openVerdict = (v) => {
     // the overview is already narrowed to this owner: picking it again brings back every owner
@@ -402,6 +493,14 @@ export default function Executive() {
           const figs = figures(d);
           const scoreParts = parts(d);
           const f = [...figs, ...scoreParts].find((x) => x.key === pick) || figs[0];
+          const tiles = Object.fromEntries(d.tiles.map((t) => [t.key, t.score]));
+          const bm = { ...(BAR_METRICS[pick] || BAR_METRICS.default), color: pick ? f.c : null };
+          const refs = { score: n.mean_score, churn: n.churn_rate, value: null, behaviour: tiles.behaviour, qos: tiles.qos, qoe: tiles.qoe };
+          const national = pick in refs ? refs[pick] : n.share_below_65;
+          const govs = [...(pick && govAll.data?.rows ? govAll.data.rows : d.top_zones)].filter((z) => z.id && isNum(z[bm.field]))
+            .sort((a, b) => (bm.worstLow ? a[bm.field] - b[bm.field] : b[bm.field] - a[bm.field])).slice(0, 8);
+          const ch = chartFor(pick, f);
+          const ownFmt = pick === 'value' ? tnd : (v) => num(Math.round(v));
           return (
             <div className="cvx">
               <div className="cvx-head"><h1>Executive overview</h1></div>
@@ -417,20 +516,23 @@ export default function Executive() {
               <section className="cvx-grid">
                 <article className="cvx-card cvx-chart" style={{ '--k': 1 }}>
                   <div className="cvx-card-head">
-                    <h2><Orb name="emerald" size={26} />The year, week by week</h2>
+                    <h2><Orb name={ch.orb} size={26} />{ch.title}</h2>
                     <div className="cvx-head-tools">
-                      <span className="cvx-key"><i style={{ background: '#ff7900' }} />{tl.data?.labels?.score || 'Score'}</span>
-                      <span className="cvx-key dash"><i style={{ borderColor: '#7c5cff' }} />Next 4 weeks</span>
+                      <span className="cvx-key"><i style={{ background: ch.color }} />{ch.key || tl.data?.labels?.score || 'Score'}</span>
+                      {ch.forecast && <span className="cvx-key dash"><i style={{ borderColor: '#7c5cff' }} />Next 4 weeks</span>}
                       <SpanPicker value={span} onChange={setSpan} />
                     </div>
                   </div>
+                  {ch.note && <p className="cvx-chart-note">{ch.note}</p>}
                   <div className="cvx-card-body">
-                    <Async q={tl} skeleton={<SkChart height={360} />}>
+                    <Async q={pick === 'behaviour' ? bh : tl} skeleton={<SkChart height={ch.note ? 332 : 360} />}>
                       {(t) => {
                         const weeks = SPANS.find((s) => s[0] === span)?.[2] || 0;
-                        const rows = weeks ? t.rows.slice(-weeks) : t.rows;
+                        const all = ch.share ? t.rows.map((r) => ({ ...r, mean_score: r.share_below_65, share_below_65: null })) : t.rows;
+                        const rows = weeks ? all.slice(-(ch.period === 'month' ? Math.ceil(weeks / 4.35) : weeks)) : all;
                         return rows.length
-                          ? <YearChart key={`${filters.product || 'all'}-${span}`} rows={rows} forecast={t.forecast} labels={t.labels} height={360} />
+                          ? <YearChart key={`${filters.product || 'all'}-${span}-${pick || ''}`} rows={rows} forecast={ch.forecast ? t.forecast : null}
+                              labels={ch.share ? { score: t.labels?.share } : t.labels} height={ch.note ? 332 : 360} color={ch.color} period={ch.period} unit={ch.share ? ' %' : '/100'} />
                           : <Empty icon="timeline">The weekly series appears when timeline_national is built.</Empty>;
                       }}
                     </Async>
@@ -453,20 +555,23 @@ export default function Executive() {
                 <article className="cvx-card" style={{ '--k': 3 }}>
                   <div className="cvx-card-head">
                     <h2>Who owns the problem?</h2>
-                    <span className="sub">{num(d.verdicts.reduce((s, r) => s + r.n, 0))} impacted customers</span>
+                    <span className="sub">{split ? (own.data ? `${ownFmt(own.data.total)} ${split[1]}` : '…') : `${num(d.verdicts.reduce((s, r) => s + r.n, 0))} impacted customers`}</span>
                   </div>
-                  <Owners rows={d.verdicts} onPick={openVerdict} />
+                  {split && !own.data
+                    ? <div style={{ opacity: 0.4, pointerEvents: 'none' }}><Owners rows={d.verdicts} onPick={openVerdict} /></div>
+                    : <Owners key={pick || 'default'} rows={split ? own.data.rows : d.verdicts} onPick={openVerdict} fmt={ownFmt}
+                        what={split ? (pick === 'value' ? 'at risk' : pick === 'churn' ? 'expected churners' : `customers ${split[1]}`) : 'customers below 65'} />}
                 </article>
                 <article className="cvx-card" style={{ '--k': 4 }}>
                   <div className="cvx-card-head">
-                    <h2>Governorates to look at first<span className="cvx-h2-sub">share below 65</span></h2>
+                    <h2>Governorates to look at first<span className="cvx-h2-sub" style={pick ? { background: `color-mix(in srgb, ${f.c} 18%, transparent)` } : undefined}>{bm.label}</span></h2>
                     <Link href="/zones" className="more">Open the map →</Link>
                   </div>
-                  <GovBars zones={d.top_zones} national={n.share_below_65} onPick={(id) => router.push(`/zones?g=${id}`)} />
+                  <GovBars key={pick || 'default'} zones={govs} m={bm} national={national} onPick={(id) => router.push(`/zones?g=${id}`)} />
                 </article>
               </section>
 
-              <Briefing key={JSON.stringify(filters)} items={briefing(d, router, openVerdict)} />
+              <BriefCard key={JSON.stringify(filters)} items={briefing(d, router, openVerdict)} />
 
               {pred.data?.kpis?.length > 0 && <Predictive d={pred.data} />}
 
@@ -479,7 +584,7 @@ export default function Executive() {
                 </article>
                 <article className="cvx-card" style={{ '--k': 2 }}>
                   <div className="cvx-card-head"><h2>Action plan</h2><Link href="/priorities" className="more">All actions →</Link></div>
-                  <div className="cvx-card-body"><ActionPlan compact /></div>
+                  <div className="cvx-card-body"><PlanCard /></div>
                 </article>
               </section>
             </div>
