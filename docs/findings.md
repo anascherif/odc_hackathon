@@ -260,6 +260,17 @@ public score, which for T3 is currently a probe and not a formula.
   0.4282, under its margin of 0.002.
 - **FACT** Label format: the same file with the 119 space-dash labels written as bare codes scores exactly the same
   (0.4206). The scorer normalises both forms.
+- **DEAD END** A second model type on the SAME inputs as the final model (randomised splits, three seeds: 0.4255 alone
+  against 0.4270). Averaged with the final model at 0.3 / 0.4 / 0.5: 0.4278 / 0.4275 / 0.4274 against 0.4278 alone
+  (mean over four splits of customers). Same inputs, same errors: nothing to average out.
+- **LEAD, not adopted** The final model at 0.7 with the OLDER second model at 0.3 (different inputs): 0.4302 against
+  0.4278 on four splits, but the neighbouring weights give less (0.8: 0.4288, 0.6: 0.4291, 0.5: 0.4267). Paired
+  bootstrap over customers: +0.0019 with a spread of 0.0011 at 0.7, +0.0006 and +0.0008 at 0.8 and 0.6. Public 0.4322
+  against 0.4348 for the final model (the two files differ on 7 % of contacts, so the public difference is within
+  chance). A real gain of about +0.001 at best, under the margin of 0.002: the final model alone stays the final file.
+  Builder that judges mixes on several splits of customers: `models/typology/final_mix.py`.
+- **FACT** Without the SmartCare inputs the final T2 model would lose about 0.004 (first fold: 0.3993 base, 0.4030 with
+  the customer's connection, 0.4131 with the contact sequence and site mentions as well).
 - **STATE** Best T2 files on the hub: `t2_blend` 0.4206, `t2_max2` 0.4204. The Conquerors reached 0.4352 on 14 December;
   nothing we measured explains a lead of that size.
 - **FROM THE LITERATURE** Class-wise reweighting of probabilities is the consistent decision rule for F-type metrics
