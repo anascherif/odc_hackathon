@@ -66,10 +66,15 @@ days, hours that deliver nothing, near-empty sessions), validated by folds of tr
 |---|---|---|
 | `t1_churn.csv` (to September) | 0.518 | 0.5557 |
 | `t1_churn_later_ensemble.csv` | 0.615 | 0.6430 |
-| `t1_blend_50_50.csv` (chosen as final) | not measured | 0.6542 |
+| `t1_churn_later_data.csv` | 0.612 | 0.6386 |
+| `t1_blend_50_50.csv` | not measured | 0.6542 |
+| `t1_final.csv` (chosen as final) | 0.547 | 0.5889 |
 
-The final file is the rank average, half and half, of `t1_churn_later_ensemble.csv` and of the second team model
-(`t1_v13_unified_1seed.csv`, built on the teammates' branch, public 0.6496). The two rankings agree at 0.94.
+The final file is a rank average of two models: 70 % the BSS model (`t1_churn.csv`, BSS months up to 30 September)
+and 30 % the session model (`t1_churn_later_data.csv`, the same BSS months plus the data sessions of 22 November to
+10 December). Validation of the average on the 111,307 training customers' October: 0.547 average precision, against
+0.508 for the BSS model alone. `t1_blend_50_50.csv` is the earlier half-and-half average of
+`t1_churn_later_ensemble.csv` and the second team model (`t1_v13_unified_1seed.csv`, public 0.6496).
 
 ## 3. T2 · Typology of a contact
 

@@ -236,7 +236,7 @@ that failed, is in [`docs/findings.md`](docs/findings.md).
 
 | Task | Model | Final file | Public |
 |---|---|---|---|
-| **T1** churn next month | LightGBM on a customer-month panel (BSS measures with lags and trends, history stability, point-of-sale churn), backtested forward in time | `t1_final.csv` | **0.5889** |
+| **T1** churn next month | Rank average of two LightGBM models on a customer-month panel (BSS measures with lags and trends, history stability, point-of-sale churn), backtested forward in time: 70 % on BSS months up to 30 September, 30 % also reading the data sessions of 22 November to 10 December | `t1_final.csv` | **0.5889** |
 | **T2** typology of a contact | LightGBM on the contact's context (timing, other contacts, BSS months around it, home-site incidents and network days), then a filter along the customer's own sequence of contacts | `t2_typology_all_final.csv` | **0.4348** |
 | **T3** QoE score | Weighted formula with fixed thresholds (configuration H30) averaged with a joint model on BSS and session data | `t3_avg50.csv` | **0.6962** |
 
