@@ -170,7 +170,9 @@ public score, which for T3 is currently a probe and not a formula.
   (time to next contact, contacts in the following 1, 7, 30 days), the October churn answer of the T1 file, and
   the chain run in both directions. One seed: 0.4161 (0.4130 with rescaling tuned on other folds), against
   0.389 for the same-month variant that scored 0.3953 on the hub. Train-versus-test audit on these inputs: 0.506.
-- **LEAD** Blend of the regularised model with the randomised-split one (same log-loss, different errors).
+- **PROVEN on the hub** `--max` variant, 3 seeds: offline 0.4113, public **0.4185**, first on the board at the time.
+- **PROVEN OFFLINE, marginal** Blend with a second model type (extremely randomised splits, 2 seeds; alone 0.4063):
+  0.4129 at weight 0.7 for the first model, against 0.4113 alone. File `t2_blend`.
 - **LEAD** A specialist for the three big Maxbox codes (failure, slowness, disconnection: 63 % of Maxbox).
 - **FACT** Weakest large classes: disconnection (F1 0.14, confused with failure and slowness), cancellation
   codes other than "other reason".
@@ -301,6 +303,26 @@ public score, which for T3 is currently a probe and not a formula.
   churn is an event, a line already inactive cannot churn again. These are behaviour terms, not QoS / QoE
   measurements; they are in variants H0 (block alone) and H1 (F5 plus the block), built after the organisers'
   message that everything is allowed. `config/qoe_formula_h1.yaml`.
+- **MEASURED on the hub** With the BSS block: H1 (first-guess block) 0.5522, block alone 0.5216; tuned block at three
+  weights H5 0.5356, H4 0.5503, H3 0.5576 (the less the block dominates, the better); H8 (block halved) 0.5467.
+- **PROVEN** Terms that read the two sources together, "able to churn in October AND silent or late in the SmartCare
+  window": H7 (two terms) 0.5829, **H6 (five terms) 0.5954**. Cannot be rehearsed offline (no SmartCare before
+  mid-November); confirmed by the size of the jump.
+- **PROVEN, small** Gate (a customer not able to churn takes the top score of its product): H9 0.5971 (+0.002).
+  BSS block re-tuned among customers able to churn: **H10 0.6076**. Combined terms at 1.5 x weight: H11 0.6030.
+- **FACT, exact definitions read in BSS**
+  Mobile: churn in month m = active flag on in m-1 and off in m (17,459 of 17,459 cases over five months).
+  A line with the flag off has almost nothing that month: 6 % receive a contact, 0.4 % place a call, 0.3 % use data.
+  So "inactive" means no completed traffic in either direction, incoming included.
+  Maxbox: churn in month m = status goes from active to suspended (or deactivated) in m, with billing on in m-1 and
+  off in m (8,134 of 8,134). A suspended box uses no data (0.1 %).
+- **LEAD, built** The exact mobile definition on SmartCare: active in October and no ANSWERED call in either direction
+  and no real data session in the November part of the window. 515 mobile lines (2.3 % of those with SmartCare
+  evidence), 216 of them back in December. The terms used so far were off the definition: "no call record in
+  November" is too narrow (185 lines: failed attempts still leave records) and "no successful outgoing call in
+  November" too broad (1,870 lines: many lines only receive calls). Variants H12, H13, H14.
+- **CEILING CHECK, offline** A trained churn model in place of the fixed-weight BSS block scores 0.58 on the rehearsal
+  (best with 100 x (1 - p^(1/3))) against 0.53 for the block. Not built into T3: it is a trained model.
 - **FACT** Structure matches ETSI TR 103 559 (success ratios carry half of a service's score, timing and quality
   the rest). Used as the outside justification for putting completion first.
 - **RISK to state in the method note** The weights will have been informed by public leaderboard feedback,
