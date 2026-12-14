@@ -7,7 +7,7 @@ FastAPI over two stores:
 
 ## Run
 
-```bash
+```bash 
 python -m venv .venv && . .venv/bin/activate
 pip install -r backend/requirements.txt
 docker compose up -d db            # Postgres 16 on localhost:5434, or point DATABASE_URL at your own
