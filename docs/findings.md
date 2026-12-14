@@ -171,6 +171,18 @@ public score, which for T3 is currently a probe and not a formula.
   the chain run in both directions. One seed: 0.4161 (0.4130 with rescaling tuned on other folds), against
   0.389 for the same-month variant that scored 0.3953 on the hub. Train-versus-test audit on these inputs: 0.506.
 - **PROVEN on the hub** `--max` variant, 3 seeds: offline 0.4113, public **0.4185**, first on the board at the time.
+- **MEASURED** `t2_blend` on the hub: **0.4206**.
+- **DEAD END, nearly** Second-round inputs (`--max2`: the contract's path around the contact as one value,
+  month-to-month changes): +0.002 on one seed, nothing once three seeds are averaged (0.4110 against 0.4113 for
+  stage 1; 0.4137 with the two-way chain). Blend with the second model type: 0.4145 against 0.4129.
+- **PROVEN OFFLINE** Two-sided neighbour windows (`--crowd2`: codes of other customers' contacts in the 10 minutes,
+  1 hour and 6 hours around the contact for the product, and 1, 3, 7 days and the whole year for the home site):
+  one seed, same folds, raw 0.4026 against 0.3980, after rescaling 0.4200 against 0.4174, higher on all five folds.
+  The earlier, one-sided windows of a day or more were a dead end; the tight two-sided ones are not.
+- **FROM THE LITERATURE** Class-wise reweighting of probabilities is the consistent decision rule for F-type metrics
+  (Dembczynski et al.; CWPlugin), which is what we do. Stacking beats fixed-weight blends in competition write-ups.
+  One-vs-one helps confusable classes under imbalance (Chen and Lin): supports a specialist for the three Maxbox
+  codes failure / slowness / disconnection (F1 0.57, 0.55, 0.19), not yet built.
 - **PROVEN OFFLINE, marginal** Blend with a second model type (extremely randomised splits, 2 seeds; alone 0.4063):
   0.4129 at weight 0.7 for the first model, against 0.4113 alone. File `t2_blend`.
 - **LEAD** A specialist for the three big Maxbox codes (failure, slowness, disconnection: 63 % of Maxbox).
@@ -323,6 +335,29 @@ public score, which for T3 is currently a probe and not a formula.
   November" too broad (1,870 lines: many lines only receive calls). Variants H12, H13, H14.
 - **CEILING CHECK, offline** A trained churn model in place of the fixed-weight BSS block scores 0.58 on the rehearsal
   (best with 100 x (1 - p^(1/3))) against 0.53 for the block. Not built into T3: it is a trained model.
+- **MEASURED on the hub, exact-definition terms** H12 (three terms: active in October and no answered call in either
+  direction and no real data session in November) **0.6327**; H14 (the on/off term alone) 0.6296; H13 (the three at
+  triple weight) 0.6053. More weight on a sharp term has hurt every time (F2, F4, H13): they have false alarms.
+- **DEAD END** Customer-service contacts in November for Maxbox. Rehearsal liked them (in the churn month 10.9 % of
+  suspended boxes made a cancellation contact against 0.1 % of the others); on the hub H15 0.6330 against 0.6327.
+  Too few boxes involved (43 flagged sharply).
+- **PROVEN, with a trained model inside** The T1 churn model applied to the October row (probability of churning in
+  November) as a term, note = 100 x (1 - p^(1/3)): H16 (added, block halved) 0.6448, **H17 (replacing the BSS block)
+  0.6472**. Rehearsal: 0.58 for the model against 0.53 for the fixed-weight block.
+- **DEAD END, and what it taught** Gate "a mobile line seen in use in November takes the top score": H18 0.5961,
+  H20 0.5948 (H17: 0.6472); the same reading as a graded term, H19 0.6380. So some churners do have answered
+  outgoing calls in late November. Cut-off search (same term with the date 15, 18, 21, 24, 27 November, 5 December):
+  0.6490, 0.6388, 0.6366, 0.6381, 0.6411, 0.6364. No date stands out and only the earliest matches H17. The November
+  BSS row was most likely extracted before SmartCare starts (12 November), so SmartCare timing can only be a soft
+  hint, never a rule. BSS cannot show the extraction date: each row is self-consistent whatever its cut-off.
+- **PROVEN, rehearsed then confirmed** Products on a common scale and a flatter model note. Rehearsal, held-out groups:
+  Maxbox scores spread x 1.5 and shifted 10 points lower +0.015; note 100 x (1 - p^(1/4)) +0.007; separate shapes per
+  product, and reading against the same offer or tenure, nothing. Hub: H23 (shape only) 0.6494, H22 (half the Maxbox
+  adjustment) 0.6569, **H21 (full) 0.6639**.
+- **PLATEAU** Around H21: H24 (spread x 2.0) 0.6692, H25 (shift -20) 0.6613, H26 (both) 0.6637, H27 (model weight
+  doubled) 0.6610. All within 0.005: noise. H21 is kept because its settings are the ones the rehearsal chose.
+- **ESTIMATE for the private part** T3 about 0.65 (0.63 to 0.67): 0.01 to 0.02 taken off for fine choices made on the
+  hub, and about 0.02 either way from the change of sample.
 - **FACT** Structure matches ETSI TR 103 559 (success ratios carry half of a service's score, timing and quality
   the rest). Used as the outside justification for putting completion first.
 - **RISK to state in the method note** The weights will have been informed by public leaderboard feedback,
