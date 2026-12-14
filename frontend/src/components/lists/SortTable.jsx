@@ -15,7 +15,7 @@ export function revealRow(tr) {
  * Sorting is client-side over the rows given. Rows take focus: ↑ ↓ move, Enter opens.
  * hot / onHover link the table to another view (a chart point lights its row and back).
  */
-export default function SortTable({ columns, rows, rowKey, onRow, selected, initial, scroll = true, hot, onHover }) {
+export default function SortTable({ columns, rows, rowKey, onRow, selected, initial, scroll = true, hot, onHover, className = '' }) {
   const [sort, setSort] = useState(initial || null);
   const body = useRef(null);
   const sorted = useMemo(() => {
@@ -51,7 +51,7 @@ export default function SortTable({ columns, rows, rowKey, onRow, selected, init
 
   const table = (
     <div className="nv-tablewrap">
-    <table className="nv-table" onMouseLeave={onHover ? () => onHover(null) : undefined}>
+    <table className={`nv-table ${className}`} onMouseLeave={onHover ? () => onHover(null) : undefined}>
       <thead>
         <tr>
           {columns.map((c) => {

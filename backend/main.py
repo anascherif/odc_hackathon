@@ -1,6 +1,7 @@
 """NetVision API. Run: uvicorn backend.main:app --port 8000"""
 import logging
 import os
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -15,6 +16,19 @@ from .routers import read, twin, write
 log = logging.getLogger("netvision")
 
 
+def _warm_priorities():
+    """Run the digital twin for the sites the Priorities page opens on (both rankings), once, in the background:
+    a cold twin takes about 2 s a site, so the first visitor would otherwise wait a minute. Results are cached."""
+    try:
+        from .services import insights
+        from .services.common import Filters
+        for by in ("p", "tnd"):
+            read._with_actions(insights.priority_sites(Filters(), 30, by))
+        log.info("Priorities warmed: twin plans cached for the top sites")
+    except Exception as e:  # warming is a convenience: the page still works, only slower on the first visit
+        log.warning("Priorities warm-up skipped: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(_app):
     try:
@@ -22,6 +36,8 @@ async def lifespan(_app):
     except Exception as e:  # the read endpoints still work without Postgres
         log.warning("Postgres unavailable, actions and exports disabled: %s", e)
         store.close()
+    if os.getenv("NV_WARM", "1") == "1" and "PYTEST_CURRENT_TEST" not in os.environ:
+        threading.Thread(target=_warm_priorities, name="warm-priorities", daemon=True).start()
     yield
     store.close()
 

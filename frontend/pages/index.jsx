@@ -9,8 +9,7 @@ import { Async, Empty } from '@/components/ui/States';
 import { OverviewSkeleton, SkChart } from '@/components/ui/Skeleton';
 import Proof from '@/components/ui/Proof';
 import YearChart from '@/components/charts/YearChart';
-import { STATUS } from '@/components/lists/ActionPlan';
-import Ticker from '@/components/fx/Ticker';
+import { Kpi, ORB_HEX, Orb, PlanList } from '@/components/cvx/Cvx';
 
 const USAGE_ICON = { voice: 'call', data: 'swap_vert', video: 'smart_display', access: 'router' };
 const LINES = [['mobile', 'Mobile'], ['maxbox', 'Maxbox']];
@@ -23,8 +22,6 @@ const NEXT_STEP = {
   undetermined: ['None proposed: data missing', 'help'],
 };
 // gradient orbs (DiceBear Glass, CC0): one per figure and per owner, in the hue of what it stands for
-// each orb's own hue: a picked card, its ring and its main legend dot take it, so the ring matches the icon
-const ORB_HEX = { mint: '#47ebb4', red: '#eb4762', amber: '#ebb447', violet: '#6247eb', pink: '#eb4799', lime: '#b4eb47', sky: '#5ec8f2' };
 // churn and value at risk also fall on customers with no quality problem: their own group, not hidden
 const OWNERS_OF = { ...VERDICTS, no_problem: { label: 'No quality problem', c: '#3f9b5a', owner: 'no fix needed', icon: 'check' } };
 // what "Who owns the problem?" counts for each card (backend zones.OWNER_SPLITS)
@@ -51,10 +48,6 @@ function SpanPicker({ value, onChange }) {
       </div>
     </details>
   );
-}
-
-function Orb({ name, size = 30, grey = false }) {
-  return <img className={`cvx-orb${grey ? ' grey' : ''}`} src={`/img/orbs/${name}.svg`} alt="" width={size} height={size} style={{ width: size, height: size }} />;
 }
 
 function useWidth() {
@@ -151,18 +144,6 @@ function parts(d) {
       cta: ['See how a score is made', '/trust'],
     };
   });
-}
-
-/** One headline card. Picking it shows it in the ring card. */
-function Kpi({ x, k, on, onPick }) {
-  return (
-    <div role="button" tabIndex={0} aria-pressed={on} className={`cvx-kpi${on ? ' on' : ''}`} style={{ '--k': k, '--kc': x.c, '--tc': x.tc || x.c }}
-      onClick={() => onPick(x.key)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(x.key); } }}>
-      <span className="cvx-who"><Orb name={x.orb} size={30} />{x.label}</span>
-      <div className="val"><strong>{isNum(x.value) ? <Ticker value={Math.round(x.value)} /> : 'n.e.'}</strong>{x.unit && <small>{x.unit}</small>}{x.tag && <span className="tag">{x.tag}</span>}</div>
-      <p>{x.sub}</p>
-    </div>
-  );
 }
 
 function Ring({ f }) {
@@ -419,41 +400,6 @@ function UsageMatrix({ usages, matrix }) {
   );
 }
 
-const PLAN_TONE = { to_validate: '#ebb447', in_progress: '#5ec8f2', done: '#4caf50', rejected: '#8a8a8a' };
-
-/** The action plan in the overview's card: how many at each step, then the latest actions. */
-function PlanCard() {
-  const q = useApi('/actions');
-  return (
-    <Async q={q} skeleton={<SkChart height={180} />}>
-      {(rows) => {
-        if (!rows.length) return <Empty icon="add_task">No action yet. Create one from a site, a zone or a customer.</Empty>;
-        return (
-          <>
-            <div className="cvx-cells mini">
-              {['to_validate', 'in_progress', 'done'].map((st, i) => (
-                <div key={st} className="cvx-cell" style={{ '--k': i }}>
-                  <span className="lbl"><i style={{ background: PLAN_TONE[st] }} />{STATUS[st]}</span>
-                  <div className="val"><strong>{rows.filter((r) => r.status === st).length}</strong></div>
-                </div>
-              ))}
-            </div>
-            <div className="cvx-plan">
-              {rows.slice(0, 5).map((a) => (
-                <div key={a.id} className="it">
-                  <span className="who"><b>{a.target}</b><small>{a.owner}</small></span>
-                  <span className="what">{a.title}</span>
-                  <span className="tag" style={{ '--tc': PLAN_TONE[a.status] }}>{STATUS[a.status] || a.status}</span>
-                </div>
-              ))}
-            </div>
-          </>
-        );
-      }}
-    </Async>
-  );
-}
-
 export default function Executive() {
   const router = useRouter();
   const { filters, setFilter, reset, meta } = useFilters();
@@ -584,7 +530,7 @@ export default function Executive() {
                 </article>
                 <article className="cvx-card" style={{ '--k': 2 }}>
                   <div className="cvx-card-head"><h2>Action plan</h2><Link href="/priorities" className="more">All actions →</Link></div>
-                  <div className="cvx-card-body"><PlanCard /></div>
+                  <div className="cvx-card-body"><PlanList /></div>
                 </article>
               </section>
             </div>

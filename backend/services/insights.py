@@ -28,7 +28,8 @@ def priority_sites(f: Filters, limit=20, by="p"):
                         ELSE 'customer_side' END AS main_verdict
             FROM m_priority_sites s LEFT JOIN dim_site d USING (site_code)
             WHERE {where} AND s.n > 0
-            ORDER BY {'s.p_tnd' if by == 'tnd' else 's.p'} DESC NULLS LAST LIMIT ?""", params + [limit])
+            ORDER BY {'s.p_tnd DESC NULLS LAST, s.p DESC NULLS LAST' if by == 'tnd' else 's.p DESC NULLS LAST, s.p_tnd DESC NULLS LAST'},
+                     s.site_code LIMIT ?""", params + [limit])  # ties broken the same way every time: the top N never shuffles
         return {"rule": "P = N × G × (1 + Rec)",
                 "rec_note": "Rec = recurrence: share of the last 4 weeks the site was degraded (qos_site_week).",
                 "rows": rows}
