@@ -8,6 +8,8 @@ information dated before the contact". It is measured (+0.016) and kept as a lab
 own files. The default run does not use it. `--next-month-bss` adds the following month too (clearly later than
 the contact), and `--own-typed` the counts of the customer's own typed contacts (blank for test customers).
 All three exist to measure, on the hub, what such inputs are worth; none is the default.
+`--max` uses every source (BSS of the contact's month and the two after, what the customer does after the contact,
+the chain in both directions, the October churn answer of the T1 file): the variant that maximises the score.
 
 47,634 training contacts, mobile and Maxbox, about 110 codes. Metric: weighted F1 over codes.
 Validation is grouped by customer, because a customer is in train or in test, never both.
@@ -61,7 +63,7 @@ def code_of(s: pd.Series) -> pd.Series:
     return s.str.split("-").str[0].str.strip()
 
 
-def load_context(crowd: bool = False, same_month: bool = False, next_month: bool = False, own_typed: bool = False) -> pd.DataFrame:
+def load_context(crowd: bool = False, same_month: bool = False, next_month: bool = False, own_typed: bool = False, max_mode: bool = False) -> pd.DataFrame:
     df = pd.read_parquet(paths.FEATURES / "contact_context.parquet")
     df["second_zero"] = (pd.to_datetime(df["ts"]).dt.second == 0).astype(int)
     if crowd:
@@ -87,6 +89,43 @@ def load_context(crowd: bool = False, same_month: bool = False, next_month: bool
         typed = duckdb.sql("SELECT c.contact_id, " + ", ".join(f"a.{x}" for x in tcols)
                            + f" FROM c LEFT JOIN {F} a ON a.msisdn = c.msisdn AND a.mi = c.mi - c.bss_gap_months").df()
         df = df.merge(typed, on="contact_id", how="left")
+    if max_mode:
+        # Every remaining source, used after the organisers' message of 14 December ("everything is allowed").
+        import duckdb
+        cols = ["cs_suspended", "cs_active", "flag_30", "flag_facturation", "churn_now", "total_recharge", "total_usage_data", "offer_changed",
+                "contrat_change", "revenu_total", "total_bonus", "total_others", "total_option", "usage_voix", "at_risk", "total_in",
+                "outgoing_contacts", "incoming_messages", "total_rev_vas", "total_sos", "total_forfait", "n_contacts", "life_time"]
+        c = df[["contact_id", "msisdn", "mi", "es"]]
+        F = f"'{paths.FEATURES}/features_customer_month.parquet'"
+        sel, joins = [], []
+        for k, tag in ((0, "m0"), (1, "m1"), (2, "m2")):
+            sel += [f"b{k}.{x} AS {tag}_{x}" for x in cols] + [f"(b{k}.msisdn IS NOT NULL)::INT AS {tag}_in_bss"]
+            joins.append(f"LEFT JOIN {F} b{k} ON b{k}.msisdn = c.msisdn AND b{k}.mi = c.mi + {k}")
+        fut = duckdb.sql("SELECT c.contact_id, " + ", ".join(sel) + ", l.last_mi - c.mi AS months_to_last_bss_row, c.mi - l.first_mi AS months_from_first_bss_row"
+                         + " FROM c " + " ".join(joins) + f" LEFT JOIN (SELECT msisdn, max(mi) AS last_mi, min(mi) AS first_mi FROM {F} GROUP BY 1) l ON l.msisdn = c.msisdn").df()
+        for tag in ("m0", "m1", "m2"):
+            fut[f"{tag}_deactivated"] = ((fut[f"{tag}_cs_active"] == 0) & (fut[f"{tag}_cs_suspended"] == 0)).astype(float).where(fut[f"{tag}_in_bss"] == 1)
+        df = df.merge(fut, on="contact_id", how="left")
+        # what the same customer does after the contact (every contact of the complaint files, typed or not)
+        w = "PARTITION BY msisdn ORDER BY es"
+        a = df[["contact_id", "msisdn", "es", "in_task"]]
+        after = duckdb.sql(f"""
+          SELECT contact_id,
+            min(es) OVER ({w} ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) - es AS secs_to_next,
+            count(*) OVER ({w} RANGE BETWEEN 1 FOLLOWING AND 86400 FOLLOWING) AS after_1d,
+            count(*) OVER ({w} RANGE BETWEEN 1 FOLLOWING AND 604800 FOLLOWING) AS after_7d,
+            count(*) OVER ({w} RANGE BETWEEN 1 FOLLOWING AND 2592000 FOLLOWING) AS after_30d,
+            count(*) OVER ({w} ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) AS after_all,
+            sum(in_task) OVER ({w} ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) AS after_in_task,
+            sum(in_task) OVER ({w} RANGE BETWEEN 1 FOLLOWING AND 604800 FOLLOWING) AS after_in_task_7d,
+            count(*) OVER (PARTITION BY msisdn) AS contacts_total, sum(in_task) OVER (PARTITION BY msisdn) AS contacts_in_task_total,
+            count(*) OVER (PARTITION BY msisdn, (es // 86400)) AS contacts_same_day
+          FROM a""").df()
+        df = df.merge(after, on="contact_id", how="left")
+        t1 = pd.read_parquet(paths.SLIM / "task_churn_train.parquet")[["msisdn", "churn_oct"]].rename(columns={"churn_oct": "t1_churn_oct"})
+        df = df.merge(t1, on="msisdn", how="left")
+        t3 = set(pd.read_parquet(paths.SLIM / "task_qoe_customers.parquet")["msisdn"])
+        df["active_in_november_list"] = df["msisdn"].isin(t3).astype(int)
     for c in CONTACT_CATS:
         df[c] = df[c].astype("category")
     return df
@@ -161,14 +200,38 @@ def forward_filter(frame: pd.DataFrame, proba: np.ndarray, T: np.ndarray, pi: np
     return out
 
 
+def two_way_filter(frame: pd.DataFrame, proba: np.ndarray, T: np.ndarray, pi: np.ndarray, tau: float) -> np.ndarray:
+    """Forward and backward over the customer's contacts: each contact is read with the ones before AND after it.
+
+    Uses later contacts, so it is only for the `--max` variant. Still predictions only, never a label of the customer.
+    """
+    order, first, bucket = chain_order(frame)
+    n, K = proba.shape
+    e = (proba[order] / pi) ** tau
+    alpha = np.zeros((n, K))
+    for i in range(n):
+        a = proba[order[i]].copy() if first[i] else e[i] * (alpha[i - 1] @ T[bucket[i]])
+        alpha[i] = a / a.sum()
+    beta = np.ones((n, K))
+    for i in range(n - 2, -1, -1):
+        if not first[i + 1]:                      # contact i + 1 belongs to the same customer
+            b = T[bucket[i + 1]] @ (e[i + 1] * beta[i + 1])
+            beta[i] = b / b.sum()
+    post = alpha * beta
+    post /= post.sum(1, keepdims=True)
+    out = np.zeros_like(proba)
+    out[order] = post
+    return out
+
+
 def main(argv: list[str]) -> None:
     t0 = time.time()
     fast = "--fast" in argv
     seeds = (7, 11, 23, 31, 47)[: int(argv[argv.index("--seeds") + 1]) if "--seeds" in argv else 1]
-    variant = ("_same_next_month" if "--next-month-bss" in argv else "_same_month" if "--same-month-bss" in argv
+    variant = ("_max" if "--max" in argv else "_same_next_month" if "--next-month-bss" in argv else "_same_month" if "--same-month-bss" in argv
                else "_own_typed" if "--own-typed" in argv else "")
     ctx = load_context(crowd="--crowd" in argv, same_month="--same-month-bss" in argv, next_month="--next-month-bss" in argv,
-                       own_typed="--own-typed" in argv)
+                       own_typed="--own-typed" in argv, max_mode="--max" in argv)
     train = pd.read_parquet(paths.SLIM / "task_typology_train.parquet")
     test = pd.read_parquet(paths.SLIM / "task_typology_test.parquet")
     train["code"] = code_of(train["typologie"])
@@ -210,7 +273,7 @@ def main(argv: list[str]) -> None:
         for a, b in folds:
             T, pi = transition_tables(tr, y, a, K, lam)
             fb = tr.iloc[b].reset_index(drop=True)
-            o[b] = forward_filter(fb, oof1[b], T, pi, tau)
+            o[b] = (two_way_filter if variant == "_max" else forward_filter)(fb, oof1[b], T, pi, tau)
         _, s2 = tune_scaling(o, y, rare, passes=1)
         print(f"  filter lam={lam} tau={tau}: raw={wf1(y, o.argmax(1)):.4f} tuned={s2:.4f}", flush=True)
         if best is None or s2 > best[0]:
@@ -232,7 +295,7 @@ def main(argv: list[str]) -> None:
     use2 = n2_f1 > n1_f1 + 0.001
     if use2:
         T, pi = transition_tables(tr, y, np.arange(len(tr)), K, lam)
-        p_te, oof, w, f1_nested = forward_filter(te, p1_te, T, pi, tau), oof2, w2, n2_f1
+        p_te, oof, w, f1_nested = (two_way_filter if variant == "_max" else forward_filter)(te, p1_te, T, pi, tau), oof2, w2, n2_f1
     else:
         p_te, oof, w, f1_nested = p1_te, oof1, w1, n1_f1
     pred = (oof * w).argmax(1)
