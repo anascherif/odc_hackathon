@@ -230,6 +230,27 @@ public score, which for T3 is currently a probe and not a formula.
   sessions that deliver nothing, evening share, call failures for mobile lines, device). Dated after most contacts, used
   as a stable description of the line. Audit 0.508. One seed: 0.4139 / 0.4174 (stage 1 / with the chain) against
   0.4124 / 0.4115 (three seeds without: 0.4110 / 0.4137). 74 % of contacts belong to a customer seen in SmartCare.
+- **PROVEN OFFLINE, from the independent review of the pipeline** No bug that costs score was found (joins, chain, fold
+  alignment and the test path are consistent). The gap was unused information:
+  the customer's sessions (above) and two label-free groups built from all 118,504 contacts (`models/typology/sequence.py`):
+  position in the customer's sequence of contacts (is the next contact in the task, time to the next and previous contact
+  in and out of the task, contacts within one minute to seven days on both sides, customer totals) and site mentions on
+  the customer's OTHER contacts (a Maxbox customer with a mention anywhere: slowness 38 to 40 % against 23 %).
+  Audits 0.487 (sequence), 0.500 (site mentions), 0.496 (both). Reviewer's end-to-end check, same folds, tuned on other
+  folds, with the chain: 0.4137 to 0.4226 (stage 1 0.4110 to 0.4195; log-loss 1.7906 to 1.7622; raw F1 up on all five folds).
+  Split measured on a small model over the saved predictions: sessions 0.4125 to 0.4180, then sequence and site mentions
+  0.4180 to 0.4216.
+- **DEAD END (review)** No change in log-loss: continuous time, a flag for T1-test customers alone, the remaining BSS
+  measures and recency columns, voice records for mobile, a learned chain over neighbours' probabilities (0.4134 against
+  0.4148 for the existing chain), code mix of other customers strictly nested by site / point of sale / product x day
+  (0.4149 against 0.4125 for five of them together), other grids or per-product class multipliers.
+- **FACT (review)** One file's public score moves by 0.008 to 0.0115 by chance; two of our files that agree on 87 to 92 %
+  of contacts differ by 0.003 to 0.005 by chance. Choose the T2 final on validation.
+- **OPEN, label format** Training labels are `CODE-label` except the cancellation codes RES771 to RES774, written
+  `RES773 - Résilliation` (space before the dash, 2.8 % of training contacts). The sample file holds the bare code. If the
+  scorer cuts at the dash without trimming, our RES77x answers can never match (119 rows in `t2_blend`). Test file
+  `t2_blend_codetest.csv`: `t2_blend` with only those 119 labels replaced by the bare code; any change of the public
+  score against 0.4206 tells which format the scorer wants.
 - **STATE** Best T2 files on the hub: `t2_blend` 0.4206, `t2_max2` 0.4204. The Conquerors reached 0.4352 on 14 December;
   nothing we measured explains a lead of that size.
 - **FROM THE LITERATURE** Class-wise reweighting of probabilities is the consistent decision rule for F-type metrics
