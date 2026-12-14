@@ -1,36 +1,24 @@
-import { useRef } from 'react';
-import { motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 
 /**
- * NetVision mark: Orange's square, with an eye whose pupil is a sensor (a ring and a dot): vision of the network.
- * Hover: the eye blinks once and the pupil follows the pointer inside the eye. Reduced motion keeps it still.
+ * NetVision mark: Orange's square, an "N" drawn as one stroke whose right stem rises higher than the left
+ * (a signal getting stronger), and a dot above it: the live pulse of "CX Pulse".
+ * Hover: the N retraces itself and the dot sends out one ring. Reduced motion keeps it still.
  */
+const N = 'M10.2 24.6V13.6l13.6 11V14.2';
+
 export default function LogoMark({ size = 34 }) {
   const still = useReducedMotion();
-  const ref = useRef(null);
-  const mx = useMotionValue(0);
-  const my = useMotionValue(0);
-  const px = useSpring(mx, { stiffness: 300, damping: 24 });
-  const py = useSpring(my, { stiffness: 300, damping: 24 });
-  const look = (e) => {
-    if (still || !ref.current) return;
-    const b = ref.current.getBoundingClientRect();
-    mx.set(Math.max(-1, Math.min(1, (e.clientX - (b.left + b.width / 2)) / (b.width / 2))) * 2.6);
-    my.set(Math.max(-1, Math.min(1, (e.clientY - (b.top + b.height / 2)) / (b.height / 2))) * 1.4);
-  };
-  const rest = () => { mx.set(0); my.set(0); };
+  const v = (hover) => (still ? {} : { rest: {}, hover });
   return (
-    <motion.svg ref={ref} width={size} height={size} viewBox="0 0 34 34" aria-hidden="true" className="nv-mark"
-      initial="rest" animate="rest" whileHover="hover" onPointerMove={look} onPointerLeave={rest}>
+    <motion.svg width={size} height={size} viewBox="0 0 34 34" aria-hidden="true" className="nv-mark" initial="rest" animate="rest" whileHover="hover">
       <rect width="34" height="34" rx="9" fill="#ff7900" />
-      <motion.g variants={still ? {} : { rest: { scaleY: 1 }, hover: { scaleY: [1, 0.08, 1], transition: { duration: 0.32, times: [0, 0.45, 1], ease: 'easeInOut' } } }}
-        style={{ transformOrigin: '17px 17px', transformBox: 'view-box' }}>
-        <path d="M6.2 17c2.9-4.6 6.5-6.9 10.8-6.9S24.9 12.4 27.8 17c-2.9 4.6-6.5 6.9-10.8 6.9S9.1 21.6 6.2 17z" fill="none" stroke="#000" strokeWidth="2.1" strokeLinejoin="round" />
-        <motion.g style={{ x: px, y: py }}>
-          <circle cx="17" cy="17" r="3.6" fill="none" stroke="#000" strokeWidth="2" />
-          <circle cx="17" cy="17" r="1.15" fill="#000" />
-        </motion.g>
-      </motion.g>
+      <motion.path d={N} fill="none" stroke="#000" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"
+        variants={v({ pathLength: [1, 0, 1], transition: { duration: 0.7, times: [0, 0.01, 1], ease: [0.65, 0, 0.35, 1] } })} />
+      <motion.circle cx="23.8" cy="8.6" r="5" fill="none" stroke="#000" strokeWidth="1.2" initial={{ opacity: 0, scale: 0.42 }}
+        variants={v({ opacity: [0, 0.7, 0], scale: [0.42, 0.42, 1.3], transition: { duration: 0.8, delay: 0.4, times: [0, 0.06, 1], ease: 'easeOut' } })} />
+      <motion.circle cx="23.8" cy="8.6" r="2.1" fill="#000"
+        variants={v({ scale: [1, 1.35, 1], transition: { duration: 0.4, delay: 0.45 } })} />
     </motion.svg>
   );
 }
