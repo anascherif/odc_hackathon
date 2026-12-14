@@ -126,11 +126,11 @@ def main() -> None:
              avg((qos < 65)::INT) AS site_bad_day_share
       FROM '{paths.mart("qos_site_day")}' WHERE date >= DATE '2026-11-01' GROUP BY 1""")
     # BSS state of the customer in October (the last month we have), for the variants that use it
-    BSS = ["at_risk", "flag_30", "flag_facturation", "churn_now", "cs_suspended", "outgoing_contacts", "incoming_messages", "total_recharge_ratio3",
-           "ms_active", "active_months_3", "churn_events_so_far", "total_in", "data_vs_max6", "total_usage_data", "churn_lag1", "churn_lag2",
-           "n_contacts_3", "pdv_churn_rate_others_6", "months_since_churn", "flag_fact_lag2", "usage_voix", "total_recharge"]
+    F = f"'{paths.FEATURES}/features_customer_month.parquet'"
+    skip = {"msisdn", "as_of", "mi", "label_next"}
+    BSS = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {F}").fetchall() if r[0] not in skip and r[1] != "VARCHAR"]
     bss_sel = ", ".join(f"f.{c} AS bss_{c}" for c in BSS)
-    con.execute(f"CREATE TEMP TABLE bs AS SELECT f.msisdn, {bss_sel} FROM '{paths.FEATURES}/features_customer_month.parquet' f WHERE f.as_of = 202610")
+    con.execute(f"CREATE TEMP TABLE bs AS SELECT f.msisdn, {bss_sel} FROM {F} f WHERE f.as_of = 202610")
     out = paths.FEATURES / "qoe_params.parquet"
     con.execute(f"""
       COPY (

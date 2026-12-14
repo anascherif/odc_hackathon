@@ -80,6 +80,10 @@ def score(params: pd.DataFrame, cfg: dict, like_for_like: bool = False) -> pd.Da
         band_c = params.groupby("product")["calls"].transform(lambda v: pd.qcut(v.rank(method="first"), L["call_bands"], labels=False) if v.notna().sum() > L["call_bands"] else np.nan).fillna(-1)
         out["usage_band"] = band_d.astype(int).astype(str) + "_" + band_c.astype(int).astype(str)
         out["score"] = 100 * out.groupby(["product", "usage_band"])["score_absolute"].rank(pct=True)
+    if cfg.get("product_stretch"):
+        # the spread around 50 may differ by product: wider where the parameters separate customers better
+        k = out["product"].map(cfg["product_stretch"]).fillna(1.0)
+        out["score"] = 50 + k * (out["score"] - 50)
     out["score"] = out["score"].fillna(cfg["neutral_score"]).clip(0, 100).round(2)
     return out
 
