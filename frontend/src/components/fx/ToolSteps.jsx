@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { CopyStateIcon, WorkIcon } from '@/components/ui/StateIcons';
 
 // 21st "Tool Call Card" / "Tool Call" pattern: one row per tool the assistant ran, its inputs, time,
 // outcome and the evidence behind it; a failure opens itself. Rebuilt on our tokens and icons.
@@ -30,7 +31,7 @@ function Copy({ text, label }) {
   return (
     <button type="button" className="nv-ts-copy" aria-label={done ? 'Copied' : `Copy ${label}`} title={done ? 'Copied' : 'Copy'}
       onClick={async () => { try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1300); } catch (e) { /* no clipboard */ } }}>
-      <span className="icon">{done ? 'check' : 'content_copy'}</span>
+      <CopyStateIcon copied={done} size={14} />
     </button>
   );
 }
@@ -84,7 +85,7 @@ export default function ToolSteps({ trace = [], proof = [], names = {}, running 
   if (running) {
     return (
       <div className="nv-tsg running" role="status" aria-live="polite">
-        <div className="nv-tsg-head"><span className="nv-ts-spin" aria-hidden="true" /><span className="nv-shine" data-text="Using the data tools…">Using the data tools…</span></div>
+        <div className="nv-tsg-head"><span className="nv-tsg-state"><WorkIcon /></span><span className="nv-shine" data-text="Using the data tools…">Using the data tools…</span></div>
       </div>
     );
   }
@@ -95,9 +96,7 @@ export default function ToolSteps({ trace = [], proof = [], names = {}, running 
   return (
     <div className="nv-tsg" data-open={open || undefined}>
       <button type="button" className="nv-tsg-head" aria-expanded={open} aria-controls={`${id}l`} onClick={() => setOpen(!open)}>
-        <span className="nv-tsg-stack" aria-hidden="true">
-          {trace.slice(-3).map((t, i) => <span key={i} className="nv-ts-icon"><span className="icon">{ICON[t.tool] || 'build'}</span></span>)}
-        </span>
+        <span className={`nv-tsg-state${failed ? ' ko' : ''}`} aria-hidden="true"><WorkIcon done failed={failed === trace.length} /></span>
         <span className="nv-tsg-title">
           Used {trace.length} tool{trace.length === 1 ? '' : 's'}
           {failed > 0 && <span className="ko"> · {failed} failed</span>}
