@@ -9,7 +9,7 @@ import { CustomersSkeleton } from '@/components/ui/Skeleton';
 import CustomerDetail from '@/components/panels/CustomerDetail';
 import ExportDialog from '@/components/ui/ExportDialog';
 import { useToast } from '@/components/ui/Toast';
-import { FAMILY, customerTags, money, shortDate } from '@/components/crm/customer';
+import { FAMILY, customerTags, money, segmentName, shortDate } from '@/components/crm/customer';
 import { Avatar, Checkbox, FilterMenu, Icon, SegmentBar, SlidingNumber, Sparkline, Tag, avatarFor, ownerAvatar } from '@/components/crm/Crm';
 
 const SORTS = [['priority', 'Money at risk'], ['score', 'Lowest score'], ['churn', 'Most likely to leave'], ['value', 'Highest value']];
@@ -21,7 +21,7 @@ const LINES = [['', 'All lines'], ['mobile', 'Mobile'], ['maxbox', 'Maxbox']];
 const SHORT = { high_value_device: 'High value, device problem', half_speed: 'Under half their speed', score_drop: 'Score fell 15+',
   bad_start: 'New, bad start', silent: 'Unhappy but silent' };
 const PAGE = 50;
-const SCOPE_KEYS = ['region', 'district', 'gov', 'deleg', 'imada', 'site', 'q'];
+const SCOPE_KEYS = ['region', 'district', 'gov', 'deleg', 'imada', 'site', 'q', 'segment'];
 const COLUMNS = [
   ['name', 'Customers', ''], ['plan', 'Plan & Segment', ''], ['owner', 'Problem Owner', ''], ['contacts', 'Contacts', 'end'],
   ['money', 'Money at Risk', 'end'], ['score', 'Score', 'end'], ['churn', 'Churn Risk', 'end'], ['trend', 'Behaviour Trend', 'center'],
@@ -167,8 +167,8 @@ export default function Customers() {
             <FilterMenu label="Score" value={below} options={SCORES} onChange={(v) => nav({ below: v, page: undefined })} />
             <FilterMenu label="Line" value={filters.product || ''} options={LINES} onChange={(v) => { setFilter('product', v); nav({ page: undefined }); }} />
             {Object.keys(scope).length > 0 && (
-              <span className="crm-chip"><span className="icon">location_on</span>{label || Object.values(scope).join(' · ')}
-                <button type="button" aria-label="Remove the place" onClick={() => nav({ region: undefined, district: undefined, gov: undefined, deleg: undefined, imada: undefined, site: undefined, q: undefined, label: undefined, page: undefined })}><Icon name="x" /></button></span>
+              <span className="crm-chip"><span className="icon">location_on</span>{label || Object.entries(scope).map(([k, x]) => (k === 'segment' ? `${x.slice(0, 2)} ${segmentName(x)}` : x)).join(' · ')}
+                <button type="button" aria-label="Remove the place" onClick={() => nav({ region: undefined, district: undefined, gov: undefined, deleg: undefined, imada: undefined, site: undefined, q: undefined, segment: undefined, label: undefined, page: undefined })}><Icon name="x" /></button></span>
             )}
             {Object.keys(agentScope).length > 0 && (
               <span className="crm-chip" title="Set by the assistant"><span className="icon">auto_awesome</span>

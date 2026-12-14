@@ -22,10 +22,13 @@ AUDIT_FILE = ROOT / "data" / "audit" / "audit.jsonl"
 # Tables the app reads. Missing ones are reported by /api/health, not fatal.
 TABLES = ["customer_scores", "dim_site", "kpi_site", "complaints", "timeline_national"]
 # Real marts (docs/data_tables.md, ai branch) the real-mode adapter also exposes as m_<name>.
+# QoE parameters (M3): what each usage score is made of, 0 to 100
+QOE_DIMS = ["data_throughput", "data_latency", "data_reliability", "data_continuity", "video_throughput", "video_no_stall",
+            "voice_setup", "voice_delay", "voice_no_drop", "access_availability", "access_stability"]
 REAL_EXTRA = ["priority_sites", "site_quadrant", "silent_sufferers", "complaint_check", "device_effects",
               "qos_site_week", "qos_site_day", "churn_scores", "forecast_site_day", "quality_report",
               "complaint_flags", "complaint_kpi_month", "event_effects", "trajectories", "bad_starts", "timeline_national", "cx_kpi_pred",
-              "inv_cells", "incidents", "incidents_sites", "forecast_backtest_site", "behaviour_month"]
+              "inv_cells", "incidents", "incidents_sites", "forecast_backtest_site", "behaviour_month", "segment_risk"]
 
 _con = None
 _lock = threading.Lock()
@@ -140,7 +143,8 @@ def _real_views(con, d):
                    s.contacts_3::BIGINT AS complaints_3m,
                    {'s.promise_gap' if _has_col(f('customer_scores'), 'promise_gap', con) else 'NULL::DOUBLE'} AS promise_gap,
                    (s.is_new = 1) AS is_new,
-                   s.qoe_voice, s.qoe_data, s.qoe_video, s.qoe_access, s.grid_label AS grid_label_raw
+                   s.qoe_voice, s.qoe_data, s.qoe_video, s.qoe_access, s.grid_label AS grid_label_raw,
+                   {', '.join((f's.{k}' if _has_col(f('customer_scores'), k, con) else f'NULL::DOUBLE AS {k}') for k in QOE_DIMS)}
             FROM {f('customer_scores')} s
             LEFT JOIN dim_site d ON d.site_code = s.site_code
             {opt('triage', f"LEFT JOIN {f('triage')} t ON t.msisdn = s.msisdn")}

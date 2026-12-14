@@ -7,7 +7,7 @@ import { Async } from '@/components/ui/States';
 import { PanelSkeleton } from '@/components/ui/Skeleton';
 import ActionDialog from '@/components/ui/ActionDialog';
 import { Avatar, Icon, Section, SegmentBar, Sheet, Sparkline, Tag, avatarFor, ownerAvatar } from '@/components/crm/Crm';
-import { customerTags, money, segmentName } from '@/components/crm/customer';
+import { FAMILY, customerTags, money, segmentName } from '@/components/crm/customer';
 
 const USAGES = {
   mobile: [['voice', 'Voice', 'call', 30], ['data', 'Data', 'swap_vert', 50], ['video', 'Video', 'smart_display', 20]],
@@ -18,6 +18,13 @@ const FEATURES = {
   flag_facturation: 'Billing issue flag', data_vs_max6: 'Data use vs its 6-month peak', life_time: 'Months as a customer',
   total_usage_data: 'Data volume', contract_status: 'Contract status', total_in: 'Incoming traffic', total_in_mean6: 'Incoming traffic, 6-month mean',
   incoming_contacts: 'Contacts to customer care', total_usage_data_ratio3: 'Data use vs 3 months before', total_contacts: 'All contacts', flag_30: '30-day inactivity flag', at_risk: 'At-risk line',
+};
+// QoE parameters (M3), 0 to 100, by the usage they belong to
+const QOE_DIMS = {
+  data: [['data_throughput', 'Data speed'], ['data_latency', 'Data latency'], ['data_reliability', 'Data reliability'], ['data_continuity', '4G continuity']],
+  video: [['video_throughput', 'Video speed'], ['video_no_stall', 'Video without stalls']],
+  voice: [['voice_setup', 'Call setup success'], ['voice_delay', 'Call setup time'], ['voice_no_drop', 'Calls not dropped']],
+  access: [['access_availability', 'Box availability'], ['access_stability', 'Box stability']],
 };
 const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const STAGE_TONES = ['danger', 'warning', 'success'];
@@ -100,6 +107,10 @@ function Card({ title, text, who, when, right, customer }) {
 
 function Cards({ c, segments }) {
   const v = c.verdict ? VERDICTS[c.verdict] || VERDICTS.undetermined : null;
+  const nc = c.next_contact;
+  const pct = (x) => `${Math.round(x * 100)} %`;
+  const dims = USAGES[c.product === 'maxbox' ? 'maxbox' : 'mobile'].flatMap(([u]) => QOE_DIMS[u])
+    .filter(([k]) => isNum(c[k])).sort((a, b) => c[a[0]] - c[b[0]]);
   const seg = segments?.find((x) => x.id === c.segment);
   const p = c.priority;
   const reasons = c.churn_reasons || [];
@@ -109,6 +120,14 @@ function Cards({ c, segments }) {
         customer={c.customer_ref} who={v.owner === '—' ? 'Nobody yet' : v.owner} when="Probable, not proven" right={c.action || 'No action proposed'} />}
       <Card title={`${money(p.p_tnd)} TND at risk`} text={`${money(p.value_12m)} TND a year × ${isNum(c.churn_p) ? Math.round(c.churn_p * 100) : '—'} % chance to leave × (1 + gravity ${p.gravity}).`}
         when={c.value_is_assumed ? 'Assumed price' : 'Over 12 months'} right={`Churn risk ${isNum(c.churn_p) ? Math.round(c.churn_p * 100) : '—'} %`} />
+      {nc && (nc.likely || isNum(nc.technical_risk)) && <Card title={nc.likely ? `Likely next contact: ${(FAMILY[nc.likely] || nc.likely).toLowerCase()}` : 'No contact on record'}
+        text={[
+          nc.past.length ? `Past contacts: ${nc.past.map((x) => `${x.n} ${(FAMILY[x.family] || x.family).toLowerCase()}${x.predicted ? ` (${x.predicted} predicted by T2)` : ''}`).join(', ')}.` : 'No classified contact yet.',
+          isNum(nc.technical_risk) ? `Customers in segment ${String(nc.segment).slice(0, 2)} have a ${pct(nc.technical_risk)} chance of a technical contact next month.` : '',
+        ].join(' ')}
+        when={nc.past.length ? 'From past contacts' : 'From the segment model'} right={isNum(nc.technical_risk) ? `Technical ${pct(nc.technical_risk)}` : null} />}
+      {dims.length > 0 && <Card title="What pulls the QoE down" text={dims.slice(0, 3).map(([k, l]) => `${l} ${r0(c[k])}`).join(' · ')}
+        when="Lowest QoE parameters, 0 to 100" right={`QoE ${r0(c.qoe)}`} />}
       {seg && <Card title={segmentName(c.segment)} text={seg.who} when={`${c.segment.slice(0, 2)} of S1 to S8`} right={seg.action} />}
       {reasons.length > 0 && <Card title="Why the churn model flags this line" text={reasons.map((r) => `${FEATURES[r.feature] || r.feature.replace(/_/g, ' ')} +${r.push.toFixed(2)}`).join(' · ')}
         when="What the model reacts to, not a cause" />}

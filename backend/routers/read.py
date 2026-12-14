@@ -197,6 +197,18 @@ def priority_customers(f: Filters = Depends(filters), limit: int = Query(50, ge=
     return res
 
 
+@router.get("/priorities/segments")
+def priority_segments(f: Filters = Depends(filters)):
+    """Which segment to target: the M5 segments with their numbers and their action."""
+    names = {s["id"]: s for s in _segments()}
+    rows = customers.segments_to_target(f)
+    for r in rows:
+        s = names.get(r["segment"], {})
+        r.update(name=s.get("name") or r["segment"], who=s.get("who"), action=s.get("action"))
+    return {"rows": rows, "rule": "Ranked by money at risk = sum over the segment of value over 12 months × churn probability × (1 + gravity)",
+            "source": "customer_scores, segment_risk (M5), config/ai/segments.yaml"}
+
+
 @router.get("/quadrant")
 def quadrant(f: Filters = Depends(filters)):
     return insights.quadrant(f)

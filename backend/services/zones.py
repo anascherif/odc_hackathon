@@ -131,9 +131,15 @@ def _site_layers(level, rows):
             GROUP BY 1, 2"""):
             r["incidents_per_site"] = round(r["incidents"] / r["sites"], 2) if r["sites"] else None
             extra.setdefault(r["id"], {}).update(r)
+    if DATA_MODE == "real" and "kpi_site" in available_tables():  # radio KPIs of the zone's 4G sites, means over the KPI window
+        for r in query(f"""SELECT {key} AS id, round(avg(k.m_dl_prb_load_pct), 1) AS prb_load, round(avg(k.m_dl_user_thr_mbps), 1) AS dl_thr_mbps,
+                                  round(avg(k.m_drop_rate_pct), 2) AS drop_rate
+                           FROM kpi_site k JOIN dim_site d USING (site_code) GROUP BY 1"""):
+            extra.setdefault(r["id"], {}).update(r)
     for r in rows:
         e = extra.get(r["id"], {})
-        for k in ("forecast_p50", "forecast_p10_min", "share_5g", "incidents", "incidents_per_site", "incident_min", "incidents_major"):
+        for k in ("forecast_p50", "forecast_p10_min", "share_5g", "incidents", "incidents_per_site", "incident_min", "incidents_major",
+                  "prb_load", "dl_thr_mbps", "drop_rate"):
             r[k] = e.get(k)
 
 

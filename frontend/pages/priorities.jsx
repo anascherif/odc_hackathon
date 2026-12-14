@@ -23,6 +23,7 @@ export default function Priorities() {
   const [list, setList] = useState('sites');
   const sites = useApi('/priorities/sites', { ...filters, limit: 30, by: rank });
   const custs = useApi(list === 'customers' ? '/customers' : null, { ...filters, sort: 'priority', score_max: 65, limit: 15 });
+  const segs = useApi(list === 'segments' ? '/priorities/segments' : null, filters);
   const quad = useApi('/quadrant', filters);
   const router = useRouter();
   const { site = null, tab = 'twin' } = router.query;
@@ -52,6 +53,14 @@ export default function Priorities() {
     { key: 'verdict', label: 'Problem and next step', render: (r) => <><VerdictChip verdict={r.verdict} /><div className="caption">{r.action}</div></> },
     { key: 'priority_tnd', label: 'Money at risk', num: true, render: (r) => <><strong>{tnd(r.priority_tnd)}</strong><div className="caption">{prob(r.churn_p)} may leave</div></> },
   ];
+  const segCols = [
+    { key: 'segment', label: 'Segment', render: (r) => <><strong>{r.segment.slice(0, 2)} · {r.name}</strong><div className="caption" title={r.who}>{r.action}</div></> },
+    { key: 'customers', label: 'Customers', num: true, render: (r) => <><strong>{num(r.customers)}</strong><div className="caption">{num(r.measured)} measured</div></> },
+    { key: 'share_below_65', label: 'Below 65', num: true, render: (r) => (r.share_below_65 == null ? 'n.e.' : `${r.share_below_65.toFixed(1)} %`) },
+    { key: 'technical_risk', label: 'Technical contact next month', num: true, render: (r) => (r.technical_risk == null ? '—' : prob(r.technical_risk)) },
+    { key: 'churn_expected', label: 'Expected churners', num: true, render: (r) => num(r.churn_expected) },
+    { key: 'priority_tnd', label: 'Money at risk', num: true, render: (r) => <strong>{tnd(r.priority_tnd)}</strong> },
+  ];
 
   return (
     <Layout title="Priorities" side={site && (
@@ -74,7 +83,7 @@ export default function Priorities() {
             <h2>
               <span className="icon">build</span>Fix first
               <div className="ms-auto d-flex gap-2">
-                <Segmented label="List" value={list} onChange={setList} options={[['sites', 'Sites'], ['customers', 'Customers']]} />
+                <Segmented label="List" value={list} onChange={setList} options={[['sites', 'Sites'], ['customers', 'Customers'], ['segments', 'Segments']]} />
                 {list === 'sites' && <Segmented label="Rank by" value={rank} onChange={setRank} options={[['p', 'Most impact'], ['tnd', 'Most money at risk']]} />}
               </div>
             </h2>
@@ -108,6 +117,19 @@ export default function Priorities() {
                         : <Empty>No ranked site matches {[cause && VERDICTS[cause]?.label.toLowerCase(), region && `“${QUADRANTS[region]}”`].filter(Boolean).join(' and ')}.</Empty>;
                     })()}
                     <div className="caption mt-2">Open a site to compare its fixes in the digital twin <span className="nv-keys-inline"><kbd className="nv-kbd">↑</kbd><kbd className="nv-kbd">↓</kbd> move <kbd className="nv-kbd">↵</kbd> open</span></div>
+                  </>
+                )}
+              </Async>
+            ) : list === 'segments' ? (
+              <Async q={segs} skeleton={<PriorityCustomersSkeleton />}>
+                {(d) => (
+                  <>
+                    <div className="nv-sum">
+                      <span>Segments to target, the most money at risk first</span>
+                      <How label="How is this ranked?" className="ms-auto"><p>{d.rule}. Segments come from the M5 model: they rank the chance of a technical contact next month, from the customer's contact history and line activity. Source: {d.source}.</p></How>
+                    </div>
+                    <SortTable columns={segCols} rows={d.rows} rowKey={(r) => r.segment} onRow={(r) => router.push(`/customers?segment=${r.segment}`)} />
+                    <div className="caption mt-2">Open a segment to see its customers in the target list</div>
                   </>
                 )}
               </Async>

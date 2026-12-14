@@ -2,7 +2,7 @@ import { isNum } from '@/lib/format';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
 export const FAMILY = { technical: 'Technical', technique: 'Technical', commercial: 'Commercial', commerciale: 'Commercial',
-  cancellation: 'Cancellation', resiliation: 'Cancellation', other: 'Other', autre: 'Other', unclassified: 'Not classified', untyped: 'Not classified' };
+  cancellation: 'Cancellation', resiliation: 'Cancellation', termination: 'Cancellation', other: 'Other', autre: 'Other', unclassified: 'Not classified', untyped: 'Not classified' };
 
 export const money = (v) => (isNum(v) ? Math.round(v).toLocaleString('en-US') : '—');
 export const shortDate = (s) => { const d = new Date(`${s}T00:00:00`); return Number.isNaN(d.getTime()) ? s : `${MONTHS[d.getMonth()]} ${d.getDate()}`; };

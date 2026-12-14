@@ -29,6 +29,8 @@ export const METRICS = [
   { id: 'tech', hint: '% of sites', group: 'Network', label: '5G coverage', field: 'share_5g', ranked: true, higherIsBetter: true, unit: ' %', title: 'Sites with 5G' },
   { id: 'typology', hint: '% technical', group: 'Customers', label: 'Contact types (T2)', field: 'technical_share', ranked: true, unit: ' %', title: 'Technical share of typed contacts' },
   { id: 'incidents', hint: 'per site', group: 'Network', label: 'Incidents', field: 'incidents_per_site', ranked: true, unit: '', title: 'Network incidents per site, 2026' },
+  { id: 'prb', hint: '% load', group: 'Network', label: 'Radio load (PRB)', field: 'prb_load', ranked: true, unit: ' %', title: 'Downlink PRB load of the 4G sites, radio KPI' },
+  { id: 'thr', hint: 'Mbps', group: 'Network', label: 'User throughput', field: 'dl_thr_mbps', ranked: true, higherIsBetter: true, unit: ' Mbps', title: 'Downlink user throughput of the 4G sites, radio KPI' },
 ];
 const MAIN_METRICS = ['share', 'score', 'qoe', 'qos'];
 const RANK_COLOURS = ['#4caf50', '#ffd54f', '#ff9100', '#ef5350'];

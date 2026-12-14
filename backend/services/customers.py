@@ -61,6 +61,46 @@ def _row_history(rows):
         r["last_contact"] = {"date": str(c["at"])[:10], "family": c["family"]} if c else None
 
 
+FAMILIES = {"technique": "technical", "commerciale": "commercial", "resiliation": "termination", "autre": "other"}
+
+
+def _next_contact(msisdn, segment):
+    """The likely reason for the customer's next contact, from what we computed: the M5 segment's chance of a
+    technical contact next month, and the customer's own past contacts by family, typed by the organisers or
+    predicted by our T2 model (no complaint text is read)."""
+    risk = None
+    if "m_segment_risk" in available_tables():
+        r = query_one("SELECT risk FROM m_segment_risk WHERE msisdn = ?", [msisdn])
+        risk = r and r["risk"]
+    mix = query("""SELECT family, label_source AS source, count(*) AS n FROM complaints
+                   WHERE msisdn = ? AND family <> 'unclassified' GROUP BY 1, 2""", [msisdn])
+    by = {}
+    for m in mix:
+        f = FAMILIES.get(m["family"], m["family"])
+        d = by.setdefault(f, {"family": f, "n": 0, "typed": 0, "predicted": 0})
+        d["n"] += m["n"]
+        d["predicted" if m["source"] and "model" in m["source"] else "typed"] += m["n"]
+    past = sorted(by.values(), key=lambda d: -d["n"])
+    likely = past[0]["family"] if past else ("technical" if risk is not None and risk >= 0.5 else None)
+    return {"likely": likely, "technical_risk": risk, "segment": segment, "past": past,
+            "basis": "own past contacts by family (typed, or predicted by the T2 model)" if past
+                     else "M5 segment risk of a technical contact next month" if risk is not None else None}
+
+
+def segments_to_target(f: Filters):
+    """M5 segments ranked by money at risk, with the figures that justify targeting one: size, unhappy share,
+    expected churners, chance of a technical contact next month, and the segment's action."""
+    where, params = f.where("segment IS NOT NULL")
+    risk = ("(SELECT avg(r.risk) FROM m_segment_risk r WHERE r.segment = s.segment)"
+            if "m_segment_risk" in available_tables() else "NULL")
+    return query(f"""SELECT segment, count(*) AS customers, sum(state = 'measured')::INT AS measured,
+                            round(100.0 * sum(state = 'measured' AND global < 65) / nullif(sum(state = 'measured'), 0), 1) AS share_below_65,
+                            round(avg(global) FILTER (WHERE state = 'measured'), 1) AS mean_score,
+                            round(sum(churn_p), 0) AS churn_expected, round(sum(priority_tnd), 0) AS priority_tnd,
+                            round(sum(value_month) * 12, 0) AS value_12m, {risk} AS technical_risk
+                     FROM customer_scores s WHERE {where} GROUP BY segment ORDER BY priority_tnd DESC NULLS LAST""", params)
+
+
 def _peer_mean(sql, params):
     r = query_one(sql, params)
     return {"mean_qoe": r["m"] and round(r["m"], 1), "n": r["n"]}
@@ -80,6 +120,7 @@ def card(ref):
     hist = {"msisdn": msisdn}
     _row_history([hist])
     c["trend"] = hist["trend"]
+    c["next_contact"] = _next_contact(msisdn, c.get("segment"))
     # Churn model explanation (M2): top features pushing this customer's risk up. Not a cause.
     try:
         c["churn_reasons"] = json.loads(c.get("churn_reasons") or "[]")
