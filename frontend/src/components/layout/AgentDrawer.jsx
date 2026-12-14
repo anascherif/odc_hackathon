@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { MotionConfig, motion } from 'motion/react';
 import { useRouter } from 'next/router';
 import { api } from '@/lib/api';
 import { useFilters } from '@/state/filters';
@@ -6,14 +7,14 @@ import ExportDialog from '@/components/ui/ExportDialog';
 import ActionDialog from '@/components/ui/ActionDialog';
 import ToolSteps from '@/components/fx/ToolSteps';
 import Glyph from '@/components/ui/Glyph';
-import { CopyStateIcon, NewChatIcon, RetryIcon, SendStateIcon, SparkIcon, WorkIcon } from '@/components/ui/StateIcons';
+import { CloseIcon, CopyStateIcon, GoIcon, IconButton, NewChatIcon, RetryIcon, SendStateIcon, SparkIcon, WorkIcon } from '@/components/ui/StateIcons';
 
 // starters grouped by what the person wants to do; the last one shows the assistant saying what it cannot know
 const STARTERS = [
-  { t: 'Understand', g: 'zones', items: ['Why is Kasserine red?', 'Pourquoi Kasserine est rouge ?'] },
-  { t: 'Decide', g: 'priorities', items: ['Which sites should we fix first in Monastir?', 'Compare Sfax and Sousse.'] },
-  { t: 'Act', g: 'customers', items: ['How many silent sufferers do we have, and what are they worth?', 'Export high-value customers at churn risk in Sfax.'] },
-  { t: 'Limits', g: 'trust', items: ['What exactly will churn be in January?'] },
+  { t: 'Understand', items: ['Why is Kasserine red?', 'Pourquoi Kasserine est rouge ?'] },
+  { t: 'Decide', items: ['Which sites should we fix first in Monastir?', 'Compare Sfax and Sousse.'] },
+  { t: 'Act', items: ['How many silent sufferers do we have, and what are they worth?', 'Export high-value customers at churn risk in Sfax.'] },
+  { t: 'Limits', items: ['What exactly will churn be in January?'] },
 ];
 const TOOL_NAMES = {
   explain_zone: 'Explain a zone', explain_score: 'Explain a score', explain_churn: 'Explain churn risk', diagnose_customer: 'Diagnose a customer',
@@ -108,20 +109,20 @@ function AnswerText({ text }) {
 function CopyAnswer({ text }) {
   const [copied, setCopied] = useState(false);
   return (
-    <button type="button" className="nv-ans-act" aria-label={copied ? 'Copied' : 'Copy the answer'} title={copied ? 'Copied' : 'Copy'}
+    <IconButton className="nv-ans-act" aria-label={copied ? 'Copied' : 'Copy the answer'} title={copied ? 'Copied' : 'Copy'}
       onClick={async () => { try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1400); } catch (e) { /* no clipboard */ } }}>
-      <CopyStateIcon copied={copied} />
-    </button>
+      <CopyStateIcon copied={copied} /><span>{copied ? 'Copied' : 'Copy'}</span>
+    </IconButton>
   );
 }
 
 function RetryButton({ onRetry, disabled }) {
   const [turns, setTurns] = useState(0);
   return (
-    <button type="button" className="nv-ans-act" aria-label="Ask again" title="Ask again" disabled={disabled}
+    <IconButton className="nv-ans-act" aria-label="Ask again" title="Ask again" disabled={disabled}
       onClick={() => { setTurns((t) => t + 1); onRetry(); }}>
-      <RetryIcon turns={turns} />
-    </button>
+      <RetryIcon turns={turns} /><span>Ask again</span>
+    </IconButton>
   );
 }
 
@@ -132,9 +133,8 @@ function Answer({ m, onApprove, onRetry, busy }) {
     return (
       <article className="nv-turn">
         <div className="nv-ans-error" role="alert">
-          <span className="icon">error</span>
-          <div><b>The assistant did not answer</b><small>{m.error}</small></div>
-          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={onRetry} disabled={busy}>Try again</button>
+          <p><b>The assistant did not answer.</b> {m.error}</p>
+          <RetryButton onRetry={onRetry} disabled={busy} />
         </div>
       </article>
     );
@@ -147,19 +147,16 @@ function Answer({ m, onApprove, onRetry, busy }) {
       {m.applied?.length > 0 && <div className="nv-msg-moved"><span className="icon">near_me</span>{m.applied.join(' · ')}</div>}
       {r.pending_action && (
         <div className="nv-approve">
-          <div className="nv-approve-head">
-            <span className="icon">{r.pending_action.type === 'export' ? 'download' : 'add_task'}</span>
-            <b>{r.pending_action.type === 'export' ? 'Export waiting for your approval' : 'Action waiting for your approval'}</b>
-          </div>
+          <div className="nv-approve-head">{r.pending_action.type === 'export' ? 'Export waiting for your approval' : 'Action waiting for your approval'}</div>
           <p>{r.pending_action.type === 'export'
             ? `${r.pending_action.preview?.rows ?? '?'} customers previewed by the assistant. Nothing leaves until you approve.`
             : `${r.pending_action.preview?.fix} on ${r.pending_action.preview?.site}. It is created as "to validate" only after you approve.`}</p>
-          <div className="nv-approve-foot"><button type="button" className="btn btn-sm btn-primary" onClick={() => onApprove(r.pending_action)}>Review and approve</button></div>
+          <IconButton className="nv-approve-go" onClick={() => onApprove(r.pending_action)}>Review and approve<GoIcon /></IconButton>
         </div>
       )}
       {tables.length > 0 && (
         <div className="nv-sources" aria-label="Tables behind this answer">
-          <span>From</span>{tables.map((t) => <code key={t}>{t.replace(/^m_/, '')}</code>)}
+          <span>Read from</span>{tables.map((t, i) => <code key={t}>{t.replace(/^m_/, '')}{i < tables.length - 1 ? ',' : ''}</code>)}
         </div>
       )}
       <div className="nv-ans-foot">
@@ -167,7 +164,9 @@ function Answer({ m, onApprove, onRetry, busy }) {
         <RetryButton onRetry={onRetry} disabled={busy} />
         <span className="nv-ans-meta">
           {r.recorded && <span className="nv-tag-rec" title="Replayed answer: the language model was not reachable">Recorded</span>}
-          {[r.provider && r.provider.split(':')[0], r.written_by && (r.written_by === 'tool templates' ? 'worded by the tool' : 'worded by the model'), r.seconds != null && `${r.seconds} s`].filter(Boolean).join(' · ')}
+          <span title={[r.provider, r.written_by && (r.written_by === 'tool templates' ? 'worded by the tool templates' : 'worded by the language model')].filter(Boolean).join(' · ')}>
+            {[r.provider && r.provider.split(':')[0], r.written_by && (r.written_by === 'tool templates' ? 'tool wording' : 'model wording'), r.seconds != null && `${r.seconds} s`].filter(Boolean).join(' · ')}
+          </span>
         </span>
       </div>
     </article>
@@ -196,7 +195,6 @@ export default function AgentDrawer() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
-  const [cleared, setCleared] = useState(0);
   const [approve, setApprove] = useState(null);
   const [toast, setToast] = useState(null);
   const apply = useApplyActions();
@@ -244,7 +242,7 @@ export default function AgentDrawer() {
   };
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       {!open && (
         <button type="button" className="nv-agent-fab" onClick={() => setOpen(true)} title="Ask NetVision (Ctrl+J)" aria-keyshortcuts="Control+J Meta+J">
           <span className="beam" aria-hidden="true" /><Glyph name="ask" size={21} /><span>Ask</span>
@@ -252,33 +250,27 @@ export default function AgentDrawer() {
       )}
       <div className={`nv-agent${open ? ' open' : ''}`} role="dialog" aria-label="Ask NetVision">
         <header>
-          <span className={`nv-agent-mark${busy ? ' busy' : ''}`}><SparkIcon busy={busy} /></span>
-          <div className="nv-agent-title"><b>Ask NetVision</b><small>{busy ? 'Reading the data…' : 'Answers from the data, with the tools it used'}</small></div>
+          <motion.span className={`nv-agent-mark${busy ? ' busy' : ''}`} aria-hidden="true" initial="rest" animate="rest" whileHover="hover" whileTap="tap"><SparkIcon busy={busy} size={20} /></motion.span>
+          <div className="nv-agent-title"><b>Ask NetVision</b><small>{busy ? 'reading the data…' : 'answers from the data, tools shown'}</small></div>
           <div className="ms-auto d-flex align-items-center gap-1">
             {msgs.length > 0 && (
-              <button type="button" className="nv-agent-iconbtn" aria-label="New conversation" title="New conversation" disabled={busy}
-                onClick={() => { setMsgs([]); setCleared((c) => c + 1); input.current?.focus(); }}><NewChatIcon turns={cleared} /></button>
+              <IconButton className="nv-agent-iconbtn" aria-label="New conversation" title="New conversation" disabled={busy}
+                onClick={() => { setMsgs([]); input.current?.focus(); }}><NewChatIcon /></IconButton>
             )}
-            <button type="button" className="nv-agent-iconbtn" aria-label="Close the assistant" title="Close (Esc)" onClick={() => setOpen(false)}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-            </button>
+            <IconButton className="nv-agent-iconbtn" aria-label="Close the assistant" title="Close (Esc)" onClick={() => setOpen(false)}><CloseIcon /></IconButton>
           </div>
         </header>
         <div className="nv-agent-body">
           {msgs.length === 0 && (
             <div className="nv-agent-empty">
-              <span className="nv-agent-hello" aria-hidden="true"><Glyph name="ask" size={22} /></span>
-              <h3>What do you want to know?</h3>
+              <h3>What do you want <em>to know?</em></h3>
               <p>Ask in English or French. The assistant reads the data through tools, moves the map and filters for you, and prepares exports or actions that you approve.</p>
               <div className="nv-starters">
                 {STARTERS.map((g) => (
                   <section key={g.t}>
-                    <h4><Glyph name={g.g} size={14} />{g.t}</h4>
+                    <h4>{g.t}</h4>
                     {g.items.map((s) => (
-                      <button key={s} type="button" onClick={() => ask(s)}>
-                        <span>{s}</span>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
-                      </button>
+                      <IconButton key={s} onClick={() => ask(s)}><span>{s}</span><GoIcon /></IconButton>
                     ))}
                   </section>
                 ))}
@@ -286,7 +278,7 @@ export default function AgentDrawer() {
             </div>
           )}
           {msgs.map((m, i) => (m.role === 'user'
-            ? <div key={i} className="nv-q">{m.text}</div>
+            ? <h3 key={i} className="nv-q">{m.text}</h3>
             : <Answer key={i} m={m} onApprove={setApprove} busy={busy} onRetry={() => ask(m.question)} />))}
           {busy && <Working question={pending} />}
           <div ref={end} />
@@ -298,10 +290,10 @@ export default function AgentDrawer() {
           <div className="nv-composer-bar">
             <span className="nv-composer-hint"><kbd className="nv-kbd">↵</kbd> send <kbd className="nv-kbd">⇧</kbd><kbd className="nv-kbd">↵</kbd> new line</span>
             {text.length > 300 && <span className="nv-composer-count">{text.length}/400</span>}
-            <button type="submit" className={`nv-send${text.trim() && !busy ? ' ready' : ''}`} disabled={busy || !text.trim()}
+            <IconButton type="submit" className={`nv-send${text.trim() && !busy ? ' ready' : ''}`} disabled={busy || !text.trim()}
               aria-label={busy ? 'Waiting for the answer' : 'Send'}>
               <SendStateIcon state={busy ? 'sending' : sent ? 'done' : 'idle'} />
-            </button>
+            </IconButton>
           </div>
         </form>
         <div className="nv-agent-foot">Complaint text never goes to the model. Nothing is exported or created without your approval.</div>
@@ -316,6 +308,6 @@ export default function AgentDrawer() {
           onClose={() => setApprove(null)} onDone={(r) => { setApprove(null); setToast(`Action #${r.id} created, to validate`); setTimeout(() => setToast(null), 3500); }} />
       )}
       {toast && <div className="nv-toast-agent"><span className="icon">check_circle</span>{toast}</div>}
-    </>
+    </MotionConfig>
   );
 }
