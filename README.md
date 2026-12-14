@@ -9,10 +9,11 @@ The T3 formula, parameter by parameter, is in [`docs/qoe_formula.md`](docs/qoe_f
 ## Rules we follow
 
 - Data stays on the workspace. The repository holds code, configuration and aggregate figures only.
-- T1: for test customers, nothing dated after 30 September is used.
-- T2: only information dated before the contact is used. No later contact, no label of the customer's own
-  contacts, no BSS row of the contact's own month.
-- T3: a formula with fixed thresholds and weights. No model is trained.
+- Every task has a file that follows the original rules (T1: nothing after 30 September for test customers; T2: only
+  information dated before the contact; T3: a formula with fixed thresholds and weights, no trained model).
+- After the organisers' message of 14 December ("everything is allowed, the objective is to get the best score") we
+  also built variants that use later-dated data and trained models. They are separate commands and separate files,
+  and each says in its header what it uses.
 
 ## Setup
 
@@ -45,38 +46,75 @@ $PY -m pipeline.extract.userplane maxbox --workers 7
 
 ## 2. T1 · Churn in October
 
+Two kinds of file exist. The first follows the original fair-play rule (data up to 30 September for test customers).
+The second also uses SmartCare data sessions of late November and December, after the organisers' message of
+14 December that every source may be used.
+
 ```bash
 $PY -m models.features.site_month
 $PY -m models.features.customer_month                  # one row per customer and month, that month and earlier only
-$PY -m models.churn.train                              # writes $NV_DATA_DIR/submissions/t1_churn.csv
+# data up to September only
+$PY -m models.churn.train                              # panel model, one per product line -> t1_churn_panel.csv
+$PY -m models.churn.direct                             # direct October model, blended with the panel -> t1_churn.csv
+# with the later data sessions
+$PY -m models.churn.later_data                         # one model -> t1_churn_later_data.csv
+$PY -m models.churn.later_ensemble                     # seven variants blended on validation -> t1_churn_later_ensemble.csv
 ```
 
-Method: one LightGBM model per product line on a customer-month panel; the label of a row is the churn flag
-of the following month. Backtests are strictly forward in time (train to August, test September; train to
-September, test October). Test customers are scored from their September row.
+Method: a customer-month panel (label = churn flag of the following month), every BSS measure with lags and
+trends, recency and stability of the customer's history, churn history of the point of sale. Backtests strictly
+forward in time. The later-data models add how the line or box shows up in the session files (seen or not, on which
+days, hours that deliver nothing, near-empty sessions), validated by folds of train customers.
+
+| File | Validation (average precision) | Public |
+|---|---|---|
+| `t1_churn.csv` (to September) | 0.518 | 0.5557 |
+| `t1_churn_later_ensemble.csv` | 0.615 | 0.6430 |
 
 ## 3. T2 · Typology of a contact
 
 ```bash
 $PY -m models.features.site_day
-$PY -m models.features.contact_context                 # what is known just before each contact
-$PY -m models.typology.train --seeds 3                 # writes $NV_DATA_DIR/submissions/t2_typology.csv
+$PY -m models.features.contact_context                 # what is known about each contact
+$PY -m models.typology.train --seeds 3                 # only information dated before the contact -> t2_typology.csv
+$PY -m models.typology.train --max2 --seeds 3          # every source, including after the contact -> t2_typology_max2.csv
+$PY -m models.common.audit                             # train-versus-test audit, to run before trusting any new input
 ```
 
-Method: a LightGBM model over the contact's context, then a forward filter over the same customer's earlier
-contacts (a transition table "previous code to code" by time gap, applied to the model's own predictions,
-backwards only). Validation is by folds of customers. Class scores are rescaled on out-of-fold predictions
-to maximise weighted F1.
+Method: a LightGBM model over the contact's context (timing, the customer's other contacts, BSS months around the
+contact, incidents and network days on the home site), then a filter over the same customer's contacts that carries
+the model's own predictions through a transition table "previous code to code" by time gap. Never a label of the
+customer's own contacts. Validation by folds of customers; class scores rescaled on out-of-fold predictions to
+maximise weighted F1.
+
+| File | Validation (weighted F1, rescaling tuned on other folds) | Public |
+|---|---|---|
+| `t2_typology.csv` (before the contact only) | 0.374 | 0.3724 |
+| `t2_typology_max2.csv` | 0.414 | 0.4204 |
+
+Two inputs looked good in validation and were wrong; both are documented in `docs/findings.md` and switched off:
+counts of the customer's own typed contacts, and a whole-year site window of other customers' codes.
 
 ## 4. T3 · QoE score
 
 ```bash
-$PY -m models.qoe_formula.params                       # QoS / QoE parameters per customer
-$PY -m models.qoe_formula.score                        # writes $NV_DATA_DIR/submissions/t3_qoe_score.csv
+$PY -m models.qoe_formula.params                       # parameters per customer (SmartCare, home-site network, October BSS state)
+$PY -m models.qoe_formula.score                        # fixed-weight SmartCare formula, config/qoe_formula.yaml -> t3_qoe_score.csv
+# variants that go beyond the brief (labelled as such in their configuration files)
+$PY -m models.churn.predict                            # T1 panel model on the October row: risk of churning in November
+$PY -m models.qoe_formula.signature                    # SmartCare signature of the inactive state, learnt on known October states
+$PY -m models.qoe_formula.score --config qoe_formula_h30.yaml --name t3_h30
 ```
 
-The formula is entirely in [`config/qoe_formula.yaml`](config/qoe_formula.yaml): eight parameters, each with
-a "good" value, a "bad" value, a weight and the reason for it.
+Three levels, each a strict superset of the one before, so the jury can take the one that fits the brief:
+
+| Level | File / configuration | What it contains | Public linear |
+|---|---|---|---|
+| SmartCare formula, fixed weights, no model | `qoe_formula_f5.yaml` | completion, timing of use | 0.3038 |
+| + BSS terms, still fixed weights, no model | `qoe_formula_h12.yaml` | October state of the customer, weights from a labelled rehearsal | 0.6327 |
+| + two trained models | `qoe_formula_h30.yaml` (`h31`: the two models alone) | T1 churn model on October, SmartCare signature of the inactive state | 0.6875 (0.6662) |
+
+`docs/qoe_formula.md` describes the fixed-weight formula; `docs/findings.md` has every step, including the ones that failed.
 
 ## 5. Checks
 
