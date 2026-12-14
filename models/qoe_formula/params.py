@@ -160,7 +160,7 @@ def main() -> None:
       WHERE c.creation_date >= TIMESTAMP '2026-11-01' AND c.creation_date < TIMESTAMP '2026-12-01' GROUP BY 1""")
     # churn model of T1 applied to the October row (probability of churning in November), for the variants that use it
     cs = paths.mart("churn_scores")
-    risk_join = f"LEFT JOIN '{cs}' r ON r.msisdn = c.msisdn" if cs.exists() else ""
+    risk_join = f"LEFT JOIN (SELECT msisdn, churn_p FROM '{cs}') r USING (msisdn)" if cs.exists() else ""
     risk_col = "100 * (1 - power(coalesce(r.churn_p, 0), 1.0 / 3)) AS churn_model_stay_note," if cs.exists() else ""
     out = paths.FEATURES / "qoe_params.parquet"
     con.execute(f"""
