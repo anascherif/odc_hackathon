@@ -155,18 +155,11 @@ def main() -> None:
     bss_sel = ", ".join(f"f.{c} AS bss_{c}" for c in BSS)
     con.execute(f"CREATE TEMP TABLE bs AS SELECT f.msisdn, {bss_sel} FROM {F} f WHERE f.as_of = 202610")
     # customer-service contacts in November. The complaint file has no typology for November; the T2 training file
-    # has it for its customers, and for the T2 test contacts we take the T2 model's probabilities.
+    # has it for its customers. Contacts without a known typology count as neither cancellation nor technical.
     S = paths.SLIM
-    proba = paths.FEATURES / "typology_proba_max.parquet"
-    if proba.exists():
-        pc = [r[0] for r in con.execute(f"DESCRIBE SELECT * FROM '{proba}'").fetchall()]
-        p_res = " + ".join(f'p."{c}"' for c in pc if c.startswith("RES")) or "0"
-        p_ret = " + ".join(f'p."{c}"' for c in pc if c.startswith("RET")) or "0"
-        fam = f"""LEFT JOIN '{S}/task_typology_train.parquet' t USING (contact_id) LEFT JOIN '{proba}' p USING (contact_id)"""
-        res_expr = f"CASE WHEN t.typologie IS NOT NULL THEN (t.typologie LIKE 'RES%')::INT WHEN p.contact_id IS NOT NULL THEN {p_res} ELSE 0 END"
-        ret_expr = f"CASE WHEN t.typologie IS NOT NULL THEN (t.typologie LIKE 'RET%')::INT WHEN p.contact_id IS NOT NULL THEN {p_ret} ELSE 0 END"
-    else:
-        fam, res_expr, ret_expr = "", "0", "0"
+    fam = f"LEFT JOIN '{S}/task_typology_train.parquet' t USING (contact_id)"
+    res_expr = "CASE WHEN t.typologie IS NOT NULL THEN (t.typologie LIKE 'RES%')::INT ELSE 0 END"
+    ret_expr = "CASE WHEN t.typologie IS NOT NULL THEN (t.typologie LIKE 'RET%')::INT ELSE 0 END"
     con.execute(f"""
       CREATE TEMP TABLE cn AS
       SELECT c.msisdn, count(*) AS c_nov_n, count(DISTINCT c.creation_date::DATE) AS c_nov_days,
@@ -174,15 +167,10 @@ def main() -> None:
              sum({res_expr}) AS c_nov_cancellation, sum({ret_expr}) AS c_nov_technical
       FROM '{S}/complaints_meta.parquet' c {fam}
       WHERE c.creation_date >= TIMESTAMP '2026-11-01' AND c.creation_date < TIMESTAMP '2026-12-01' GROUP BY 1""")
-    # churn model of T1 applied to the October row (probability of churning in November), for the variants that use it
-    cs = paths.mart("churn_scores")
-    risk_join = f"LEFT JOIN (SELECT msisdn, churn_p FROM '{cs}') r USING (msisdn)" if cs.exists() else ""
-    risk_col = ("100 * (1 - power(coalesce(r.churn_p, 0), 1.0 / 3)) AS churn_model_stay_note, "
-                "100 * (1 - power(coalesce(r.churn_p, 0), 0.25)) AS churn_model_stay_note4,") if cs.exists() else ""
     out = paths.FEATURES / "qoe_params.parquet"
     con.execute(f"""
       COPY (
-        SELECT c.msisdn, c.product, h.home_site, {risk_col}
+        SELECT c.msisdn, c.product, h.home_site,
                coalesce(cn.c_nov_n, 0) AS c_nov_n, coalesce(cn.c_nov_days, 0) AS c_nov_days, coalesce(cn.c_nov_late, 0) AS c_nov_late,
                coalesce(cn.c_nov_cancellation, 0) AS c_nov_cancellation, coalesce(cn.c_nov_n, 0) - coalesce(cn.c_nov_technical, 0) AS c_nov_not_technical, d.* EXCLUDE (msisdn), v.* EXCLUDE (msisdn), s.* EXCLUDE (site_code), hh.* EXCLUDE (msisdn), bs.* EXCLUDE (msisdn),
                d.data_days / w.window_days AS data_day_share, d.data_hours / (24.0 * d.data_days) AS hours_per_day_share,
@@ -241,7 +229,7 @@ def main() -> None:
                     ELSE 1.0 END AS mob_nov_silence,
                CASE WHEN d.sessions IS NULL OR c.product <> 'maxbox' THEN NULL
                     ELSE coalesce(bs.bss_flag_facturation, 0) * least(date_diff('day', DATE '2026-12-01', d.first_data_day) / 2.0, 1) END AS box_risk_late
-        FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn) LEFT JOIN hh USING (msisdn) LEFT JOIN bs USING (msisdn) LEFT JOIN cn USING (msisdn) {risk_join} LEFT JOIN win w USING (product)
+        FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn) LEFT JOIN hh USING (msisdn) LEFT JOIN bs USING (msisdn) LEFT JOIN cn USING (msisdn) LEFT JOIN win w USING (product)
         LEFT JOIN home h USING (msisdn) LEFT JOIN s ON s.site_code = h.home_site
       ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)""")
     cov = con.execute(f"""SELECT product, count(*), avg((sessions IS NOT NULL)::INT), avg((calls IS NOT NULL)::INT),

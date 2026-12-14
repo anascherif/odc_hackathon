@@ -117,23 +117,19 @@ counts of the customer's own typed contacts, and a whole-year site window of oth
 
 ```bash
 $PY -m models.qoe_formula.params                       # parameters per customer (session data, home-site network, October BSS state)
-$PY -m models.churn.predict                            # T1 panel model on the October row: risk of churning in November
-$PY -m models.qoe_formula.signature                    # session signature of the inactive state, learnt on known October states
-$PY -m models.qoe_formula.joint                        # one model on both sources, trained on a labelled rehearsal one month earlier
-$PY -m models.qoe_formula.score --name t3_final        # config/qoe_formula.yaml -> identical to t3_avg50.csv, the file chosen as final
+$PY -m models.qoe_formula.score --name t3_final        # config/qoe_formula.yaml -> t3_final.csv
 ```
 
-Four levels, each containing the one before, so the jury can take the one that fits the brief:
+A weighted formula: every term is a threshold or a rank on a measured quantity, every weight is written in the
+configuration, nothing is fitted when the score is computed. Two levels, the second containing the first:
 
 | Level | Configuration | What it contains | Public linear |
 |---|---|---|---|
-| session formula, fixed weights, no model | `qoe_formula_f5.yaml` | completion, timing of use | 0.3038 |
-| + BSS terms, still fixed weights, no model | `qoe_formula_h12.yaml` | October state of the customer, weights from a labelled rehearsal | 0.6327 |
-| + two trained models | `qoe_formula_h30.yaml` | T1 churn model on October, session signature of the inactive state | 0.6875 |
-| Final: averaged with the joint model | `qoe_formula.yaml` | half the level above, half one model trained on BSS and session data together | 0.6962 |
+| session formula | `qoe_formula_f5.yaml` | completion, timing of use | 0.3038 |
+| Final: + BSS terms | `qoe_formula.yaml` | October state of the customer, alone and crossed with November silence | 0.6327 |
 
-[`docs/qoe_formula.md`](docs/qoe_formula.md) describes every term, the checks and the limits; `docs/findings.md` has
-every step, including the ones that failed. `qoe_formula_v2.yaml` is the first formula (public 0.1458).
+[`docs/qoe_formula.md`](docs/qoe_formula.md) describes every term and the limits; `docs/findings.md` has every step,
+including the ones that failed. `qoe_formula_v2.yaml` is the first formula (public 0.1458).
 
 ## 5. Checks
 

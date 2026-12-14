@@ -40,7 +40,7 @@ bars then follow that measure.*
 |:---:|:---:|:---:|:---:|:---:|
 | customers scored, 65,235 with measured experience | measured customers below 65, the action line | value at risk over 12 months | expected churners next month | measured sites ranked by the digital twin |
 
-| **0.5889** | **0.4348** | **0.6962** | **18** |
+| **0.5889** | **0.4348** | **0.6327** | **18** |
 |:---:|:---:|:---:|:---:|
 | T1 churn, public score | T2 contact typology, public score | T3 QoE score, public linear | tools the assistant answers from |
 
@@ -238,7 +238,7 @@ that failed, is in [`docs/findings.md`](docs/findings.md).
 |---|---|---|---|
 | **T1** churn next month | Rank average of two LightGBM models on a customer-month panel (BSS measures with lags and trends, history stability, point-of-sale churn), backtested forward in time: 70 % on BSS months up to 30 September, 30 % also reading the data sessions of 22 November to 10 December | `t1_final.csv` | **0.5889** |
 | **T2** typology of a contact | LightGBM on the contact's context (timing, other contacts, BSS months around it, home-site incidents and network days), then a filter along the customer's own sequence of contacts | `t2_typology_all_final.csv` | **0.4348** |
-| **T3** QoE score | Weighted formula with fixed thresholds (configuration H30) averaged with a joint model on BSS and session data | `t3_avg50.csv` | **0.6962** |
+| **T3** QoE score | Weighted formula: 60 terms with fixed thresholds and weights on session quality, timing of use and the October BSS state; nothing fitted | `t3_final.csv` | **0.6327** |
 
 Each task also has a file that follows the original rules (T1: nothing after 30 September for test customers; T2:
 only information dated before the contact; T3: a fixed formula, no trained model). After the organisers' message of

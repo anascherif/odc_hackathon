@@ -700,20 +700,6 @@ Maxbox: hours seen and cells used per box and day. Rows: 854,584.
 | `rats` | BIGINT |
 | `sessions` | BIGINT |
 
-## `qoe_bayes_score`
-
- Rows: 109,465.
-
-| Column | Type |
-|---|---|
-| `msisdn` | VARCHAR |
-| `product` | VARCHAR |
-| `able_to_churn` | BIGINT |
-| `churn_risk_bss` | DOUBLE |
-| `signature_inactive` | DOUBLE |
-| `likelihood_ratio` | DOUBLE |
-| `score` | DOUBLE |
-
 ## `qoe_cell_daily`
 
 QoE counts per cell, day, product and technology (input of the twin's transfer model). Rows: 762,651.
@@ -770,7 +756,7 @@ Good / degraded / eligible counts per customer, day and usage (data, video). Any
 
 ## `qoe_formula_score`
 
-**T3 final QoE score.** One row per customer of the T3 list: the note of every term of `config/qoe_formula.yaml`, `formula_score`, `joint_score` and the final `score` (the two averaged). Method: `docs/qoe_formula.md`. Rows: 109,465.
+**T3 final QoE score.** One row per customer of the T3 list: the note of every term of `config/qoe_formula.yaml` and the final `score`. Method: `docs/qoe_formula.md`. Rows: 109,465.
 
 | Column | Type |
 |---|---|
@@ -800,18 +786,45 @@ Good / degraded / eligible counts per customer, day and usage (data, video). Any
 | `note_risk_and_no_calls` | DOUBLE |
 | `note_risk_and_silent_data` | DOUBLE |
 | `note_risk_and_late_box` | DOUBLE |
+| `note_bss_mobile_active_months_6` | DOUBLE |
+| `note_bss_mobile_churn_events_so_far` | DOUBLE |
+| `note_bss_mobile_churn_events_6` | DOUBLE |
+| `note_bss_mobile_flag_30_lag3` | DOUBLE |
+| `note_bss_mobile_incoming_contacts` | DOUBLE |
+| `note_bss_mobile_flag_30_lag2` | DOUBLE |
+| `note_bss_mobile_incoming_messages` | DOUBLE |
+| `note_bss_mobile_total_contacts` | DOUBLE |
+| `note_bss_mobile_total_in` | DOUBLE |
+| `note_bss_mobile_cs_active` | DOUBLE |
+| `note_bss_mobile_flag_30_lag4` | DOUBLE |
+| `note_bss_mobile_recharge_cv` | DOUBLE |
+| `note_bss_mobile_total_recharge` | DOUBLE |
+| `note_bss_maxbox_data_cv` | DOUBLE |
+| `note_bss_maxbox_suspended_share` | DOUBLE |
+| `note_bss_maxbox_status_switches` | DOUBLE |
+| `note_bss_maxbox_churn_events_so_far` | DOUBLE |
+| `note_bss_maxbox_billed_months_6` | DOUBLE |
+| `note_bss_maxbox_suspended_months_6` | DOUBLE |
+| `note_bss_maxbox_ms_data` | DOUBLE |
+| `note_bss_maxbox_ms_active` | DOUBLE |
+| `note_bss_maxbox_flag_30` | DOUBLE |
+| `note_bss_maxbox_churn_events_6` | DOUBLE |
+| `note_bss_maxbox_pdv_customers` | DOUBLE |
+| `note_bss_maxbox_flag_fact_lag4` | DOUBLE |
+| `note_bss_maxbox_data_months_3` | DOUBLE |
+| `note_bss_maxbox_flag_fact_lag3` | DOUBLE |
+| `note_bss_maxbox_suspended_lag3` | DOUBLE |
+| `note_bss_maxbox_active_months_3` | DOUBLE |
+| `note_bss_maxbox_data_vs_max6` | DOUBLE |
+| `note_bss_maxbox_churn_lag3` | DOUBLE |
+| `note_bss_maxbox_total_usage_data_mean6` | DOUBLE |
+| `note_bss_maxbox_total_usage_data_lag1` | DOUBLE |
 | `note_risk_inactive_november` | DOUBLE |
 | `note_risk_inactive_november_graded` | DOUBLE |
 | `note_risk_back_in_december` | DOUBLE |
-| `note_cancellation_contact_in_november` | DOUBLE |
-| `note_non_technical_contacts_in_november` | DOUBLE |
-| `note_churn_model` | DOUBLE |
-| `note_session_signature` | DOUBLE |
 | `weight_measured` | DOUBLE |
 | `score_absolute` | DOUBLE |
 | `score` | DOUBLE |
-| `joint_score` | DOUBLE |
-| `formula_score` | DOUBLE |
 
 ## `qoe_refs`
 

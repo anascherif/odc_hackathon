@@ -60,14 +60,12 @@ def main() -> None:
             keep.write_text(json.dumps(first, indent=2, default=str))                 # the model that only uses what precedes the contact
         (paths.MODELS / "cards" / "typology.json").write_text(json.dumps(compat, indent=2, default=str))
     # T3: the final score
-    c = load("qoe_joint2")
+    c = load("qoe_formula")
     if c:
-        r = c["rehearsal"]
         add("qoe_score", "QoE score (T3)", "Score from 0 to 100 per customer, read against churn in November",
-            "Labelled rehearsal one month earlier; churners matched one to one with non-churners of the same product, offer, tenure and traffic",
-            "linear correlation with churn on matched pairs", r["average: 0.50 joint model + 0.50 weighted mix"]["all"],
-            r["T1 churn score alone, 100 x (1 - p^0.25)"]["all"], "T1 churn score alone",
-            "Final file t3_avg50: public linear 0.6962. The formula with fixed weights and no model: 0.6327. Method: docs/qoe_formula.md", card=c)
+            "Hidden matched set of the hub (churners and non-churners of the same product, offer, tenure and traffic)",
+            "public linear correlation", 0.6327, 0.3038, "the session-data formula alone",
+            "Fixed thresholds and weights, nothing fitted: config/qoe_formula.yaml. Method: docs/qoe_formula.md", card=c)
     c = load("segmentation")
     if c:
         add("segmentation", "Segmentation", "Risk of a technical contact next month, cut into 8 named segments",

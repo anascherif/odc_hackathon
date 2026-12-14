@@ -427,77 +427,12 @@ public score, which for T3 is currently a probe and not a formula.
   evidence), 216 of them back in December. The terms used so far were off the definition: "no call record in
   November" is too narrow (185 lines: failed attempts still leave records) and "no successful outgoing call in
   November" too broad (1,870 lines: many lines only receive calls). Variants H12, H13, H14.
-- **CEILING CHECK, offline** A trained churn model in place of the fixed-weight BSS block scores 0.58 on the rehearsal
-  (best with 100 x (1 - p^(1/3))) against 0.53 for the block. Not built into T3: it is a trained model.
 - **MEASURED on the hub, exact-definition terms** H12 (three terms: active in October and no answered call in either
   direction and no real data session in November) **0.6327**; H14 (the on/off term alone) 0.6296; H13 (the three at
   triple weight) 0.6053. More weight on a sharp term has hurt every time (F2, F4, H13): they have false alarms.
 - **DEAD END** Customer-service contacts in November for Maxbox. Rehearsal liked them (in the churn month 10.9 % of
   suspended boxes made a cancellation contact against 0.1 % of the others); on the hub H15 0.6330 against 0.6327.
   Too few boxes involved (43 flagged sharply).
-- **PROVEN, with a trained model inside** The T1 churn model applied to the October row (probability of churning in
-  November) as a term, note = 100 x (1 - p^(1/3)): H16 (added, block halved) 0.6448, **H17 (replacing the BSS block)
-  0.6472**. Rehearsal: 0.58 for the model against 0.53 for the fixed-weight block.
-- **DEAD END, and what it taught** Gate "a mobile line seen in use in November takes the top score": H18 0.5961,
-  H20 0.5948 (H17: 0.6472); the same reading as a graded term, H19 0.6380. So some churners do have answered
-  outgoing calls in late November. Cut-off search (same term with the date 15, 18, 21, 24, 27 November, 5 December):
-  0.6490, 0.6388, 0.6366, 0.6381, 0.6411, 0.6364. No date stands out and only the earliest matches H17. The November
-  BSS row was most likely extracted before session data starts (12 November), so session data timing can only be a soft
-  hint, never a rule. BSS cannot show the extraction date: each row is self-consistent whatever its cut-off.
-- **PROVEN, rehearsed then confirmed** Products on a common scale and a flatter model note. Rehearsal, held-out groups:
-  Maxbox scores spread x 1.5 and shifted 10 points lower +0.015; note 100 x (1 - p^(1/4)) +0.007; separate shapes per
-  product, and reading against the same offer or tenure, nothing. Hub: H23 (shape only) 0.6494, H22 (half the Maxbox
-  adjustment) 0.6569, **H21 (full) 0.6639**.
-- **PLATEAU** Around H21: H24 (spread x 2.0) 0.6692, H25 (shift -20) 0.6613, H26 (both) 0.6637, H27 (model weight
-  doubled) 0.6610. All within 0.005: noise. H21 is kept because its settings are the ones the rehearsal chose.
-- **ESTIMATE for the private part** T3 about 0.65 (0.63 to 0.67): 0.01 to 0.02 taken off for fine choices made on the
-  hub, and about 0.02 either way from the change of sample.
-- **PROVEN OFFLINE, a new kind of evidence** The session signature of the inactive state, learnt from lines whose
-  state is known (`models/qoe_formula/signature.py`). A mobile line with the activity flag off in October (a box not
-  billed in October) is still in that state in November for about 95 % of them, so its session records show what
-  "inactive" looks like in our window. A small boosted model separates those lines from the lines active in October,
-  from session parameters only, trained on pairs matched at equal offer, tenure band and traffic bands. Scored on
-  matched pairs it never trained on: mobile 0.47 (0.40 on lines that became inactive in October itself, the closest
-  thing to a November churner), Maxbox 0.20 (0.27 on recent cases). Among lines able to churn, the top tenth of the
-  signature has a T1 churn risk of 0.096 against 0.038 in the middle. No hub upload was used.
-  What it found for mobile: the share of outgoing calls among November calls, the share of outgoing calls overall,
-  the day of the first call, calls ended by the charging platform, calls per day. Our hand-set "silence levels"
-  had the incoming-only case the wrong way round (it is not more frequent among inactive lines).
-- **BUILT** Bayes form (`models/qoe_formula/bayes.py`): for a customer able to churn, odds from the T1 model on the
-  October row times the likelihood ratio s / (1 - s) of the signature; score = 100 / (1 + odds x LR / kappa); 100 for
-  a customer not able to churn. kappa per product from the rehearsal (0.08 mobile, 0.03 Maxbox): on the rehearsal the
-  form without session scores 0.5895 against 0.5936 for the p^(1/4) form of H21, so the two are equivalent there.
-  Files `t3_bayes` (gamma 1), `t3_bayes_g06` (signature trusted less), and `t3_h28` (H21 plus the signature as a term).
-- **DEAD END, offline** A churn model trained on pairs matched like the organisers' (same product, offer, tenure band,
-  usage bands, customers able to churn only): 0.567 to 0.572 on the rehearsal against 0.594 for the T1 model; their
-  average 0.597. Training on everyone is better; the matching can be left to the score's shape.
-- **MEASURED on the hub** Bayes form 0.6248 (gamma 1) and 0.6108 (gamma 0.6): under H21. Multiplying the two sources
-  needs calibrated outputs, which ours are not. The signature as a term in the weighted form works:
-  **H28 (H21 + signature, weight 500) 0.6771**; H29 (improved signature) 0.6825; **H30 (weight 1000) 0.6875**;
-  **H31 (only the two learnt terms, the T1 churn model and the signature, no hand-built term) 0.6662**.
-  H31 equals H21 (0.6639), which has about 25 hand-built terms tuned over many uploads: the bulk of the score does not
-  depend on anything fitted to the public sample. The hand-built terms add about 0.02 on top.
-- **ESTIMATE for the private part** H30 0.66 to 0.69; H31 0.645 to 0.685.
-- **PROVEN OFFLINE, a complete rehearsal with session data** For the T3 customers we have the September BSS row, the session data
-  records and the October churn: the T3 question one month earlier, with session data in it. On matched pairs (customers able
-  to churn and seen in session data: 61,024, of which 827 churned in October), linear score:
-  T1 churn score alone 0.596 (mobile 0.646, Maxbox 0.404); churn score + session signature mixed with weights
-  0.630 / 0.632 / 0.621 for a signature weight of 0.5 / 1 / 2 times the churn score; one model trained on both sources
-  together (`models/qoe_formula/joint.py`) 0.632 (mobile 0.692, Maxbox 0.417).
-  So session data adds +0.036 against true churn, the joint model and the weighted mix are equal, and the best signature
-  weight is between 0.5 and 1. Caveat: in the rehearsal session data is seen one to two months after the churn month, in the
-  real task during and just after it. Files `t3_joint` (the joint model alone) and `t3_h32` (H30 plus the joint model).
-- **MEASURED on the hub** The joint model alone (`t3_joint`): 0.6742, above every hand-built file before H29 and with no
-  constant chosen on the hub. H30 plus the joint model as one more term (`t3_h32`): 0.6948, best so far. H32 is in effect
-  0.68 x H30 + 0.21 x joint model.
-- **PROVEN OFFLINE** Joint model, second version: (a) every customer is scored, also one month later, only by models that
-  never saw that customer (the rehearsal customers and the scored customers are the same people, with the same session data
-  records); this cannot be measured on the rehearsal, it removes a known flaw; (b) counts of customer-service contacts
-  during the month in question as inputs: rehearsal 0.6322 to 0.6390, Maxbox 0.417 to 0.468, mobile unchanged.
-  Caution on (b): hand-built contact terms raised the rehearsal before and not the hub.
-- **PROVEN OFFLINE** Averaging the joint model with the weighted mix (the rehearsal stand-in for the formula):
-  0.25 / 0.50 / 0.75 of joint model give 0.6421 / 0.6464 / 0.6451, against 0.6390 and 0.6320 for each alone.
-  Flat top around one half. Files `t3_avg50` and `t3_avg35` (0.50 and 0.35 of `t3_joint2`, the rest H30).
 - **MEASURED on the hub** T1 blend of the two team models (rank average): 0.6542, first.
 - **FACT** Structure matches ETSI TR 103 559 (success ratios carry half of a service's score, timing and quality
   the rest). Used as the outside justification for putting completion first.
