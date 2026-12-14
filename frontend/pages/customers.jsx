@@ -11,8 +11,12 @@ import CustomerCard from '@/components/panels/CustomerCard';
 import ExportDialog from '@/components/ui/ExportDialog';
 import { useToast } from '@/components/ui/Toast';
 import { revealRow } from '@/components/lists/SortTable';
+import How from '@/components/ui/How';
 
-const SORTS = [['priority', 'Priority'], ['score', 'Lowest score'], ['churn', 'Churn risk'], ['value', 'Value']];
+const SORTS = [['priority', 'Money at risk'], ['score', 'Lowest score'], ['churn', 'Most likely to leave'], ['value', 'Highest value']];
+// short names for the ready-made lists; the full definition stays in the tooltip
+const SHORT = { high_value_device: 'High value, device problem', half_speed: 'Getting under half their speed', score_drop: 'Score fell 15 points or more',
+  bad_start: 'New, with a bad start', silent: 'Unhappy but silent' };
 const PRESET_ICONS = { high_value_device: 'workspace_premium', half_speed: 'speed', score_drop: 'trending_down', bad_start: 'fiber_new', silent: 'volume_off' };
 const PAGE = 50;
 const SCOPE_KEYS = ['region', 'district', 'gov', 'deleg', 'imada', 'site', 'q'];
@@ -65,11 +69,11 @@ export default function Customers() {
     <Layout title="Customers" side={ref && <CustomerCard key={ref} customerRef={ref} onClose={() => nav({ ref: undefined })} onToast={setToast} />}>
       <div className="nv-lists" role="group" aria-label="Target lists">
         <button type="button" className={`nv-list${!preset ? ' on' : ''}`} onClick={() => nav({ preset: undefined, page: undefined })}>
-          <span className="icon">groups</span><span>All customers</span>
+          <span className="icon">groups</span><span>All customers<small>Every customer, filtered by the bar above</small></span>
         </button>
         {presets.map((p) => (
-          <button key={p.id} type="button" title={`Action: ${p.action}`} className={`nv-list${preset === p.id ? ' on' : ''}`} onClick={() => nav({ preset: p.id, page: undefined })}>
-            <span className="icon">{PRESET_ICONS[p.id] || 'list'}</span><span>{p.name}</span>
+          <button key={p.id} type="button" title={p.name} className={`nv-list${preset === p.id ? ' on' : ''}`} onClick={() => nav({ preset: p.id, page: undefined })}>
+            <span className="icon">{PRESET_ICONS[p.id] || 'list'}</span><span>{SHORT[p.id] || p.name}<small>{p.action}</small></span>
           </button>
         ))}
       </div>
@@ -78,7 +82,7 @@ export default function Customers() {
         <Segmented label="Rank by" value={sort} onChange={(v) => nav({ sort: v, page: undefined })} options={SORTS} />
         <label className="form-check mb-0">
           <input className="form-check-input" type="checkbox" checked={below === '1'} onChange={(e) => nav({ below: e.target.checked ? '1' : '0', page: undefined })} />
-          <span>Only measured customers below 65</span>
+          <span>Only unhappy customers (score below 65)</span>
         </label>
         {Object.keys(agentScope).length > 0 && (
           <span className="nv-chip" style={{ '--c': '#b39ddb' }} title="Set by the assistant">
@@ -101,20 +105,22 @@ export default function Customers() {
       <Async q={q} lines={16}>
         {(d) => (
           <>
-            <div className="nv-rule">
-              <span className="icon">info</span>
-              <span>
-                {d.preset ? <><strong style={{ color: 'var(--text)' }}>{d.preset.name}.</strong> Recommended action: {d.preset.action}. </> : null}
-                Ranked by {sort === 'priority' ? <code>{d.rule}</code> : SORTS.find((s) => s[0] === sort)?.[1].toLowerCase()} · <strong style={{ color: 'var(--text)' }}>{num(d.total)}</strong> customers
-              </span>
+            <div className="nv-sum">
+              <span><b>{num(d.total)}</b> customers{d.preset ? <> · {d.preset.name.charAt(0).toLowerCase() + d.preset.name.slice(1)}</> : null}</span>
+              {d.preset && <span className="nv-sum-act">Suggested action: <b>{d.preset.action}</b></span>}
+              <How label={sort === 'priority' ? 'How is money at risk calculated?' : 'How is this sorted?'} className="ms-auto">
+                {sort === 'priority'
+                  ? <p>A year of what the customer pays × their chance to leave in the coming months × (1 + how bad their experience is: 0 above 80, 0.5 from 65, 1 from 50, 2 below 50). Rule: <code>{d.rule}</code>.</p>
+                  : <p>Sorted by {SORTS.find((x) => x[0] === sort)?.[1].toLowerCase()}. “Money at risk” stays visible on each row.</p>}
+                <p>The score is out of 100: 0.4 × behaviour + 0.2 × network + 0.4 × experience. “n.e.” means not evaluated: the experience is not measured yet.</p>
+              </How>
             </div>
-            {d.rows.length === 0 ? <Empty title="No customer matches" icons={['person_search', 'search_off', 'filter_alt']}>Untick “Only measured customers below 65” or clear a filter.</Empty> : (
+            {d.rows.length === 0 ? <Empty title="No customer matches" icons={['person_search', 'search_off', 'filter_alt']}>Untick “Only unhappy customers” or clear a filter.</Empty> : (
               <div className="nv-tablebox">
                 <div className="nv-scroll">
                   <table className="nv-table">
                     <thead><tr>
-                      <th>Customer</th><th>Zone</th><th className="num">Global</th><th className="num">QoE</th><th className="num">QoS</th>
-                      <th>Verdict</th><th>Next action</th><th className="num">Churn</th><th className="num">Priority</th>
+                      <th>Customer</th><th>Where</th><th className="num">Score</th><th>Problem and next step</th><th className="num">Money at risk</th>
                     </tr></thead>
                     <tbody ref={tbody}>
                       {d.rows.map((r) => (
@@ -122,13 +128,15 @@ export default function Customers() {
                           onClick={() => nav({ ref: r.customer_ref })} onKeyDown={(e) => e.key === 'Enter' && nav({ ref: r.customer_ref })}>
                           <td className="text-nowrap"><strong>{r.customer_ref}</strong><div className="caption">{r.offer_name}</div></td>
                           <td>{r.ville}<div className="caption">{r.gouvernorat}</div></td>
-                          <td className="num"><ScoreChip value={r.global} state={r.state} /></td>
-                          <td className="num"><ScoreChip value={r.qoe} state={r.qoe == null ? 'not_evaluated' : undefined} /></td>
-                          <td className="num"><ScoreChip value={r.qos} /></td>
-                          <td><VerdictChip verdict={r.verdict} /></td>
-                          <td>{r.action}<div className="caption">{r.owner}</div></td>
-                          <td className="num">{prob(r.churn_p)}</td>
-                          <td className="num"><strong>{tnd(r.priority_tnd)}</strong></td>
+                          <td className="num">
+                            <ScoreChip value={r.global} state={r.state} />
+                            <div className="caption nv-subscores" title="Experience (QoE) and network (QoS) scores">experience {r.qoe != null ? Math.round(r.qoe) : 'n.e.'} · network {r.qos != null ? Math.round(r.qos) : 'n.e.'}</div>
+                          </td>
+                          <td>
+                            <div className="nv-problem"><VerdictChip verdict={r.verdict} />{r.owner && <span className="caption">{r.owner}</span>}</div>
+                            <div className="nv-next">{r.action || (r.state === 'measured' && r.global >= 65 ? 'No action needed' : '—')}</div>
+                          </td>
+                          <td className="num"><strong>{tnd(r.priority_tnd)}</strong><div className="caption">{r.churn_p != null ? `${prob(r.churn_p)} may leave` : ''}</div></td>
                         </tr>
                       ))}
                     </tbody>

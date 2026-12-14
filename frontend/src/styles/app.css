@@ -1229,3 +1229,111 @@ html[data-theme="light"] .nv-ts-code .t-l { color: #6e56cf; }
 .nv-seg .nv-lmenu .nv-lmenu-it[aria-checked="true"]::before { content: ''; position: absolute; left: 3px; top: 8px; bottom: 8px; width: 2px; border-radius: 1px; background: var(--orange); }
 html[data-theme="light"] .nv-lmenu-pop { box-shadow: 0 12px 32px rgba(16,24,40,.14), 0 1px 3px rgba(16,24,40,.06); }
 @media (prefers-reduced-motion: reduce) { .nv-lmenu-pop { animation: none; } .nv-lmenu-btn svg { transition: none; } }
+
+/* ===== Plain-language pages: "how is this calculated?", summaries, Trust overview ===== */
+.nv-how { position: relative; font-size: 12.5px; }
+.nv-how > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 500; padding: 4px 8px; border-radius: var(--r-sm); white-space: nowrap; }
+.nv-how > summary::-webkit-details-marker { display: none; }
+.nv-how > summary svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.nv-how > summary .chev { width: 13px; height: 13px; transition: transform .2s var(--ease); }
+.nv-how[open] > summary .chev { transform: rotate(180deg); }
+.nv-how > summary:hover { color: var(--text); background: var(--hover); }
+.nv-how > summary:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+.nv-how-body { margin-top: 8px; padding: 12px 14px; border-radius: var(--r-md); background: var(--card-2); color: var(--text-2); line-height: 1.6; white-space: normal; }
+.nv-how-body p { margin: 0 0 6px; } .nv-how-body p:last-child { margin: 0; }
+.nv-how-body b { color: var(--text); font-weight: 600; }
+.nv-how-body code { font-size: 11.5px; }
+/* inside a summary row, the explanation drops below as a floating note */
+.nv-sum .nv-how[open] .nv-how-body { position: absolute; right: 0; top: 100%; z-index: 20; width: min(460px, 70vw); box-shadow: var(--shadow); border: 1px solid var(--line); background: var(--card); }
+
+.nv-sum { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); margin: 2px 0 12px; min-height: 30px; }
+.nv-sum b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.nv-sum > span + span:not(.nv-sum-act)::before { content: ''; display: inline-block; width: 3px; height: 3px; border-radius: 50%; background: var(--muted); margin: 0 14px 3px -4px; vertical-align: middle; }
+.nv-sum-act { padding: 3px 10px; border-radius: 99px; background: var(--orange-soft); color: var(--text); }
+
+.nv-rank { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 6px; background: rgba(var(--ink-rgb), .06); font-size: 12px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.nv-fixname { display: inline-flex; flex-direction: column; font-weight: 500; color: var(--text); }
+.nv-fixname small { font-size: 11.5px; color: var(--muted); font-weight: 400; }
+.nv-keys-inline { margin-left: 10px; color: var(--muted); }
+.nv-keys-inline .nv-kbd { margin: 0 2px; }
+.nv-qread { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.nv-qread li { display: flex; gap: 8px; align-items: baseline; }
+.nv-qread b { color: var(--text); font-weight: 600; }
+
+/* customers: one score column with its two parts underneath, one problem column */
+.nv-list > span:last-child { display: flex; flex-direction: column; gap: 3px; color: var(--text); font-weight: 600; font-size: 13px; }
+.nv-list > span:last-child small { font-weight: 400; font-size: 12px; color: var(--muted); }
+.nv-subscores { white-space: nowrap; margin-top: 3px; }
+.nv-problem { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nv-next { font-size: 12.5px; color: var(--text-2); margin-top: 3px; }
+
+/* Trust: the answer first */
+.nv-trust-top { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 22px 24px; margin-bottom: 16px; display: grid; grid-template-columns: minmax(220px, 0.8fr) 3fr; gap: 28px; }
+.nv-trust-q h2 { font-size: 18px; font-weight: 600; letter-spacing: -.015em; margin: 0 0 8px; }
+.nv-trust-q p { font-size: 13px; color: var(--text-2); margin: 0; line-height: 1.55; }
+.nv-trust-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0; }
+.nv-trust-item { padding: 0 18px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nv-trust-item .k { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-2); font-weight: 500; }
+.nv-trust-item .v { font-size: 26px; font-weight: 600; letter-spacing: -.03em; line-height: 1.15; color: var(--text); font-variant-numeric: tabular-nums; }
+.nv-trust-item p { font-size: 12px; color: var(--muted); margin: 0; line-height: 1.5; }
+.nv-tmark { width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; }
+.nv-tmark svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nv-tmark.ok { color: var(--good-ink); background: color-mix(in srgb, var(--good) 16%, transparent); }
+.nv-tmark.watch { color: var(--orange-2); background: var(--orange-soft); }
+.nv-tmark.info { color: var(--text-2); background: rgba(var(--ink-rgb), .07); }
+.nv-trust-tabs { margin-bottom: 18px; }
+
+.nv-howscore > section { padding: 4px 0 22px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.nv-howscore h3 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+.nv-howscore .lead { font-size: 13px; color: var(--text-2); margin: 0 0 14px; }
+.nv-howscore .note { font-size: 12.5px; color: var(--muted); margin: 12px 0 0; }
+.nv-grade { display: flex; gap: 3px; }
+.nv-grade > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.nv-grade .bar { height: 8px; border-radius: 2px; background: var(--c); margin-bottom: 6px; }
+.nv-grade b { font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nv-grade small { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nv-wparts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.nv-wpart { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-md); align-items: start; }
+.nv-wpart .pw { font-variant-numeric: tabular-nums; line-height: 1; }
+.nv-wpart .pw b { font-size: 28px; font-weight: 600; letter-spacing: -.03em; color: var(--text); }
+.nv-wpart .pw small { font-size: 13px; color: var(--muted); margin-left: 1px; }
+.nv-wpart > div:nth-child(2) b { font-size: 14px; color: var(--text); }
+.nv-wpart p { font-size: 12.5px; color: var(--text-2); margin: 2px 0 0; line-height: 1.45; }
+.nv-wpart .track { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: rgba(var(--ink-rgb), .07); overflow: hidden; margin-top: 6px; }
+.nv-wpart .track i { display: block; height: 100%; background: var(--orange); border-radius: 2px; }
+.nv-qdims { display: grid; gap: 8px; }
+.nv-qdim { border: 1px solid var(--line); border-radius: var(--r-md); }
+.nv-qdim > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
+.nv-qdim > summary::-webkit-details-marker { display: none; }
+.nv-qdim > summary > b { font-size: 13.5px; min-width: 170px; color: var(--text); }
+.nv-qdim .dims { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.nv-qdim .dims span { font-size: 12px; color: var(--text-2); background: rgba(var(--ink-rgb), .05); border-radius: 99px; padding: 2px 10px; }
+.nv-qdim .dims i { font-style: normal; color: var(--muted); margin-left: 6px; font-variant-numeric: tabular-nums; }
+.nv-qdim .chev { width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s var(--ease); }
+.nv-qdim[open] .chev { transform: rotate(180deg); }
+.nv-qdim[open] > summary { border-bottom: 1px solid var(--line); }
+.nv-qdim > summary:hover { background: var(--hover); }
+.nv-qdim > summary:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; border-radius: var(--r-md); }
+.nv-qdim > table, .nv-qdim > .caption { margin: 10px 14px; width: calc(100% - 28px); }
+.nv-soft { display: inline-block; font-size: 11px; font-weight: 500; color: var(--muted); background: rgba(var(--ink-rgb), .06); border-radius: 99px; padding: 1px 8px; vertical-align: 1px; }
+.nv-tech dt { font-size: 13px; font-weight: 600; color: var(--text); margin-top: 14px; }
+.nv-tech dt:first-child { margin-top: 0; }
+.nv-tech dd { margin: 4px 0 0; }
+
+.nv-checks { list-style: none; margin: 0 0 14px; padding: 0; }
+.nv-checks li { display: grid; grid-template-columns: 20px 1fr auto 64px; gap: 12px; align-items: center; padding: 11px 4px; border-bottom: 1px solid var(--line); }
+.nv-checks li.sec { display: block; font-size: 12px; font-weight: 600; color: var(--muted); padding: 16px 4px 6px; border-bottom: 0; }
+.nv-checks .t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nv-checks .t b { font-size: 13.5px; font-weight: 500; color: var(--text); }
+.nv-checks .t small { font-size: 12px; color: var(--muted); }
+.nv-checks .n { font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.nv-checks .n small { color: var(--muted); }
+.nv-checks .r { font-size: 13px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+.nv-log { list-style: none; margin: 0; padding: 0; max-height: 520px; }
+.nv-log li { display: grid; grid-template-columns: 22px 1fr auto; gap: 12px; align-items: start; padding: 11px 4px; border-bottom: 1px solid var(--line); }
+.nv-log .icon { font-size: 18px; color: var(--muted); }
+.nv-log .t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nv-log .t b { font-size: 13px; font-weight: 600; }
+.nv-log .t small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.nv-log time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .nv-how > summary .chev, .nv-qdim .chev { transition: none; } }

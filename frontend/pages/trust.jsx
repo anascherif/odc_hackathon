@@ -1,77 +1,218 @@
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
+import { useRouter } from 'next/router';
 import Layout from '@/components/layout/Layout';
+import Segmented from '@/components/fx/Segmented';
+import How from '@/components/ui/How';
 import { useApi } from '@/lib/useApi';
 import { GRID, num, pct } from '@/lib/format';
 import { Async, Empty } from '@/components/ui/States';
-import { Tag } from '@/components/ui/Chips';
-
-function Formulas({ f }) {
-  return (
-    <>
-      <table className="nv-table mb-3">
-        <thead><tr><th>Level</th><th>From</th><th>Colour</th></tr></thead>
-        <tbody>{f.grid.levels.map((l) => (
-          <tr key={l.label}><td>{l.label}</td><td className="mono">{l.min > 0 ? `≥ ${l.min}` : '< 50'}</td><td><span className="nv-chip" style={{ '--c': GRID.find((g) => g.label === l.label)?.c }}>{l.label}</span></td></tr>
-        ))}</tbody>
-      </table>
-      <dl className="mb-0">
-        <dt>Global score <Tag>{f.global.source}</Tag></dt><dd><code>{f.global.formula}</code><div className="caption">{f.global.partial}</div></dd>
-        <dt>Indicator note <Tag>{f.indicator_note.source}</Tag></dt><dd><code>{f.indicator_note.formula}</code></dd>
-        {f.qos && <><dt>Site QoS <Tag>{f.qos.source || 'team'}</Tag></dt><dd><code>{f.qos.formula}</code>
-          {f.qos.probable_cause && <div className="caption">Probable cause: {f.qos.probable_cause}.</div>}
-          {f.qos.recurrence && <div className="caption">Recurrence: {f.qos.recurrence}.</div>}</dd></>}
-        {f.triage && <><dt>Triage <Tag>team</Tag></dt><dd className="caption">
-          A customer is triaged when QoE is under {f.triage.bad_qoe}. Network when their network score is under {f.triage.qos_bad_below} or their
-          same-cell peers (at least {f.triage.min_peers}) average under {f.triage.peers_bad_below}; device when the model's shrunk gap to peers is
-          {' '}{f.triage.device_effect_below} points or worse.</dd></>}
-        {f.quadrant && <><dt>Quadrant <Tag>team</Tag></dt><dd className="caption">Network green from {f.quadrant.qos_green_from}; customers angry from {Math.round(f.quadrant.pain_share_from * 100)} % below 65; sites with at least {f.quadrant.min_customers} measured customers.</dd></>}
-        <dt>QoE usage weights</dt>
-        <dd>{Object.entries(f.qoe.customer_weights).map(([p, w]) => <div key={p}>{p}: {Object.entries(w).map(([u, v]) => `${u} ${v} %`).join(' · ')}</div>)}</dd>
-        <dt>Minimum evidence <Tag>team</Tag></dt>
-        <dd>{Object.entries(f.minimum_evidence).map(([k, v]) => <div key={k}>{k.replace('_', ' ')}: at least {v.value}</div>)}</dd>
-      </dl>
-      {f.source && <div className="caption mt-2">Source: {f.source}.</div>}
-    </>
-  );
-}
 
 const TECH = { '4g': '4G', '5g': '5G', '3g': '3G', '2g': '2G' };
+const USAGE = { voice: 'Voice calls', data: 'Mobile data', video: 'Video', access: 'Home internet (Maxbox)' };
+const PART = { behaviour: ['Behaviour', 'How the line is used: usage, top-ups, stability'], qos: ['Network', 'How well the home site performs'], qoe: ['Experience', 'What the customer actually lived: calls, data, video'] };
+const SRC = (s) => (s && String(s).startsWith('brief') ? 'From the brief' : 'Our choice');
 
-/** KPI rules of the network score, per technology (good / degraded / bad), from the pipeline's thresholds. */
-function NetworkRules({ f }) {
-  const [tech, setTech] = useState('4g');
-  const rules = f.qos?.kpi_rules;
-  if (!rules) return null;
+// plain words for the checks the pipeline writes; anything else is shown as written
+const FRIENDLY = [
+  [/QoE available/i, 'Customers with an experience measure'],
+  [/QoE not measured/i, 'Customers with no experience measure yet'],
+  [/without a home site/i, 'Customers with no home site'],
+  [/^Join customer home site/i, 'Customers linked to a known site'],
+  [/^Join complaint/i, 'Contacts linked to a customer'],
+];
+const friendly = (c) => (FRIENDLY.find(([re]) => re.test(c)) || [null, c])[1];
+// a high rate is good for joins and coverage, bad for missing values, duplicates, "without", "not measured"
+const isBadWhenHigh = (c) => c.section === 'missing' || c.section === 'duplicates' || /without|not measured/i.test(c.check);
+const status = (c) => {
+  if (c.rate == null) return 'info';
+  return (isBadWhenHigh(c) ? c.rate <= 5 : c.rate >= 90) ? 'ok' : 'watch';
+};
+const SECTIONS = { volumes: 'Volumes', missing: 'Missing values', duplicates: 'Duplicates', join: 'Links between tables', geography: 'Sites placed on the map' };
+
+function Mark({ s }) {
+  const d = { ok: 'M4.5 8.5l2.2 2.2 4.8-5.2', watch: 'M8 4.6v4.2M8 11.3v.1', info: 'M8 7.4v4M8 4.9v.1' }[s];
+  return <span className={`nv-tmark ${s}`} aria-label={{ ok: 'Passed', watch: 'To watch', info: 'Information' }[s]}><svg viewBox="0 0 16 16"><path d={d} /></svg></span>;
+}
+
+/** The answer first: can the figures on the other pages be trusted, in four plain statements. */
+function Verdict({ quality, drift, models, audit }) {
+  const checks = quality?.checks || [];
+  const measured = checks.find((c) => /QoE available/i.test(c.check));
+  // coverage has its own statement above: the "data checks" count is about the links and the cleaning
+  const rest = checks.filter((c) => c.rate != null && !/QoE (available|not measured)/i.test(c.check));
+  const watch = rest.filter((c) => status(c) === 'watch');
+  const d = drift?.available ? drift.summary : null;
+  const items = [
+    measured && {
+      s: measured.rate >= 90 ? 'ok' : 'watch', k: 'Customers measured', v: pct(measured.rate, 0),
+      t: `${num(measured.of - measured.value)} have no experience measure yet: scored on behaviour and network, never counted in averages.`,
+    },
+    {
+      s: watch.length ? 'watch' : 'ok', k: 'Data checks', v: `${rest.length - watch.length} of ${rest.length} pass`,
+      t: watch.length ? `To watch: ${watch.slice(0, 2).map((c) => friendly(c.check).toLowerCase()).join(', ')}.` : 'Customers, sites and contacts link up as they should.',
+    },
+    d && {
+      s: d.inside_range_pct >= 80 ? 'ok' : 'watch', k: 'Network forecast', v: pct(d.inside_range_pct, 0),
+      t: `of test days fell inside the forecast range, across ${num(d.sites)} sites. ${d.alerts ? `${num(d.alerts)} sites missed by a wide margin.` : 'No site missed by a wide margin.'}`,
+    },
+    {
+      s: models?.models?.length ? 'ok' : 'info', k: 'Models', v: models?.models?.length ? num(models.models.length) : 'None yet',
+      t: models?.models?.length ? 'Each has a card with its held-out scores against a simple baseline.' : 'Model cards appear here when the models are trained.',
+    },
+    {
+      s: 'info', k: 'Logged actions', v: num(audit?.length || 0),
+      t: 'Every export, action and status change is written down with its time.',
+    },
+  ].filter(Boolean);
   return (
-    <div className="nv-box">
-      <h2><span className="icon">cell_tower</span>Network KPI rules
-        <div className="ms-auto nv-seg" role="group" aria-label="Technology">
-          {Object.keys(rules).map((t) => <button key={t} type="button" className={tech === t ? 'on' : ''} onClick={() => setTech(t)}>{TECH[t] || t}</button>)}
+    <section className="nv-trust-top" aria-label="Can these figures be trusted?">
+      <div className="nv-trust-q">
+        <h2>Can you trust these figures?</h2>
+        <p>What the app knows, what it does not, and how each number is made. Nothing is averaged in without being measured.</p>
+      </div>
+      <div className="nv-trust-grid">
+        {items.map((x) => (
+          <div key={x.k} className="nv-trust-item">
+            <div className="k"><Mark s={x.s} />{x.k}</div>
+            <div className="v">{x.v}</div>
+            <p>{x.t}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** The score, read as a picture: the grade scale, the three parts and their weights, then the usages. */
+function HowScores({ f }) {
+  const w = f.global.weights || {};
+  const levels = [...f.grid.levels].reverse(); // critical → very good, left to right
+  return (
+    <div className="nv-howscore">
+      <section>
+        <h3>The grade of a score</h3>
+        <p className="lead">Every score runs from 0 to 100 and falls in one of five grades. 65 is the line: below it, a customer counts as unhappy.</p>
+        <div className="nv-grade" role="img" aria-label={levels.map((l, i) => `${l.label} from ${l.min}${levels[i + 1] ? ` to ${levels[i + 1].min}` : ' to 100'}`).join(', ')}>
+          {levels.map((l, i) => {
+            const to = levels[i + 1]?.min ?? 100;
+            return (
+              <div key={l.label} style={{ flex: to - l.min, '--c': GRID.find((g) => g.label === l.label)?.c || l.colour }}>
+                <span className="bar" />
+                <b>{l.label}</b>
+                <small>{l.min === 0 ? 'below 50' : `${l.min} – ${to === 100 ? 100 : to - 1}`}</small>
+              </div>
+            );
+          })}
         </div>
-      </h2>
-      <table className="nv-table">
-        <thead><tr><th>Family</th><th>KPI</th><th>Good</th><th>Degraded</th><th>Bad</th></tr></thead>
-        <tbody>{rules[tech].map((r) => (
-          <tr key={r.column}><td className="text-capitalize caption">{r.family}</td><td>{r.kpi}<div className="caption mono">{r.column}</div></td><td>{r.good}</td><td>{r.degraded}</td><td>{r.bad}</td></tr>
-        ))}</tbody>
-      </table>
-      <div className="caption mt-2">Each KPI gives a note per cell and day (good 1, degraded 0.5, bad 0), weighted by users, then averaged per family.</div>
+      </section>
+
+      <section>
+        <h3>What a customer's score is made of</h3>
+        <div className="nv-wparts">
+          {['behaviour', 'qos', 'qoe'].map((k) => (
+            <div key={k} className="nv-wpart">
+              <div className="pw"><b>{Math.round((w[k] || 0) * 100)}</b><small>%</small></div>
+              <div><b>{PART[k][0]}</b><p>{PART[k][1]}</p></div>
+              <span className="track"><i style={{ width: `${(w[k] || 0) * 100}%` }} /></span>
+            </div>
+          ))}
+        </div>
+        <p className="note">When experience is not measured yet, the score uses behaviour and network only, and the customer is left out of every average.</p>
+      </section>
+
+      <section>
+        <h3>How experience is measured</h3>
+        <p className="lead">Each usage is scored on a few dimensions. Open one to see where good ends and bad begins.</p>
+        <div className="nv-qdims">
+          {Object.entries(f.qoe.usages).map(([u, def]) => (
+            <details key={u} className="nv-qdim">
+              <summary>
+                <b>{USAGE[u] || u}</b>
+                <span className="dims">{def.dimensions.map((d) => <span key={d.name}>{d.name}<i>{d.weight} %</i></span>)}</span>
+                {def.proxy && <span className="nv-soft">estimated</span>}
+                <svg className="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+              </summary>
+              <table className="nv-table">
+                <thead><tr><th>Dimension</th><th className="num">Weight</th><th>Good</th><th>Degraded</th><th>Bad</th></tr></thead>
+                <tbody>{def.dimensions.map((d) => (
+                  <tr key={d.name}><td>{d.name}</td><td className="num">{d.weight} %</td><td>{d.good || '—'}</td><td>{d.degraded || '—'}</td><td>{d.bad || '—'}</td></tr>
+                ))}</tbody>
+              </table>
+              <div className="caption mt-2">{SRC(def.source)}{def.proxy ? ' · estimated from related measures, the exact one is not in the data' : ''}</div>
+            </details>
+          ))}
+        </div>
+        <p className="note">A customer's experience weighs each usage by how much they use it: {Object.entries(f.qoe.customer_weights).map(([p, ws]) => `${p === 'maxbox' ? 'Maxbox' : 'mobile'} ${Object.entries(ws).map(([k, v]) => `${k} ${v} %`).join(', ')}`).join('; ')}.</p>
+      </section>
+
+      <How label="Technical details: formulas, network rules, thresholds">
+        <TechDetails f={f} />
+      </How>
     </div>
   );
 }
 
-function Usages({ f }) {
-  return Object.entries(f.qoe.usages).map(([u, def]) => (
-    <div key={u} className="mb-3">
-      <h3 className="text-capitalize">{u} {def.proxy && <Tag>proxy</Tag>} <span className="caption fw-normal">{def.source}</span></h3>
-      <table className="nv-table">
-        <thead><tr><th>Dimension</th><th className="num">Weight</th><th>Good</th><th>Degraded</th><th>Bad</th></tr></thead>
-        <tbody>{def.dimensions.map((d) => (
-          <tr key={d.name}><td>{d.name}</td><td className="num">{d.weight}</td><td>{d.good || '—'}</td><td>{d.degraded || '—'}</td><td>{d.bad || '—'}</td></tr>
-        ))}</tbody>
-      </table>
-    </div>
-  ));
+function TechDetails({ f }) {
+  const [tech, setTech] = useState('4g');
+  const rules = f.qos?.kpi_rules;
+  return (
+    <dl className="nv-tech">
+      <dt>Global score <span className="nv-soft">{SRC(f.global.source)}</span></dt><dd><code>{f.global.formula}</code><div className="caption">{f.global.partial}</div></dd>
+      <dt>Indicator note <span className="nv-soft">{SRC(f.indicator_note.source)}</span></dt><dd><code>{f.indicator_note.formula}</code></dd>
+      {f.qos && <><dt>Site network score <span className="nv-soft">{SRC(f.qos.source)}</span></dt><dd><code>{f.qos.formula}</code>
+        {f.qos.probable_cause && <div className="caption">Probable cause: {f.qos.probable_cause}.</div>}
+        {f.qos.recurrence && <div className="caption">Recurrence: {f.qos.recurrence}.</div>}</dd></>}
+      {f.triage && <><dt>Who owns the problem <span className="nv-soft">Our choice</span></dt><dd className="caption">
+        A customer is triaged when their experience is under {f.triage.bad_qoe}. Network when their network score is under {f.triage.qos_bad_below} or their
+        neighbours on the same cell (at least {f.triage.min_peers}) average under {f.triage.peers_bad_below}; device when the model puts their device {f.triage.device_effect_below} points or more below those neighbours.</dd></>}
+      {f.quadrant && <><dt>Network or experience chart <span className="nv-soft">Our choice</span></dt><dd className="caption">Network counted fine from {f.quadrant.qos_green_from}; customers unhappy from {Math.round(f.quadrant.pain_share_from * 100)} % below 65; sites with at least {f.quadrant.min_customers} measured customers.</dd></>}
+      <dt>Minimum evidence <span className="nv-soft">Our choice</span></dt>
+      <dd className="caption">{Object.entries(f.minimum_evidence).map(([k, v]) => `${k.replace('_', ' ')}: at least ${v.value}`).join(' · ')} before a usage is scored.</dd>
+      {rules && (
+        <>
+          <dt className="d-flex align-items-center gap-2">Network KPI rules
+            <span className="nv-seg sm ms-2" role="group" aria-label="Technology">
+              {Object.keys(rules).map((t) => <button key={t} type="button" className={tech === t ? 'on' : ''} onClick={() => setTech(t)}>{TECH[t] || t}</button>)}
+            </span>
+          </dt>
+          <dd>
+            <table className="nv-table">
+              <thead><tr><th>Family</th><th>KPI</th><th>Good</th><th>Degraded</th><th>Bad</th></tr></thead>
+              <tbody>{rules[tech].map((r) => (
+                <tr key={r.column}><td className="text-capitalize caption">{r.family}</td><td>{r.kpi}</td><td>{r.good}</td><td>{r.degraded}</td><td>{r.bad}</td></tr>
+              ))}</tbody>
+            </table>
+            <div className="caption mt-2">Each KPI gives a note per cell and day (good 1, degraded 0.5, bad 0), weighted by users, then averaged per family.</div>
+          </dd>
+        </>
+      )}
+      {f.source && <dd className="caption mt-2">Source: {f.source}</dd>}
+    </dl>
+  );
+}
+
+function Checks({ d }) {
+  let last = null;
+  return (
+    <>
+      <ul className="nv-checks">
+        {d.checks.map((c) => {
+          const head = c.section && c.section !== last ? (last = c.section, <li key={`h${c.section}`} className="sec">{SECTIONS[c.section] || c.section}</li>) : null;
+          return [head, (
+            <li key={`${c.section || ''}${c.check}`}>
+              <Mark s={status(c)} />
+              <span className="t"><b>{friendly(c.check)}</b>{c.note && <small>{c.note}</small>}</span>
+              <span className="n">{num(c.value)}{c.of != null && <small> of {num(c.of)}</small>}</span>
+              <span className="r">{c.rate != null ? pct(c.rate) : ''}</span>
+            </li>
+          )];
+        })}
+      </ul>
+      <How label="Tables the app reads">
+        <div className="caption">{d.source ? `Source: ${d.source}. ` : ''}{d.tables.map((t) => `${t.table.replace(/^m_/, '')} (${num(t.rows)} rows)`).join(' · ')}</div>
+      </How>
+    </>
+  );
 }
 
 const EVENTS = {
@@ -125,93 +266,56 @@ function ModelCard({ m }) {
   );
 }
 
-const SECTIONS = { volumes: 'Volumes', missing: 'Missing values', duplicates: 'Duplicates', join: 'Joins, both directions', geography: 'Sites placed on the map' };
-// a high rate is good for joins, bad for missing values and duplicates
-const rateColour = (c) => {
-  const bad = c.section === 'missing' || c.section === 'duplicates' || /without/i.test(c.check);
-  const ok = bad ? c.rate <= 5 : c.rate >= 90;
-  return ok ? 'var(--text)' : 'var(--orange-2)';
-};
+
+const TABS = [['scores', 'How scores work'], ['data', 'Data checks'], ['models', 'Models'], ['log', 'Activity log']];
 
 export default function Trust() {
+  const router = useRouter();
+  const tab = TABS.some(([k]) => k === router.query.tab) ? router.query.tab : 'scores';
+  const setTab = (t) => router.replace({ pathname: '/trust', query: t === 'scores' ? {} : { tab: t } }, undefined, { shallow: true });
   const quality = useApi('/quality');
   const formulas = useApi('/formulas');
   const models = useApi('/models');
   const audit = useApi('/audit', { limit: 50 });
+  const drift = useApi('/drift', { limit: 1 });
   return (
     <Layout title="Trust">
-      <div className="row g-3">
-        <div className="col-6">
-          <div className="nv-box">
-            <h2><span className="icon">database</span>Data quality</h2>
-            <Async q={quality} lines={6}>
-              {(d) => (
-                <>
-                  <table className="nv-table mb-3">
-                    <thead><tr><th>Check</th><th className="num">Rows</th><th className="num">Of</th><th className="num">Rate</th></tr></thead>
-                    <tbody>{d.checks.map((c, i) => (
-                      <Fragment key={`${c.section || ''}${c.check}`}>
-                        {c.section && c.section !== d.checks[i - 1]?.section && <tr className="nv-qsec"><td colSpan={4}>{SECTIONS[c.section] || c.section}</td></tr>}
-                        <tr>
-                          <td>{c.check}{c.note && <div className="caption">{c.note}</div>}</td>
-                          <td className="num">{num(c.value)}</td><td className="num">{c.of != null ? num(c.of) : ''}</td>
-                          <td className="num">{c.rate != null && <strong style={{ color: rateColour(c) }}>{pct(c.rate)}</strong>}</td>
-                        </tr>
-                      </Fragment>
-                    ))}</tbody>
-                  </table>
-                  <div className="caption">{d.source ? `Source: ${d.source}. ` : ''}Tables in the app: {d.tables.map((t) => `${t.table} (${num(t.rows)} rows)`).join(' · ')}</div>
-                </>
-              )}
-            </Async>
-          </div>
-          <div className="nv-box">
-            <h2><span className="icon">model_training</span>Models</h2>
-            <Async q={models} lines={3}>
-              {(d) => (d.models.length === 0 ? <Empty title="No model card yet" icons={['model_training', 'fact_check', 'insights']}>Each model publishes its card here when it is trained: data, metrics, limits.</Empty> : (
-                <>
-                  {d.models.map((m) => <ModelCard key={m.id} m={m} />)}
-                  <div className="caption">{d.note}</div>
-                </>
-              ))}
-            </Async>
-          </div>
-          <div className="nv-box">
-            <h2><span className="icon">history</span>Audit log</h2>
-            <Async q={audit} lines={6}>
-              {(rows) => (rows.length === 0 ? <Empty title="Nothing logged yet" icons={['download', 'history', 'add_task']}>Every export, action and status change is written here, with who did it and when.</Empty> : (
-                <div className="nv-scroll" style={{ maxHeight: 360 }}>
-                  <table className="nv-table">
-                    <thead><tr><th>Time (UTC)</th><th>Event</th><th>Detail</th></tr></thead>
-                    <tbody>{rows.map((r, i) => {
-                      const { ts, event, ...rest } = r;
-                      const [label, icon] = EVENTS[event] || [event, 'info'];
-                      return (
-                        <tr key={i}>
-                          <td className="text-nowrap mono">{ts.slice(0, 19).replace('T', ' ')}</td>
-                          <td className="text-nowrap"><span className="icon" style={{ fontSize: 16, verticalAlign: -3, color: 'var(--muted)', marginRight: 6 }}>{icon}</span>{label}</td>
-                          <td className="caption">{auditLine(event, rest)}</td>
-                        </tr>
-                      );
-                    })}</tbody>
-                  </table>
-                </div>
-              ))}
-            </Async>
-          </div>
+      <Verdict quality={quality.data} drift={drift.data} models={models.data} audit={audit.data} />
+      <div className="nv-box">
+        <div className="nv-trust-tabs">
+          <Segmented label="Section" value={tab} onChange={setTab} options={TABS} />
         </div>
-        <div className="col-6">
-          <div className="nv-box">
-            <h2><span className="icon">functions</span>Formulas and thresholds</h2>
-            <Async q={formulas} lines={10}>{(f) => <Formulas f={f} />}</Async>
-          </div>
-          <div className="nv-box">
-            <h2><span className="icon">tune</span>QoE dimensions by usage</h2>
-            <Async q={formulas} lines={10}>{(f) => <Usages f={f} />}</Async>
-            <div className="caption">"brief" values come from the specification; "team" values are our own choices.</div>
-          </div>
-          {formulas.data && <NetworkRules f={formulas.data} />}
-        </div>
+        {tab === 'scores' && <Async q={formulas} lines={10}>{(f) => <HowScores f={f} />}</Async>}
+        {tab === 'data' && <Async q={quality} lines={6}>{(d) => <Checks d={d} />}</Async>}
+        {tab === 'models' && (
+          <Async q={models} lines={3}>
+            {(d) => (d.models.length === 0 ? <Empty title="No model card yet" icons={['model_training', 'fact_check', 'insights']}>Each model publishes its card here when it is trained: the data it learned from, its scores on data it never saw, and its limits.</Empty> : (
+              <>
+                {d.models.map((m) => <ModelCard key={m.id} m={m} />)}
+                <div className="caption">{d.note}</div>
+              </>
+            ))}
+          </Async>
+        )}
+        {tab === 'log' && (
+          <Async q={audit} lines={6}>
+            {(rows) => (rows.length === 0 ? <Empty title="Nothing logged yet" icons={['download', 'history', 'add_task']}>Every export, action and status change is written here, with when it happened.</Empty> : (
+              <ul className="nv-log nv-scroll">
+                {rows.map((r, i) => {
+                  const { ts, event, ...rest } = r;
+                  const [label, icon] = EVENTS[event] || [event, 'info'];
+                  return (
+                    <li key={i}>
+                      <span className="icon">{icon}</span>
+                      <span className="t"><b>{label}</b><small>{auditLine(event, rest)}</small></span>
+                      <time dateTime={ts}>{ts.slice(0, 16).replace('T', ' ')}</time>
+                    </li>
+                  );
+                })}
+              </ul>
+            ))}
+          </Async>
+        )}
       </div>
     </Layout>
   );

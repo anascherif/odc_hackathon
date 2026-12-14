@@ -6,11 +6,13 @@ import { useTheme } from '@/state/theme';
 ChartJS.register(LinearScale, PointElement, Tooltip);
 
 export const QUADRANTS = {
-  green_angry: 'Net fine · unhappy',
-  red_angry: 'Net weak · unhappy',
-  red_calm: 'Net weak · calm',
-  green_calm: 'Net fine · calm',
+  green_angry: 'Network fine · unhappy',
+  red_angry: 'Weak network · unhappy',
+  red_calm: 'Weak network · content',
+  green_calm: 'Network fine · content',
 };
+// narrow plots: the same corners in fewer words
+const TIGHT = { green_angry: 'Fine · unhappy', red_angry: 'Weak · unhappy', red_calm: 'Weak · content', green_calm: 'Fine · content' };
 const FILL = { green_angry: [255, 121, 0, 0.92], red_angry: [205, 60, 20, 0.85], other: [176, 181, 191, 0.3] };
 const rgba = ([r, g, b, a], k = 1) => `rgba(${r},${g},${b},${a * k})`;
 
@@ -49,7 +51,7 @@ export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion
       const full = (q) => `${QUADRANTS[q]} (${n[q]})`;
       // a narrow plot drops the leading "Net" so the two top corners never collide
       const tight = ctx.measureText(full('red_angry')).width + ctx.measureText(full('green_angry')).width + 24 > a.right - a.left;
-      const text = (q) => (tight ? `${QUADRANTS[q].replace('Net ', '').replace(/^./, (c) => c.toUpperCase())} (${n[q]})` : full(q));
+      const text = (q) => (tight ? `${TIGHT[q]} (${n[q]})` : full(q));
       const label = (q, align, px, py) => { ctx.fillStyle = !reg || reg === q ? th.label : th.labelOff; ctx.textAlign = align; ctx.fillText(text(q), px, py); };
       label('red_angry', 'left', a.left + 6, a.top + 14);
       label('red_calm', 'left', a.left + 6, a.bottom - 6);
@@ -97,8 +99,8 @@ export default function Quadrant({ data, onPoint, hot, onHover, region, onRegion
           animation: false,
           layout: { padding: { top: 10, right: 10 } },
           scales: {
-            x: { min: 0, max: 100, grid: { color: th.grid }, border: { display: false }, title: { display: true, color: th.title, text: 'Network score of the site (QoS)' } },
-            y: { min: 0, max: 100, grid: { color: th.grid }, border: { display: false }, title: { display: true, color: th.title, text: 'Customer pain: % below 65' } },
+            x: { min: 0, max: 100, grid: { color: th.grid }, border: { display: false }, title: { display: true, color: th.title, text: 'Network score of the site' } },
+            y: { min: 0, max: 100, grid: { color: th.grid }, border: { display: false }, title: { display: true, color: th.title, text: 'Unhappy customers on the site (%)' } },
           },
           plugins: { tooltip: { callbacks: { label: (c) => `${c.raw.p.site_code} (${c.raw.p.gouvernorat}): QoS ${c.raw.p.qos}, ${c.raw.p.below_65}/${c.raw.p.measured} below 65` } } },
           onHover: (evt, els, c) => {
