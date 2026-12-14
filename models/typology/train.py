@@ -124,16 +124,18 @@ def load_context(crowd: bool = False, same_month: bool = False, next_month: bool
         df = df.merge(after, on="contact_id", how="left")
         if max_mode == 2:
             # second round: the contract's path around the contact as one value, and month-to-month changes
-            st = lambda tag: np.where(df[f"{tag}_in_bss"] != 1, 9, np.where(df[f"{tag}_cs_active"] == 1, 0, np.where(df[f"{tag}_cs_suspended"] == 1, 1, 2)))
-            prev = np.where(df["cs_active"].isna(), 9, np.where(df["cs_active"] == 1, 0, np.where(df["cs_suspended"] == 1, 1, 2)))
+            fl = lambda c: df[c].astype("float64").fillna(-1).values
+            st = lambda tag: np.where(fl(f"{tag}_in_bss") != 1, 9, np.where(fl(f"{tag}_cs_active") == 1, 0, np.where(fl(f"{tag}_cs_suspended") == 1, 1, 2)))
+            prev = np.where(fl("cs_active") < 0, 9, np.where(fl("cs_active") == 1, 0, np.where(fl("cs_suspended") == 1, 1, 2)))
             df["status_path"] = pd.Categorical((prev * 1000 + st("m0") * 100 + st("m1") * 10 + st("m2")).astype(str))
             df["status_changes_after"] = (st("m0") != prev).astype(int) + (st("m1") != st("m0")).astype(int) + (st("m2") != st("m1")).astype(int)
             for c in ("total_recharge", "total_usage_data", "usage_voix", "revenu_total", "total_bonus", "total_option", "total_in"):
-                df[f"d0_{c}"] = df[f"m0_{c}"] - df[c]
-                df[f"d1_{c}"] = df[f"m1_{c}"] - df[f"m0_{c}"]
-                df[f"r1_{c}"] = df[f"m1_{c}"] / df[f"m0_{c}"].replace(0, np.nan)
-            df["offer_changes_after"] = df[["m0_offer_changed", "m1_offer_changed", "m2_offer_changed"]].sum(axis=1)
-            df["churn_after"] = df[["m0_churn_now", "m1_churn_now", "m2_churn_now"]].sum(axis=1)
+                a, b0, b1 = df[c].astype("float64"), df[f"m0_{c}"].astype("float64"), df[f"m1_{c}"].astype("float64")
+                df[f"d0_{c}"] = b0 - a
+                df[f"d1_{c}"] = b1 - b0
+                df[f"r1_{c}"] = b1 / b0.replace(0, np.nan)
+            df["offer_changes_after"] = df[["m0_offer_changed", "m1_offer_changed", "m2_offer_changed"]].astype("float64").sum(axis=1)
+            df["churn_after"] = df[["m0_churn_now", "m1_churn_now", "m2_churn_now"]].astype("float64").sum(axis=1)
         t1 = pd.read_parquet(paths.SLIM / "task_churn_train.parquet")[["msisdn", "churn_oct"]].rename(columns={"churn_oct": "t1_churn_oct"})
         df = df.merge(t1, on="msisdn", how="left")
         t3 = set(pd.read_parquet(paths.SLIM / "task_qoe_customers.parquet")["msisdn"])

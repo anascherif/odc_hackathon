@@ -93,6 +93,13 @@ def score(params: pd.DataFrame, cfg: dict, like_for_like: bool = False) -> pd.Da
             inside = m & (col == 1) & out["score"].notna()
             if inside.any():
                 out.loc[m & (col == 0), "score"] = float(out.loc[inside, "score"].quantile(g.get("quantile", 1.0)))
+    for g in cfg.get("gates", []):
+        # further certainties of the same kind: customers for whom `column` equals `equals` take the given quantile
+        # of the scores of the other measured customers of the product (default: the top)
+        m = (out["product"] == g["product"]) & (params[g["column"]] == g["equals"])
+        rest = (out["product"] == g["product"]) & ~m & out["score"].notna() & (out["weight_measured"] > 0)
+        if m.any() and rest.any():
+            out.loc[m, "score"] = float(out.loc[rest, "score"].quantile(g.get("quantile", 1.0)))
     out["score"] = out["score"].fillna(cfg["neutral_score"]).clip(0, 100).round(2)
     return out
 
