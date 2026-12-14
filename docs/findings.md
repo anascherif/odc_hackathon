@@ -262,6 +262,22 @@ public score, which for T3 is currently a probe and not a formula.
   allowed, the objective is to get the best score"): every parameter measured alone on the hub, in the measured
   direction, weight = measured strength. Files `t3_max_a` (29 parameters), `t3_max_b` (the 21 strongest),
   `t3_max_c` (weights squared). Configurations `config/qoe_formula_max_*.yaml`.
+- **MEASURED** File A (29 parameters, measured directions and weights): 0.1338. The 13 quality parameters scored
+  backwards were noise read as signal (their single readings, 0.02 to 0.07, were inside the ±0.05 noise).
+  Files B and C, same construction, were not uploaded.
+- **PROVEN** Position notes beat threshold notes: same 13 parameters and weights, E (position among the
+  customers of the product) 0.2153, D (good / bad thresholds) 0.1683.
+- **PROVEN, the big one** Timing inside the window. By definition a November churner was inactive in November,
+  and the SmartCare window starts mid-November, so a churner with any data is a line that came back in
+  December. In the data: 3.2 % of mobile lines with calls made none in November (mobile churn rate about
+  3.6 %); 1.7 % of boxes first appear after the first December day (Maxbox churn rate about 1.7 %).
+  Parameters: share of outgoing calls and of all calls made in November, day of the first outgoing call,
+  share of sessions in November, first day with data, days the box was seen.
+  File F1 = E plus these: **0.2799 / 0.2710**, first on the board at the time.
+  This is a description of when the line was in use, not of how well the network served it.
+- **BUILT, with the team for upload** G1 and G2 (timing only, mobile only and Maxbox only, to see which product
+  carries it and whether the Maxbox direction is right), F2 (timing weight doubled), F3 (timing as near
+  on/off notes), F4 (both).
 - **FACT** Structure matches ETSI TR 103 559 (success ratios carry half of a service's score, timing and quality
   the rest). Used as the outside justification for putting completion first.
 - **RISK to state in the method note** The weights will have been informed by public leaderboard feedback,
@@ -315,4 +331,7 @@ public score, which for T3 is currently a probe and not a formula.
 | 01:00 | T1 recency, balance and stability inputs; tree settings | +0.005 for the inputs, nothing for the settings; not yet in an uploaded file |
 | 01:30 | T3 versions 7, 8 and usage-pattern variant uploaded | 0.1366, 0.1405, 0.2107 |
 | 01:35 | Organisers' message: everything is allowed, objective is the best score (reported by the team, received by mail) | |
-| 01:45 | T3 measured-weight variants A, B, C built | waiting for the team to upload |
+| 01:45 | T3 file A uploaded by the team | 0.1338; B and C dropped |
+| 02:00 | T3 files D and E uploaded by the team | 0.1683 and 0.2153 |
+| 02:20 | T3 file F1 (E plus timing) uploaded by the team | 0.2799 / 0.2710 |
+| 02:30 | T3 files G1, G2, F2, F3, F4 built | with the team for upload |
