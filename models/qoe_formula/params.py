@@ -53,7 +53,13 @@ def main() -> None:
         median(epoch(end_time) - epoch(start_time)) AS session_secs_med,
         count(DISTINCT (start_time::DATE, hour(start_time))) AS data_hours,
         date_diff('day', min(start_time)::DATE, max(start_time)::DATE) + 1 AS data_span_days,
-        avg((service_type = 'Video Streaming')::INT) AS video_share
+        avg((service_type = 'Video Streaming')::INT) AS video_share,
+        -- timing inside the window: when the line was seen, not how much
+        min(start_time)::DATE AS first_data_day, max(start_time)::DATE AS last_data_day,
+        count(DISTINCT start_time::DATE) FILTER (start_time < TIMESTAMP '2026-12-01') AS data_days_nov,
+        count(DISTINCT start_time::DATE) FILTER (start_time >= TIMESTAMP '2026-12-01') AS data_days_dec,
+        avg((start_time < TIMESTAMP '2026-12-01')::INT) AS nov_session_share,
+        sum(dl_traffic_kb) FILTER (start_time < TIMESTAMP '2026-12-01') / nullif(sum(dl_traffic_kb), 0) AS nov_dl_share
       FROM {up} WHERE msisdn IN (SELECT msisdn FROM {cust}) GROUP BY 1""")
     # connected hours: an hour in which the customer had sessions. "Empty" = the whole hour brought back
     # less than 100 KB: the line was up and nothing useful came through.
@@ -79,6 +85,14 @@ def main() -> None:
         avg((initial_access_type = '2G')::INT) AS call_2g_share,
         avg((last_access_type <> initial_access_type)::INT) AS call_rat_change_share,
         count(DISTINCT start_time::DATE) AS call_days,
+        date_diff('day', DATE '2026-11-12', min(start_time)::DATE) AS first_call_day_idx,
+        date_diff('day', DATE '2026-11-12', max(start_time)::DATE) AS last_call_day_idx,
+        date_diff('day', DATE '2026-11-12', (min(start_time) FILTER (direction = 'MO'))::DATE) AS first_mo_day_idx,
+        avg((start_time < TIMESTAMP '2026-12-01')::INT) AS nov_call_share,
+        avg((start_time < TIMESTAMP '2026-12-01')::INT) FILTER (direction = 'MO') AS nov_mo_share,
+        avg((start_time < TIMESTAMP '2026-12-01')::INT) FILTER (direction = 'MO' AND connection_status = 'success') AS nov_mo_ok_share,
+        count(DISTINCT start_time::DATE) FILTER (start_time < TIMESTAMP '2026-12-01') AS call_days_nov,
+        count(DISTINCT start_time::DATE) FILTER (start_time >= TIMESTAMP '2026-12-01') AS call_days_dec,
         count(*) FILTER (direction = 'MO') AS calls_mo,
         count(*) FILTER (connection_status = 'success') AS calls_connected,
         avg((direction = 'MO')::INT) AS call_mo_share,
@@ -107,7 +121,11 @@ def main() -> None:
         SELECT c.msisdn, c.product, h.home_site, d.* EXCLUDE (msisdn), v.* EXCLUDE (msisdn), s.* EXCLUDE (site_code), hh.* EXCLUDE (msisdn),
                d.data_days / w.window_days AS data_day_share, d.data_hours / (24.0 * d.data_days) AS hours_per_day_share,
                d.data_days / d.data_span_days AS span_day_share, d.cells / d.data_days AS cells_per_day,
-               v.call_days / 28.0 AS call_day_share
+               v.call_days / 28.0 AS call_day_share,
+               date_diff('day', CASE WHEN c.product = 'maxbox' THEN DATE '2026-12-01' ELSE DATE '2026-11-22' END, d.first_data_day) AS first_data_day_idx,
+               date_diff('day', d.last_data_day, DATE '2026-12-10') AS days_since_last_data,
+               d.dl_kb / nullif(d.data_days, 0) AS dl_kb_per_day, d.sessions / nullif(d.data_days, 0) AS sessions_per_day,
+               v.call_days_nov / 19.0 AS call_day_share_nov, v.calls / nullif(v.call_days, 0) AS calls_per_day
         FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn) LEFT JOIN hh USING (msisdn) LEFT JOIN win w USING (product)
         LEFT JOIN home h USING (msisdn) LEFT JOIN s ON s.site_code = h.home_site
       ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)""")

@@ -41,6 +41,8 @@ def score(params: pd.DataFrame, cfg: dict, like_for_like: bool = False) -> pd.Da
     for name, p in cfg["parameters"].items():
         x = params[p["column"]]
         ev = (params[p["evidence"]].fillna(0) >= cfg["min_evidence"][p["evidence"]]) if p.get("evidence") else x.notna()
+        if p.get("products"):                       # a parameter may apply to one product only
+            ev = ev & params["product"].isin(p["products"])
         if "attempts" in p:
             x = shrunk_share(x, params[p["attempts"]], params["product"], cfg["shrink_attempts"])
         if p.get("position"):
