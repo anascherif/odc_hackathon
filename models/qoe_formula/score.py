@@ -66,6 +66,14 @@ def score(params: pd.DataFrame, cfg: dict, like_for_like: bool = False) -> pd.Da
     out["weight_measured"] = den
     out["score_absolute"] = (num / den.replace(0, np.nan)).clip(0, 100)
     out["score"] = out["score_absolute"]
+    if cfg.get("centre_within_evidence_group"):
+        # read each customer against the customers measured the same way (same product, calls only / data only / both):
+        # the group's average is moved to the overall average, the spread inside the group is kept
+        has = lambda ev: sum(out[f"note_{k}"].notna() for k, p in cfg["parameters"].items() if p.get("evidence") == ev) > 0
+        grp = out["product"] + "_" + has("calls").astype(int).astype(str) + has("sessions").astype(int).astype(str)
+        measured = out["score_absolute"].notna()
+        out["evidence_group"] = grp
+        out["score"] = out["score_absolute"] - out["score_absolute"].groupby(grp).transform("mean") + out.loc[measured, "score_absolute"].mean()
     if like_for_like:
         L = cfg["like_for_like"]
         band_d = params.groupby("product")["dl_kb"].transform(lambda v: pd.qcut(v.rank(method="first"), L["data_volume_bands"], labels=False)).fillna(-1)

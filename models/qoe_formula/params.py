@@ -59,6 +59,10 @@ def main() -> None:
         count(DISTINCT start_time::DATE) FILTER (start_time < TIMESTAMP '2026-12-01') AS data_days_nov,
         count(DISTINCT start_time::DATE) FILTER (start_time >= TIMESTAMP '2026-12-01') AS data_days_dec,
         avg((start_time < TIMESTAMP '2026-12-01')::INT) AS nov_session_share,
+        count(*) FILTER (start_time < TIMESTAMP '2026-12-01') AS sessions_nov,
+        avg((dl_traffic_kb < 10)::INT) FILTER (start_time < TIMESTAMP '2026-12-01') AS tiny_share_nov,
+        avg((coalesce(dl_traffic_kb, 0) < coalesce(ul_traffic_kb, 0))::INT) FILTER (start_time < TIMESTAMP '2026-12-01') AS ul_heavier_share_nov,
+        avg((dl_traffic_kb < 10)::INT) FILTER (start_time >= TIMESTAMP '2026-12-01') AS tiny_share_dec,
         sum(dl_traffic_kb) FILTER (start_time < TIMESTAMP '2026-12-01') / nullif(sum(dl_traffic_kb), 0) AS nov_dl_share
       FROM {up} WHERE msisdn IN (SELECT msisdn FROM {cust}) GROUP BY 1""")
     # connected hours: an hour in which the customer had sessions. "Empty" = the whole hour brought back
@@ -89,6 +93,12 @@ def main() -> None:
         date_diff('day', DATE '2026-11-12', max(start_time)::DATE) AS last_call_day_idx,
         date_diff('day', DATE '2026-11-12', (min(start_time) FILTER (direction = 'MO'))::DATE) AS first_mo_day_idx,
         avg((start_time < TIMESTAMP '2026-12-01')::INT) AS nov_call_share,
+        count(*) FILTER (direction = 'MO' AND start_time < TIMESTAMP '2026-12-01') AS calls_mo_nov,
+        count(*) FILTER (direction = 'MO' AND connection_status = 'success' AND start_time < TIMESTAMP '2026-12-01') AS calls_mo_ok_nov,
+        avg((connection_status <> 'success')::INT) FILTER (direction = 'MO' AND start_time < TIMESTAMP '2026-12-01') AS call_mo_fail_rate_nov,
+        avg((connection_status <> 'success')::INT) FILTER (direction = 'MO' AND start_time >= TIMESTAMP '2026-12-01') AS call_mo_fail_rate_dec,
+        avg((direction = 'MO')::INT) FILTER (start_time < TIMESTAMP '2026-12-01') AS mo_share_nov,
+        count(DISTINCT start_time::DATE) FILTER (direction = 'MO' AND connection_status = 'success' AND start_time < TIMESTAMP '2026-12-01') AS mo_ok_days_nov,
         avg((start_time < TIMESTAMP '2026-12-01')::INT) FILTER (direction = 'MO') AS nov_mo_share,
         avg((start_time < TIMESTAMP '2026-12-01')::INT) FILTER (direction = 'MO' AND connection_status = 'success') AS nov_mo_ok_share,
         count(DISTINCT start_time::DATE) FILTER (start_time < TIMESTAMP '2026-12-01') AS call_days_nov,
