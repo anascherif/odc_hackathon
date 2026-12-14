@@ -61,6 +61,7 @@ def main() -> None:
         avg((start_time < TIMESTAMP '2026-12-01')::INT) AS nov_session_share,
         count(*) FILTER (start_time < TIMESTAMP '2026-12-01') AS sessions_nov,
         count(*) FILTER (start_time < TIMESTAMP '2026-12-01' AND dl_traffic_kb >= 10) AS sessions_nov_real,
+        (min(start_time) FILTER (dl_traffic_kb >= 10))::DATE AS first_real_session_day,
         count(*) FILTER (start_time >= TIMESTAMP '2026-12-01' AND dl_traffic_kb >= 10) AS sessions_dec_real,
         count(DISTINCT start_time::DATE) FILTER (start_time < TIMESTAMP '2026-12-01' AND dl_traffic_kb >= 10) AS data_days_nov_real,
         avg((dl_traffic_kb < 10)::INT) FILTER (start_time < TIMESTAMP '2026-12-01') AS tiny_share_nov,
@@ -101,6 +102,9 @@ def main() -> None:
         count(*) FILTER (start_time >= TIMESTAMP '2026-12-01' AND connection_status = 'success' AND answer_time_ms IS NOT NULL) AS answered_dec,
         count(DISTINCT start_time::DATE) FILTER (start_time < TIMESTAMP '2026-12-01' AND connection_status = 'success' AND answer_time_ms IS NOT NULL) AS answered_days_nov,
         count(*) FILTER (start_time < TIMESTAMP '2026-12-01') AS cdr_nov,
+        (min(start_time) FILTER (connection_status = 'success' AND answer_time_ms IS NOT NULL))::DATE AS first_answered_day,
+        (min(start_time) FILTER (direction = 'MO' AND connection_status = 'success' AND answer_time_ms IS NOT NULL))::DATE AS first_answered_mo_day,
+        (max(start_time) FILTER (connection_status = 'success' AND answer_time_ms IS NOT NULL))::DATE AS last_answered_day,
         count(*) FILTER (start_time < TIMESTAMP '2026-12-01' AND direction = 'MO' AND connection_status = 'success' AND answer_time_ms IS NOT NULL) AS answered_mo_nov,
         count(*) FILTER (start_time < TIMESTAMP '2026-12-01' AND direction = 'MT' AND connection_status = 'success' AND answer_time_ms IS NOT NULL) AS answered_mt_nov,
         count(*) FILTER (direction = 'MO' AND connection_status = 'success' AND start_time < TIMESTAMP '2026-12-01') AS calls_mo_ok_nov,
@@ -177,6 +181,8 @@ def main() -> None:
                date_diff('day', d.last_data_day, DATE '2026-12-10') AS days_since_last_data,
                d.dl_kb / nullif(d.data_days, 0) AS dl_kb_per_day, d.sessions / nullif(d.data_days, 0) AS sessions_per_day,
                v.call_days_nov / 19.0 AS call_day_share_nov, v.calls / nullif(v.call_days, 0) AS calls_per_day,
+               date_diff('day', DATE '2026-11-12', v.first_answered_day) AS first_answered_day_idx,
+               date_diff('day', DATE '2026-11-12', v.first_answered_mo_day) AS first_answered_mo_day_idx,
                -- "able to churn in October AND silent in November": the two sources read together
                CASE WHEN v.calls IS NULL THEN NULL ELSE coalesce(bs.bss_flag_30, 0) * (1 - least(coalesce(v.mo_ok_days_nov, 0) / 5.0, 1)) END AS mob_risk_silent_calls,
                CASE WHEN v.calls IS NULL THEN NULL ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.calls_mo_ok_nov, 0) = 0)::INT END AS mob_risk_no_outgoing_nov,
@@ -191,6 +197,25 @@ def main() -> None:
                CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
                     ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.answered_nov, 0) = 0 AND coalesce(d.sessions_nov_real, 0) = 0
                           AND coalesce(v.answered_dec, 0) + coalesce(d.sessions_dec_real, 0) > 0)::INT END AS mob_risk_back_in_dec,
+               -- cut-off search: active in October and nothing completed before a given date
+               CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
+                    ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.first_answered_day, DATE '2099-01-01') >= DATE '2026-11-15'
+                          AND coalesce(d.first_real_session_day, DATE '2099-01-01') >= DATE '2026-11-15')::INT END AS mob_silent_until_1115,
+               CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
+                    ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.first_answered_day, DATE '2099-01-01') >= DATE '2026-11-18'
+                          AND coalesce(d.first_real_session_day, DATE '2099-01-01') >= DATE '2026-11-18')::INT END AS mob_silent_until_1118,
+               CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
+                    ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.first_answered_day, DATE '2099-01-01') >= DATE '2026-11-21'
+                          AND coalesce(d.first_real_session_day, DATE '2099-01-01') >= DATE '2026-11-21')::INT END AS mob_silent_until_1121,
+               CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
+                    ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.first_answered_day, DATE '2099-01-01') >= DATE '2026-11-24'
+                          AND coalesce(d.first_real_session_day, DATE '2099-01-01') >= DATE '2026-11-24')::INT END AS mob_silent_until_1124,
+               CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
+                    ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.first_answered_day, DATE '2099-01-01') >= DATE '2026-11-27'
+                          AND coalesce(d.first_real_session_day, DATE '2099-01-01') >= DATE '2026-11-27')::INT END AS mob_silent_until_1127,
+               CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
+                    ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.first_answered_day, DATE '2099-01-01') >= DATE '2026-12-05'
+                          AND coalesce(d.first_real_session_day, DATE '2099-01-01') >= DATE '2026-12-05')::INT END AS mob_silent_until_1205,
                -- what SmartCare shows of November for a mobile line, as a level from 0 (certainly in use) to 1 (nothing at all):
                --   0.00  an answered outgoing call or a real data session in November
                --   0.50  only answered incoming calls
