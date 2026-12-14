@@ -1,210 +1,312 @@
-# NetVision — CX Pulse
+<div align="center">
 
-Orange AI Hackathon 2026, team INSAT-we-are-back.
+# NETVISION · CX PULSE
 
-NetVision scores every customer's experience out of 100, from three parts: behaviour (0.4), network quality on the cells they really use (0.2) and measured experience per usage (0.4). It shows where experience is degraded, says whether the cause is probably the network, the device or the customer side, and sends each case to its owner. It also ranks what to fix first, by value at stake, and tests a network fix in a digital twin before anyone touches the network.
+**Customer experience command centre · Orange AI Hackathon 2026**
 
-Every figure can be traced back to its table, its filters and its formula. Customers are shown by reference only (`C-000183`), never by phone number or hash.
+*One score per customer, the probable cause of every bad experience, and what to fix first, with the money at stake.*
 
-## Screens
+**Team We Are Back · Ali Malamali · Anas Cherif · Yassine Kolsi**
 
-| Screen | What it answers |
+<p>
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.124-009688?style=for-the-badge&logo=fastapi&logoColor=white">
+  <img alt="DuckDB" src="https://img.shields.io/badge/DuckDB-1.4-FFF000?style=for-the-badge&logo=duckdb&logoColor=black">
+  <img alt="LightGBM" src="https://img.shields.io/badge/LightGBM-4.7-2E7D32?style=for-the-badge">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white">
+  <br>
+  <img alt="Next.js" src="https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React-19-149ECA?style=for-the-badge&logo=react&logoColor=white">
+  <img alt="MapLibre" src="https://img.shields.io/badge/MapLibre-5-396CB2?style=for-the-badge&logo=maplibre&logoColor=white">
+  <img alt="Gemini" src="https://img.shields.io/badge/Gemini-3.5%20Flash%20Lite-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white">
+</p>
+
+<p>
+  <a href="#what-netvision-does"><b>What it does</b></a> ·
+  <a href="#a-tour-of-the-app"><b>Tour</b></a> ·
+  <a href="#architecture"><b>Architecture</b></a> ·
+  <a href="#the-models"><b>Models</b></a> ·
+  <a href="#run-it"><b>Run it</b></a> ·
+  <a href="#repository-map"><b>Repository map</b></a>
+</p>
+
+![Executive overview: national scores, the year week by week, who owns the problem](docs/img/app/overview.jpg)
+
+*The executive overview on the real tables. Every card can be picked: the year chart, the owners and the governorate
+bars then follow that measure.*
+
+| **229,593** | **2,718** | **1,025,528 TND** | **2,223** | **1,423** |
+|:---:|:---:|:---:|:---:|:---:|
+| customers scored, 65,235 with measured experience | measured customers below 65, the action line | value at risk over 12 months | expected churners next month | measured sites ranked by the digital twin |
+
+| **0.6542** | **0.4348** | **0.6962** | **18** |
+|:---:|:---:|:---:|:---:|
+| T1 churn, public score | T2 contact typology, public score | T3 QoE score, public linear | tools the assistant answers from |
+
+</div>
+
+## What NetVision does
+
+Orange Tunisia knows a lot about each line: how it is used, how the cells around it perform, what the customer
+measured on data, video and calls, and every time they called. NetVision turns that into one score out of 100 per
+customer, says whether a bad experience probably comes from the network, the device or the customer's side, sends each
+case to the team that owns it, and ranks what to fix first by the money at stake.
+
+| Question | Where NetVision answers it |
 |---|---|
-| **Executive** | National scores, the year week by week with dated events and a 4-week forecast, QoE per usage and product line, who owns the problem, the action plan |
-| **Zones** | The map of Tunisia, from governorate to delegation to site, with eight colourings: below 65, score, QoE, QoS, churn, contacts, silent sufferers, forecast and 5G coverage. Also the side panel, compare, and saved views |
-| **Customers** | The scorecard: score and its parts, QoE per usage, triage verdict and evidence, churn reasons, segment, journey, contacts. Also ready-made target lists with a confirmed export |
-| **Priorities** | Sites and customers ranked by the displayed rules, the digital twin, and the action workflow (to validate → in progress → done) |
-| **Irritants** | Contacts by family, "was the customer right?", silent sufferers, repeat callers, unresolved complaints, bad starts and usage trajectories |
-| **Trust** | Data quality, formulas and thresholds, network KPI rules, model cards with held-out scores, and the audit log |
-| **Ask** (every screen) | An assistant that answers from tools on the data, moves the map and filters, and prepares exports or actions that a person approves |
+| Where is experience degraded? | **Map** of Tunisia from governorate to delegation, imada and site, coloured by customers below 65, score, QoE, QoS, churn, contacts, radio KPIs (PRB load, CQI, throughput) and incidents |
+| How is this customer doing? | **Customer card**: score and its three parts, churn risk and why the model flags the line, the likely reason for the next contact, the QoE and the parameters that cost it the most points |
+| Is it the network? | **Triage** per customer and per site: network, device or customer side, with the evidence, and the owner (radio team, commercial, customer care) |
+| What do we fix first? | **Priorities**: sites, customers and segments ranked by impact or by money, with the next step for each |
+| Will the fix work? | **Digital twin**: each fix's effect on the cell KPIs, the network score, the QoE and the customers brought back above 65, with its cost |
+| Ask it anything | **Assistant** on every page: answers from 18 tools on the data, shows its sources, moves the map and filters, prepares exports and actions that a person approves |
+
+Customers are shown by token only (`C-139597`), never by phone number. Complaint text is never shown and never sent to
+a language model.
+
+## A tour of the app
+
+### Executive overview (`/`)
+
+Seven headline cards: customer score, customers below 65, value at risk, expected churners, then behaviour, QoS and
+QoE. Picking a card turns the rest of the page to that measure. Below: the briefing, next month's forecast, QoE by
+usage and product line, and the action plan.
+
+![Lower half of the overview: briefing, next month, QoE by usage, action plan](docs/img/app/overview_lower.jpg)
+
+### Map (`/zones`)
+
+The 2024 census boundaries at every level, 3D or 2D, on satellite, dark, street or light tiles. Sites are placed in the
+imada drawn around them and can be coloured by network load; the legend carries the Orange KPI thresholds.
+
+![Map of Tunisia: governorates coloured by the share of measured customers below 65, sites by network load](docs/img/app/map.jpg)
+
+### Customers (`/customers`)
+
+A CRM-style list: plan and segment, problem owner, contacts, money at risk, score, churn risk, behaviour trend and
+last contact. Lists can be filtered by owner, score, segment and line, sorted by money at risk, and exported after a
+confirmation.
+
+![Customer list sorted by money at risk](docs/img/app/customers.jpg)
+
+Opening a customer gives the score card. The QoE card ranks the parameters by the points each one costs under the
+score's weights, so the parts add up to the points lost.
+
+![Customer card: money at risk, likely reason for the next contact, what pulls the QoE down, segment, churn reasons](docs/img/app/customer_card.jpg)
+
+### Priorities and the digital twin (`/priorities`)
+
+Sites to fix first, ranked by impact (unhappy customers weighted by how far below 65 they are) or by money. The
+point chart places every measured site by its network score and its share of unhappy customers, so a weak network
+with unhappy customers stands apart from a fine network with unhappy customers.
+
+![Priorities: headline cards, sites to fix first, is it the network?](docs/img/app/priorities.jpg)
+
+Opening a site runs the digital twin: every fix in the catalogue (load rebalancing, neighbour optimisation, tilt,
+a new band, a new sector) is applied to the site's cells, and the twin shows the KPIs before and after, the customers
+it lifts above 65 and the cost. When no customer on the site is below 65 because of the network, the twin says so
+first instead of proposing a fix.
+
+![Digital twin on site Z10_0038: five fixes, the recommended one, KPIs before and after](docs/img/app/twin.jpg)
+
+### Irritants (`/irritants`)
+
+Silent sufferers (unhappy, never call, high churn risk), unhappy customers who complain, bad starts, unresolved
+cases, contacts by family, whether complaints are confirmed by the customer's own measurements, and usage trajectories.
+
+![Irritants: silent sufferers, complaints confirmed by measurements, bad starts, trajectories](docs/img/app/irritants.jpg)
+
+### Trust (`/trust`)
+
+How a score is made, every threshold and weight, the data checks, the model cards with their held-out scores, and the
+activity log of every export, action and status change.
+
+![Trust: grades, score weights, how experience is measured](docs/img/app/trust.jpg)
+
+### Ask NetVision (every page)
+
+The orange button at the bottom right. The model only chooses tools and words the answer; the figures come from the
+tools: an answer with a number no tool returned goes back to the model,
+and if it still has one, the tools' own sentences are shown instead. Here it ranked the Sfax sites and set the page's
+filter to Sfax on the way.
+
+![The assistant ranks the sites to fix first in Sfax and opens Priorities filtered on Sfax](docs/img/app/agent.jpg)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph WS["odc-data workspace"]
+        RAW[("Organisers' files<br/>BSS · CDR · contacts<br/>incidents · cell KPIs · sessions")]
+        PIPE["pipeline/<br/>extract · joins · aggregate · scores"]
+        MOD["models/<br/>churn · contact reason · segmentation<br/>forecast · transfer · QoE formula"]
+        RAW --> PIPE --> MOD
+    end
+    MARTS[("data/marts<br/>~40 Parquet tables<br/>not in Git")]
+    PIPE --> MARTS
+    MOD --> MARTS
+
+    subgraph API["backend/ · FastAPI"]
+        DUCK["DuckDB views<br/>read-only, one SQL per call"]
+        SVC["services<br/>zones · customers · priorities<br/>insights · trust"]
+        TWIN["simulation/<br/>digital twin per cell"]
+        AGENT["agent/<br/>18 tools · number guard"]
+        DUCK --> SVC
+        SVC --> TWIN
+        SVC --> AGENT
+    end
+    MARTS --> DUCK
+    PG[("PostgreSQL 16<br/>actions · saved views<br/>exports · audit log")]
+    SVC <--> PG
+    LLM["Gemini<br/>3.5 Flash Lite"]
+    AGENT <-->|"tool calls,<br/>no complaint text"| LLM
+
+    subgraph WEB["frontend/ · Next.js 15"]
+        PAGES["Overview · Map · Customers<br/>Priorities · Irritants · Trust"]
+        ASK["Ask NetVision"]
+    end
+    SVC -->|JSON| PAGES
+    AGENT -->|"answer · sources · map moves"| ASK
+
+    classDef store fill:#ff7900,stroke:#fff,color:#000
+    classDef ext fill:#8e75b2,stroke:#fff,color:#fff
+    class MARTS,PG store
+    class LLM ext
+```
+
+The data never leaves the workspace in raw form: the pipeline writes aggregate and per-customer tables keyed by token,
+the laptop or server running the app reads those tables, and the API answers every page with one SQL query on them.
+What users create (actions, saved views, export records) is the only thing written, to PostgreSQL, and each write is a
+preview followed by a confirmation with a single-use token.
+
+### One question to the assistant
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant W as Web app
+    participant A as API /agent/chat
+    participant L as Gemini
+    participant T as Tools
+    participant D as DuckDB tables
+
+    U->>W: "Which sites should we fix first in Sfax?"
+    W->>A: question
+    A->>L: system rules + question + tool list
+    L-->>A: call rank_sites(zone = Sfax)
+    A->>T: rank_sites
+    T->>D: SQL on priority_sites
+    D-->>T: rows
+    T-->>A: figures + sentence + source + map move
+    A->>L: tool result
+    L-->>A: answer in words
+    A->>A: number guard: every figure must come from a tool
+    alt a figure is not in the tool results
+        A->>L: retry, figures from the tools only
+        L-->>A: corrected answer
+    end
+    A-->>W: answer · tools used · sources · filter Sfax
+    W-->>U: answer, Priorities filtered on Sfax
+```
+
+### Opening Priorities
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as Web app
+    participant A as API
+    participant S as Twin cache
+    Note over A,S: at startup the API runs the twin on the top sites (both rankings)
+    W->>A: /priorities/sites?actions=false
+    A-->>W: ranked sites (0.2 s): the table and chart draw at once
+    W->>A: /priorities/sites
+    A->>S: plan for each top site
+    S-->>A: cheapest fix that lifts the network-impacted customers, cost
+    A-->>W: next step per site ("Simulating…" until then)
+```
+
+## The models
+
+Every model writes a card (validation figures, inputs, what it is not) that the Trust page shows. The full
+reproduction, commands and every variant are in [`docs/models.md`](docs/models.md); every step, including the ones
+that failed, is in [`docs/findings.md`](docs/findings.md).
+
+| Task | Model | Final file | Public |
+|---|---|---|---|
+| **T1** churn next month | LightGBM on a customer-month panel (BSS measures with lags and trends, history stability, point-of-sale churn), backtested forward in time; final file is a rank blend of two team models | `t1_blend_50_50.csv` | **0.6542** |
+| **T2** typology of a contact | LightGBM on the contact's context (timing, other contacts, BSS months around it, home-site incidents and network days), then a filter along the customer's own sequence of contacts | `t2_typology_all_final.csv` | **0.4348** |
+| **T3** QoE score | Weighted formula with fixed thresholds (configuration H30) averaged with a joint model on BSS and session data | `t3_avg50.csv` | **0.6962** |
+
+Each task also has a file that follows the original rules (T1: nothing after 30 September for test customers; T2:
+only information dated before the contact; T3: a fixed formula, no trained model). After the organisers' message of
+14 December that every source may be used, the team also built variants that use later-dated data; they are separate
+commands and separate files, and [`docs/models.md`](docs/models.md) lists which file uses what.
+
+Inside the app the same pipeline gives the customer score: **behaviour 40 %** (usage, top-ups, stability), **network
+20 %** (the cells the customer really uses) and **experience 40 %** (data, video, calls and, for Maxbox, box access).
+A customer whose experience was not measured is never averaged in and never shown green.
+
+## Rules the product keeps
+
+- **Not evaluated means never averaged.** A customer without measured QoE is left out of every average.
+- **The twin never shows churn avoided.** Network history did not improve churn prediction, so the twin shows the
+  customers brought back above 65 and their value instead.
+- **Associated, not caused.** Gaps around events are described as associated; simulations are labelled as hypotheses,
+  with ranges.
+- **Nothing leaves without approval.** Every export and every action needs a preview and a confirmation, and is
+  written to the audit log.
+- **Complaint text stays out.** It is never shown and never sent to a language model.
 
 ## Run it
 
-Backend: Python 3.12, FastAPI. Frontend: Next.js 15. PostgreSQL stores what users create (actions, saved views, export records).
+Python 3.12, Node.js 20+, Docker for PostgreSQL.
 
 ```bash
 # backend
 python -m venv .venv && . .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r backend/requirements.txt
-docker compose up -d db                               # Postgres on localhost:5434
-python scripts/make_mock.py                           # mock tables in the real schema
-uvicorn backend.main:app --port 8000
+cp .env.example .env                                  # on a laptop: leave NV_DATA_DIR out, set GEMINI_API_KEY
+docker compose up -d db                               # PostgreSQL on localhost:5434
+bash scripts/fetch_marts.sh                           # copies the tables the app reads into data/marts
+uvicorn backend.main:app --port 8000                  # DATA_MODE=real from .env
 
 # frontend
 cd frontend && npm install && npm run dev             # http://localhost:3001
 ```
 
-**Real data.** The analytics tables are built on the `odc-data` workspace. `scripts/fetch_marts.sh` copies what the app reads into `data/marts`, which Git ignores. Then start the API with `DATA_MODE=real`. Details, including how the assistant reaches its language model from a laptop, are in [`backend/README.md`](backend/README.md).
-
-**Tests.** `python -m pytest -q tests`
-
-## Models: T1 churn, T2 contact typology, T3 QoE
-
-The tables the app reads in real mode (`DATA_MODE=real`) come out of `pipeline/`; the task files come out of `models/`. Reproduction, by Mindctrll (origin/ai):
-
-### Setup
-
-On an organisers' workspace (Ubuntu 24.04, Python environment `~/.venvs/odc-hackathon`):
+Without the real tables, `python scripts/make_mock.py` writes mock tables in the same schema and `DATA_MODE=mock`
+serves them; the tests run on those. Rebuilding the tables themselves is described in [`docs/models.md`](docs/models.md).
 
 ```bash
-sudo apt-get install -y libgomp1                       # needed by LightGBM
-source ~/.venvs/odc-hackathon/bin/activate
-pip install -r requirements.txt
-export NV_DATA_DIR=/home/ubuntu/nv_data                # where local copies and outputs go (about 40 GB)
-export PY=python
+python -m pytest -q tests
 ```
 
-Sizing: 8 vCPU and 64 GB of memory were used. The whole chain below runs in about one hour.
+## Repository map
 
-### 1. Copy and extract the organisers' files
-
-Reads `s3://odc-hackathon-tn-2026-assets/Data/lot_teams/` and `Data/competition/` once, then works on local
-Parquet extracts.
-
-```bash
-$PY -m pipeline.extract.fetch_raw all                  # about 22 GB
-$PY -m pipeline.extract.small_tables                   # BSS, complaints, incidents, inventory, task files
-$PY -m pipeline.extract.voice
-$PY -m pipeline.extract.kpi daily
-$PY -m pipeline.extract.kpi hourly --workers 4
-$PY -m pipeline.extract.userplane mobile --workers 4
-$PY -m pipeline.extract.userplane maxbox --workers 7
-```
-
-### 2. T1 · Churn in October
-
-Two kinds of file exist. The first follows the original fair-play rule (data up to 30 September for test customers).
-The second also uses SmartCare data sessions of late November and December, after the organisers' message of
-14 December that every source may be used.
-
-```bash
-$PY -m models.features.site_month
-$PY -m models.features.customer_month                  # one row per customer and month, that month and earlier only
-# data up to September only
-$PY -m models.churn.train                              # panel model, one per product line -> t1_churn_panel.csv
-$PY -m models.churn.direct                             # direct October model, blended with the panel -> t1_churn.csv
-# with the later data sessions
-$PY -m models.churn.later_data                         # one model -> t1_churn_later_data.csv
-$PY -m models.churn.later_ensemble                     # seven variants blended on validation -> t1_churn_later_ensemble.csv
-```
-
-Method: a customer-month panel (label = churn flag of the following month), every BSS measure with lags and
-trends, recency and stability of the customer's history, churn history of the point of sale. Backtests strictly
-forward in time. The later-data models add how the line or box shows up in the session files (seen or not, on which
-days, hours that deliver nothing, near-empty sessions), validated by folds of train customers.
-
-| File | Validation (average precision) | Public |
-|---|---|---|
-| `t1_churn.csv` (to September) | 0.518 | 0.5557 |
-| `t1_churn_later_ensemble.csv` | 0.615 | 0.6430 |
-| `t1_blend_50_50.csv` (chosen as final) | not measured | 0.6542 |
-
-The final file is the rank average, half and half, of `t1_churn_later_ensemble.csv` and of the second team model
-(`t1_v13_unified_1seed.csv`, built on the teammates' branch, public 0.6496). The two rankings agree at 0.94.
-
-### 3. T2 · Typology of a contact
-
-```bash
-$PY -m models.features.site_day
-$PY -m models.features.contact_context                 # what is known about each contact
-$PY -m models.typology.train --seeds 3                 # only information dated before the contact -> t2_typology.csv
-$PY -m models.typology.train --max2 --seeds 3          # every source, including after the contact -> t2_typology_max2.csv
-# final file
-$PY -m models.typology.customer_qoe                    # the customer's own measured connection (SmartCare sessions and calls)
-$PY -m models.typology.sequence                        # place in the customer's sequence of contacts, site mentions on the other contacts
-$PY -m models.typology.train --max2 --cqoe --seq --seeds 3
-$PY -m models.typology.train --max --extra-trees --seeds 3      # second model type, offered to the file builder
-$PY -m models.typology.blend --a _max2_cq_sq --b _max_xt --name t2_typology_all_final   # -> t2_typology_all_final.csv
-$PY -m models.common.audit                             # train-versus-test audit, to run before trusting any new input
-```
-
-Method: a LightGBM model over the contact's context (timing, the customer's other contacts, BSS months around the
-contact, incidents and network days on the home site), then a filter over the same customer's contacts that carries
-the model's own predictions through a transition table "previous code to code" by time gap. Never a label of the
-customer's own contacts. Validation by folds of customers; class scores rescaled on out-of-fold predictions to
-maximise weighted F1.
-
-| File | Validation (weighted F1, rescaling tuned on other folds) | Public |
-|---|---|---|
-| `t2_typology.csv` (before the contact only) | 0.374 | 0.3724 |
-| `t2_typology_max2.csv` | 0.414 | 0.4204 |
-| `t2_typology_all_final.csv` (chosen as final) | 0.428 | 0.4348 |
-
-The final model adds three groups of inputs to the previous one, none built from a label: the customer's own
-connection as SmartCare measures it (speed, response time, technology, hours that deliver nothing, device), the place
-of the contact in the customer's sequence of contacts (time to the next and previous contact, contacts around it),
-and site mentions on the customer's other contacts. The last two came out of an independent review of the pipeline.
-Train-versus-test audit of each group: 0.508, 0.487, 0.500.
-
-Two inputs looked good in validation and were wrong; both are documented in `docs/findings.md` and switched off:
-counts of the customer's own typed contacts, and a whole-year site window of other customers' codes.
-
-### 4. T3 · QoE score
-
-```bash
-$PY -m models.qoe_formula.params                       # parameters per customer (SmartCare, home-site network, October BSS state)
-$PY -m models.churn.predict                            # T1 panel model on the October row: risk of churning in November
-$PY -m models.qoe_formula.signature                    # SmartCare signature of the inactive state, learnt on known October states
-$PY -m models.qoe_formula.joint                        # one model on both sources, trained on a labelled rehearsal one month earlier
-$PY -m models.qoe_formula.score --name t3_final        # config/qoe_formula.yaml -> identical to t3_avg50.csv, the file chosen as final
-```
-
-Four levels, each containing the one before, so the jury can take the one that fits the brief:
-
-| Level | Configuration | What it contains | Public linear |
-|---|---|---|---|
-| SmartCare formula, fixed weights, no model | `qoe_formula_f5.yaml` | completion, timing of use | 0.3038 |
-| + BSS terms, still fixed weights, no model | `qoe_formula_h12.yaml` | October state of the customer, weights from a labelled rehearsal | 0.6327 |
-| + two trained models | `qoe_formula_h30.yaml` | T1 churn model on October, SmartCare signature of the inactive state | 0.6875 |
-| Final: averaged with the joint model | `qoe_formula.yaml` | half the level above, half one model trained on BSS and SmartCare together | 0.6962 |
-
-[`docs/qoe_formula.md`](docs/qoe_formula.md) describes every term, the checks and the limits; `docs/findings.md` has
-every step, including the ones that failed. `qoe_formula_v2.yaml` is the first formula (public 0.1458).
-
-### 5. Checks
-
-```bash
-$PY -m models.common.audit                             # can a model tell train rows from test rows? (should be near 0.5)
-```
-
-Every trainer writes a model card under `$NV_DATA_DIR/models/cards/` with its validation figures, and every
-submission file is checked against the organisers' sample (same ids, no missing value) before it is written.
-
-
-## Where things are
-
-| Folder | Content |
+| Path | Content |
 |---|---|
-| `pipeline/`, `models/` | Data engine and model training: scores, triage, priority, churn, contact reason, segmentation, transfer model, forecast, trajectories. On the `ai` branch, merged into `main` |
-| `backend/` | API over the tables (DuckDB on Parquet, read-only) and Postgres. Writes take two steps: a preview, then a confirm with a single-use token |
-| `backend/agent/` | The assistant's tools, guard, language-model client and recorded demo answers |
-| `simulation/` | Digital twin: the per-cell engine (fix → KPIs → network score → QoE through the transfer model → customers) |
-| `frontend/` | The screens above |
-| `config/` | Every threshold and weight. `config/ai/` holds the files the pipeline used on the full data |
-| `docs/` | Plan, architecture, tasks, user workflows, data tables |
-
-## Rules the product keeps
-
-- **Not evaluated means never averaged.** A customer without measured QoE is never averaged in and never shown green.
-- **The twin never shows churn avoided.** Network history did not improve churn prediction (Gate A failed), so the twin shows the value of the customers brought back above 65 instead.
-- **Associated, not caused.** Gaps around events are described as associated with the event. Simulations are labelled as hypotheses, with ranges.
-- **Nothing leaves without approval.** Every export and every action needs a preview and a confirmation, and each one is written to the audit log.
-- **Complaint text stays out.** It is read only by the contact-reason model and is never shown or sent to a language model.
+| `pipeline/` | Extraction, joins, aggregates and scores: the tables the app reads |
+| `models/` | Training: churn, contact reason and typology, segmentation, forecast, transfer model, QoE formula; model cards |
+| `config/` | Every threshold and weight; `config/ai/` holds the files the pipeline used on the full data |
+| `backend/` | FastAPI over DuckDB (read) and PostgreSQL (write, two steps), routers and services per page |
+| `backend/agent/` | The assistant: tools, number guard, language-model client, recorded demo answers |
+| `simulation/` | Digital twin: fix → cell KPIs → network score → QoE through the transfer model → customers |
+| `frontend/` | Next.js app: overview, map, customers, priorities, irritants, trust, assistant |
+| `scripts/` | Table fetch, boundaries build, mock data, demo warm-up |
+| `docs/` | Models, findings, architecture, data tables, QoE formula, user workflows |
+| `tests/` | API reads, security, twin and writes, the assistant's guard |
 
 ## Map boundaries
 
-Every level of the 2024 census comes from
-[Map Tunisia](https://github.com/Alaa-Taieb/map-tunisia) by Alaa Taieb.
-Map data © OpenStreetMap contributors, ODbL 1.0. The map shows this credit.
+Every level of the 2024 census comes from [Map Tunisia](https://github.com/Alaa-Taieb/map-tunisia) by Alaa Taieb.
+Map data © OpenStreetMap contributors, ODbL 1.0; the map shows this credit. `python scripts/build_boundaries.py
+<its folder>` rebuilds the files: 7 economic regions, 5 districts, 24 governorates, 279 delegations and 2,083 imadas.
+At startup the backend places each site in the imada drawn around it (`backend/services/geo_assign.py`), which also
+covers the 15 delegations created since 2014.
 
-- **Rebuild the files:** clone that repository, then run `python scripts/build_boundaries.py <its folder>`.
-The levels:
-- 7 economic regions
-- 5 districts (2023)
-- 24 governorates
-- 279 delegations
-- 2,083 imadas, one file per governorate, loaded when that governorate is opened
+## Team
 
-**How sites are placed:** at startup the backend puts each site in the imada drawn around it (`backend/services/geo_assign.py`).
-The imada gives the site's delegation, governorate, region and district.
-This also covers the 15 delegations created since 2014, which the 2014 codes in the marts lack.
+Orange AI Hackathon 2026, team **We Are Back**: **Ali Malamali · Anas Cherif · Yassine Kolsi**.
