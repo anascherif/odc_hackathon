@@ -26,6 +26,38 @@ const QOE_DIMS = {
   voice: [['voice_setup', 'Call setup success'], ['voice_delay', 'Call setup time'], ['voice_no_drop', 'Calls not dropped']],
   access: [['access_availability', 'Box availability'], ['access_stability', 'Box stability']],
 };
+// Weights of each parameter inside its usage score (config/ai/thresholds.yaml, the ones the pipeline used).
+// Video reliability and latency are in the video score but not stored per customer: their share is what is left.
+const QOE_W = {
+  data: { data_throughput: 35, data_latency: 25, data_reliability: 25, data_continuity: 15 },
+  video: { video_throughput: 55, video_no_stall: 10 },
+  voice: { voice_setup: 43, voice_delay: 21, voice_no_drop: 36 },
+  access: { access_availability: 40, access_stability: 30, data_throughput: 30 },
+};
+const QOE_LABEL = { ...Object.fromEntries(Object.values(QOE_DIMS).flat()), video_rest: 'Video reliability and latency' };
+
+/** QoE points each parameter costs: usage share × its share of the usage's lost points. The parts add up to 100 − QoE. */
+function qoeLosses(c) {
+  const usages = USAGES[c.product === 'maxbox' ? 'maxbox' : 'mobile'].filter(([u]) => isNum(c[`qoe_${u}`]));
+  const W = usages.reduce((t, u) => t + u[3], 0);
+  const lost = {};
+  const add = (k, v) => { if (v > 0.05) lost[k] = (lost[k] || 0) + v; };
+  for (const [u, , , uw] of usages) {
+    const gap = (uw / W) * (100 - c[`qoe_${u}`]);
+    const ps = Object.entries(QOE_W[u]).filter(([k]) => isNum(c[k]));
+    if (u === 'video') {
+      let known = 0;
+      for (const [k, w] of ps) { const v = (uw / W) * (w / 100) * (100 - c[k]); add(k, v); known += v; }
+      add('video_rest', gap - known);
+    } else {
+      const raw = ps.map(([k, w]) => [k, w * (100 - c[k])]);
+      const tot = raw.reduce((t, x) => t + x[1], 0);
+      if (tot > 0) for (const [k, r] of raw) add(k, gap * (r / tot));
+    }
+  }
+  return Object.entries(lost).sort((a, b) => b[1] - a[1]);
+}
+
 const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const STAGE_TONES = ['danger', 'warning', 'success'];
 const r0 = (v) => (isNum(v) ? Math.round(v) : 'n.e.');
@@ -109,8 +141,7 @@ function Cards({ c, segments }) {
   const v = c.verdict ? VERDICTS[c.verdict] || VERDICTS.undetermined : null;
   const nc = c.next_contact;
   const pct = (x) => `${Math.round(x * 100)} %`;
-  const dims = USAGES[c.product === 'maxbox' ? 'maxbox' : 'mobile'].flatMap(([u]) => QOE_DIMS[u])
-    .filter(([k]) => isNum(c[k])).sort((a, b) => c[a[0]] - c[b[0]]);
+  const losses = isNum(c.qoe) ? qoeLosses(c) : [];
   const seg = segments?.find((x) => x.id === c.segment);
   const p = c.priority;
   const reasons = c.churn_reasons || [];
@@ -126,8 +157,9 @@ function Cards({ c, segments }) {
           isNum(nc.technical_risk) ? `Customers in segment ${String(nc.segment).slice(0, 2)} have a ${pct(nc.technical_risk)} chance of a technical contact next month.` : '',
         ].join(' ')}
         when={nc.past.length ? 'From past contacts' : 'From the segment model'} right={isNum(nc.technical_risk) ? `Technical ${pct(nc.technical_risk)}` : null} />}
-      {dims.length > 0 && <Card title="What pulls the QoE down" text={dims.slice(0, 3).map(([k, l]) => `${l} ${r0(c[k])}`).join(' · ')}
-        when="Lowest QoE parameters, 0 to 100" right={`QoE ${r0(c.qoe)}`} />}
+      {losses.length > 0 && <Card title="What pulls the QoE down"
+        text={`${losses.slice(0, 3).map(([k, v]) => `${QOE_LABEL[k]} −${r0(v)}${isNum(c[k]) ? ` (scores ${r0(c[k])})` : ''}`).join(' · ')}. The QoE loses ${r0(100 - c.qoe)} points in all.`}
+        when="QoE points lost, by the score's weights" right={`QoE ${r0(c.qoe)}`} />}
       {seg && <Card title={segmentName(c.segment)} text={seg.who} when={`${c.segment.slice(0, 2)} of S1 to S8`} right={seg.action} />}
       {reasons.length > 0 && <Card title="Why the churn model flags this line" text={reasons.map((r) => `${FEATURES[r.feature] || r.feature.replace(/_/g, ' ')} +${r.push.toFixed(2)}`).join(' · ')}
         when="What the model reacts to, not a cause" />}

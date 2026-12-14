@@ -1615,3 +1615,5 @@ html[data-theme="light"] .nv-askbtn { background: var(--orange); box-shadow: 0 0
 .nv-askbtn .nv-askbtn-arc { color: #000; }
 .nv-askbtn .nv-dock-tip { left: auto; right: calc(100% + 12px); }
 .nv-shell:has(.crm-page) .nv-askbtn, body:has(.crm-page) .nv-askbtn { bottom: 68px; }
+/* a customer sheet open on the right: the button waits just left of it instead of covering its cards */
+body:has(.crm-sheetroot[data-state="open"]) .nv-askbtn { right: calc(min(560px, 100vw) + 24px); bottom: 24px; }
