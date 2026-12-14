@@ -167,7 +167,8 @@ def main() -> None:
     # churn model of T1 applied to the October row (probability of churning in November), for the variants that use it
     cs = paths.mart("churn_scores")
     risk_join = f"LEFT JOIN (SELECT msisdn, churn_p FROM '{cs}') r USING (msisdn)" if cs.exists() else ""
-    risk_col = "100 * (1 - power(coalesce(r.churn_p, 0), 1.0 / 3)) AS churn_model_stay_note," if cs.exists() else ""
+    risk_col = ("100 * (1 - power(coalesce(r.churn_p, 0), 1.0 / 3)) AS churn_model_stay_note, "
+                "100 * (1 - power(coalesce(r.churn_p, 0), 0.25)) AS churn_model_stay_note4,") if cs.exists() else ""
     out = paths.FEATURES / "qoe_params.parquet"
     con.execute(f"""
       COPY (

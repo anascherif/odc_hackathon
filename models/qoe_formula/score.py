@@ -100,6 +100,15 @@ def score(params: pd.DataFrame, cfg: dict, like_for_like: bool = False) -> pd.Da
         rest = (out["product"] == g["product"]) & ~m & out["score"].notna() & (out["weight_measured"] > 0)
         if m.any() and rest.any():
             out.loc[m, "score"] = float(out.loc[rest, "score"].quantile(g.get("quantile", 1.0)))
+    if cfg.get("product_align"):
+        # put the products on a common scale: a product's scores are centred on the mobile average, then spread
+        # and shifted by the given amounts (rehearsal: Maxbox scores were too compressed and too high)
+        seen = (out["weight_measured"] > 0) & out["score"].notna() & (params["sessions"].notna() | params["calls"].notna())
+        ref = float(out.loc[seen & (out["product"] == "mobile"), "score"].mean())
+        for prod, a in cfg["product_align"].items():
+            m = out["product"] == prod
+            mean_p = float(out.loc[seen & m, "score"].mean())
+            out.loc[m, "score"] = ref + a.get("stretch", 1.0) * (out.loc[m, "score"] - mean_p) + a.get("shift", 0.0)
     out["score"] = out["score"].fillna(cfg["neutral_score"]).clip(0, 100).round(2)
     return out
 
