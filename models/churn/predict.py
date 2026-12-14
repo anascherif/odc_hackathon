@@ -1,4 +1,4 @@
-"""Churn risk for the month after the last BSS month (December), with reasons per customer.
+"""Churn risk for the month after the last BSS month (November, from the October row), with reasons per customer.
 
     python -m models.churn.predict
 
@@ -19,7 +19,7 @@ from models.churn.train import LINES, load
 from models.common.cards import write_card
 from pipeline.common import paths
 
-AS_OF = 202611
+AS_OF = 202610
 
 
 def main() -> None:
@@ -45,7 +45,7 @@ def main() -> None:
     res.to_parquet(paths.mart("churn_scores"), index=False)
     summary = res.groupby("product").agg(customers=("msisdn", "size"), at_risk=("at_risk", "sum"),
                                          expected_churners=("churn_p", "sum"), mean_p=("churn_p", "mean")).round(4).reset_index().to_dict("records")
-    write_card("churn_scoring", {"as_of": AS_OF, "predicts": "December 2026", "summary": summary, "seconds": round(time.time() - t0, 1)})
+    write_card("churn_scoring", {"as_of": AS_OF, "predicts": "November 2026", "summary": summary, "seconds": round(time.time() - t0, 1)})
     print(summary)
 
 
