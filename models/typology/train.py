@@ -230,6 +230,10 @@ def main(argv: list[str]) -> None:
     seeds = (7, 11, 23, 31, 47)[: int(argv[argv.index("--seeds") + 1]) if "--seeds" in argv else 1]
     variant = ("_max" if "--max" in argv else "_same_next_month" if "--next-month-bss" in argv else "_same_month" if "--same-month-bss" in argv
                else "_own_typed" if "--own-typed" in argv else "")
+    if "--extra-trees" in argv:
+        # second model type for a blend: same inputs, extremely randomised splits (same log-loss, different errors)
+        variant += "_xt"
+        PARAMS.update(extra_trees=True, path_smooth=20.0)
     ctx = load_context(crowd="--crowd" in argv, same_month="--same-month-bss" in argv, next_month="--next-month-bss" in argv,
                        own_typed="--own-typed" in argv, max_mode="--max" in argv)
     train = pd.read_parquet(paths.SLIM / "task_typology_train.parquet")
@@ -273,7 +277,7 @@ def main(argv: list[str]) -> None:
         for a, b in folds:
             T, pi = transition_tables(tr, y, a, K, lam)
             fb = tr.iloc[b].reset_index(drop=True)
-            o[b] = (two_way_filter if variant == "_max" else forward_filter)(fb, oof1[b], T, pi, tau)
+            o[b] = (two_way_filter if variant.startswith("_max") else forward_filter)(fb, oof1[b], T, pi, tau)
         _, s2 = tune_scaling(o, y, rare, passes=1)
         print(f"  filter lam={lam} tau={tau}: raw={wf1(y, o.argmax(1)):.4f} tuned={s2:.4f}", flush=True)
         if best is None or s2 > best[0]:
@@ -295,7 +299,7 @@ def main(argv: list[str]) -> None:
     use2 = n2_f1 > n1_f1 + 0.001
     if use2:
         T, pi = transition_tables(tr, y, np.arange(len(tr)), K, lam)
-        p_te, oof, w, f1_nested = (two_way_filter if variant == "_max" else forward_filter)(te, p1_te, T, pi, tau), oof2, w2, n2_f1
+        p_te, oof, w, f1_nested = (two_way_filter if variant.startswith("_max") else forward_filter)(te, p1_te, T, pi, tau), oof2, w2, n2_f1
     else:
         p_te, oof, w, f1_nested = p1_te, oof1, w1, n1_f1
     pred = (oof * w).argmax(1)
@@ -329,6 +333,10 @@ def main(argv: list[str]) -> None:
         card["submission"] = write_submission("typology", sub, f"t2_typology{variant}")
     card["variant"] = variant or "default (only information dated before the contact)"
     write_card(f"typology{variant}", card)
+    pd.concat([
+        pd.DataFrame(oof1, columns=classes).assign(contact_id=tr["contact_id"].values, source="out_of_fold"),
+        pd.DataFrame(p1_te, columns=classes).assign(contact_id=te["contact_id"].values, source="model"),
+    ]).to_parquet(paths.FEATURES / f"typology_stage1_proba{variant}.parquet", index=False)
     # probabilities per contact, out-of-fold for training contacts: the app shows "likely reason for the next contact"
     pd.concat([
         pd.DataFrame(oof, columns=classes).assign(contact_id=tr["contact_id"].values, source="out_of_fold"),
