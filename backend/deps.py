@@ -208,6 +208,30 @@ PLACEHOLDERS = {
 }
 
 
+def _serve_imadas(con):
+    """imada_served: for every imada with no measured customer of its own (no site inside, or none measured),
+    the up-to-3 nearest sites within 15 km that have measured customers. The map then reads such an imada from
+    the customers of the sites that cover it, and says so; beyond 15 km it stays 'not evaluated' (no coverage)."""
+    from .services.geo_assign import all_imadas, served_by
+    con.execute("""CREATE TABLE IF NOT EXISTS imada_served (served_imada VARCHAR, served_name VARCHAR, served_deleg VARCHAR,
+                   served_deleg_name VARCHAR, served_gov_name VARCHAR, served_site VARCHAR, served_km DOUBLE, served_rank INTEGER)""")
+    if "customer_scores" not in _present or "dim_site" not in _present:
+        return
+    measured = {r[0] for r in con.execute("""SELECT imada_id FROM customer_scores WHERE state = 'measured' AND imada_id IS NOT NULL
+                                              GROUP BY 1""").fetchall()}
+    empty = [i for i in all_imadas() if i not in measured]
+    sites = con.execute("""SELECT d.site_code, d.longitude, d.latitude FROM dim_site d
+                           WHERE d.latitude IS NOT NULL AND d.site_code IN
+                                 (SELECT home_site FROM customer_scores WHERE state = 'measured' GROUP BY 1)""").fetchall()
+    found = served_by(empty, sites)
+    rows = [(iid, v["props"]["imada_name"], v["props"]["deleg_id"], v["props"]["deleg_name"], v["props"]["gov_name"], code, km, n)
+            for iid, v in found.items() for n, (code, km) in enumerate(v["sites"], 1)]
+    if rows:
+        con.executemany("INSERT INTO imada_served VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+    log.info("imadas: %d with measured customers, %d filled from nearby sites, %d with no site within 15 km",
+             len(measured), len({r[0] for r in rows}), len(empty) - len({r[0] for r in rows}))
+
+
 def _placeholders(con):
     for t, cols in PLACEHOLDERS.items():
         if t not in _present:
@@ -220,6 +244,7 @@ def _connect():
     if DATA_MODE == "real":
         _real_views(con, DATA_DIR)
         _place_sites(con, real=True)
+        _serve_imadas(con)
         _placeholders(con)
         return con
     for t in TABLES:
@@ -242,6 +267,7 @@ def _connect():
             FROM read_parquet('{f.as_posix()}')""")
         _present.add("m_forecast_backtest_site")
     _place_sites(con, real=False)
+    _serve_imadas(con)
     _placeholders(con)
     return con
 

@@ -1,5 +1,6 @@
 """Zone figures: every one is an aggregate of customer_scores (the customer is the unit)."""
 import csv
+from dataclasses import replace
 from datetime import date, timedelta
 
 from ..deps import DATA_MODE, ROOT, available_tables, query, query_one
@@ -38,7 +39,47 @@ def list_zones(level, f: Filters):
                 r[k] = p.get(k)
     _site_layers(level, rows)
     _contact_layer(id_col, rows, where, params)
+    if level == "imada":
+        rows = _fill_from_serving_sites(rows, f)
     return [_decorate(r) for r in rows]
+
+
+def _fill_from_serving_sites(rows, f: Filters):
+    """Imadas with no measured customer of their own get the figures of the customers of the nearest sites that
+    cover them (imada_served), flagged `served` so the map and the panel say where the numbers come from.
+    Place filters pick which imadas to show; the serving sites themselves may lie across the border."""
+    own = {r["id"]: r for r in rows if r.get("measured")}
+    place = []
+    if f.deleg:
+        place.append(("m.served_deleg = ?", f.deleg))
+    elif f.gov:
+        place.append(("m.served_deleg LIKE ?", f"{f.gov}%"))
+    if f.imada:
+        place.append(("m.served_imada = ?", f.imada))
+    g = replace(f, gov=None, deleg=None, imada=None, region=None, district=None, site=None)
+    where, params = g.where(" AND ".join(c for c, _ in place) if place else None)
+    params = params + [v for _, v in place]
+    served = query(f"""
+        SELECT m.served_imada AS id, any_value(m.served_name) AS name, any_value(m.served_gov_name) AS gouvernorat, {AGG},
+               min(m.served_km) AS served_km, string_agg(DISTINCT m.served_site, ', ' ORDER BY m.served_site) AS served_by
+        FROM customer_scores JOIN imada_served m ON customer_scores.home_site = m.served_site
+        WHERE {where} GROUP BY m.served_imada""", params)
+    by_id = {r["id"]: r for r in rows}
+    for s in served:
+        if s["id"] in own or not s["measured"]:
+            continue
+        base = by_id.get(s["id"], {})
+        s["served"] = True
+        s["own_customers"] = base.get("customers") or 0
+        for k in ("technical_share", "typed_contacts", "top_typology", "forecast_p50", "forecast_p10_min", "share_5g",
+                  "incidents", "incidents_per_site", "incident_min", "incidents_major"):
+            s.setdefault(k, base.get(k))
+        by_id[s["id"]] = s
+    return list(by_id.values())
+
+
+def _served_sites(zone_id):
+    return query("SELECT served_site AS site_code, served_km AS km FROM imada_served WHERE served_imada = ? ORDER BY served_rank", [zone_id])
 
 
 def _contact_layer(id_col, rows, where, params):
@@ -114,12 +155,31 @@ def zone_panel(level, zone_id, f: Filters):
     where, params = f.where(f"{id_col} = ?")
     params = params + [zone_id]
     row = query_one(f"SELECT any_value({name_col}) AS name, {AGG} FROM customer_scores WHERE {where}", params)
+    zone_cond, zone_params, served = f"{id_col} = ?", [zone_id], None
+    if level == "imada" and (not row or not row["measured"]):
+        sites = _served_sites(zone_id)
+        if sites:  # no measured customer of its own: read it from the sites that cover it
+            served = sites
+            zone_cond = f"home_site IN ({', '.join('?' for _ in sites)})"
+            zone_params = [s["site_code"] for s in sites]
+            # the serving sites may sit in the next imada or delegation: drop the place filters, keep the others
+            f = replace(f, gov=None, deleg=None, imada=None, region=None, district=None, site=None)
+            where, params = f.where(zone_cond)
+            params = params + zone_params
+            name = query_one("SELECT any_value(served_name) AS n FROM imada_served WHERE served_imada = ?", [zone_id])
+            own = row["customers"] if row else 0
+            row = query_one(f"SELECT {AGG} FROM customer_scores WHERE {where}", params)
+            if row:
+                row["name"] = name["n"] if name else zone_id
+                row["own_customers"] = own
     if not row or not row["customers"]:
         return None
     row = _decorate(row)
     row.update(level=level, id=zone_id)
+    if served:
+        row["served"] = {"sites": served, "nearest_km": served[0]["km"]}
     national = query_one(f"SELECT {AGG} FROM customer_scores WHERE {f.where()[0]}", f.where()[1])
-    split = verdict_split(f, f"{id_col} = ?", [zone_id])
+    split = verdict_split(f, zone_cond, zone_params)
     worst_sites = query(f"""
         SELECT home_site AS site_code, any_value(ville) AS ville, {AGG}
         FROM customer_scores WHERE {where}
@@ -129,6 +189,8 @@ def zone_panel(level, zone_id, f: Filters):
     row["worst_sites"] = [_decorate(s) for s in worst_sites]
     row["why"] = why_critical(row, national, split)
     row["source"] = "customer_scores · measured customers only in averages"
+    if served:
+        row["source"] += f" · no measured customer inside this imada: customers of the {len(served)} nearest site(s) that cover it"
     return row
 
 
