@@ -181,11 +181,12 @@ def main(argv: list[str]) -> None:
     sample = pd.read_parquet(paths.SLIM / "task_qoe_sample_submission.parquet")[["msisdn"]]
     out = sample.merge(out, on="msisdn", how="left")
     out["score"] = out["score"].fillna(50.0)
-    out.to_parquet(paths.FEATURES / "qoe_joint.parquet", index=False)
+    tag = "2nc" if "--no-contacts" in argv else "2"
+    out.to_parquet(paths.FEATURES / f"qoe_joint{tag}.parquet", index=False)
     card = {"task": "T3, one model on both sources", "rehearsal": {k: {"all": v[0], "mobile": v[1], "maxbox": v[2]} for k, v in res.items()},
             "shape": best, "rounds": rounds, "top_inputs": top, "rehearsal_customers": int(use.sum()), "rehearsal_churners": int(y[use].sum()),
-            "applied_to": int(use_a.sum()), "submission": write_submission("qoe", out[["msisdn", "score"]], "t3_joint2"), "seconds": round(time.time() - t0, 1)}
-    write_card("qoe_joint", card)
+            "applied_to": int(use_a.sum()), "submission": write_submission("qoe", out[["msisdn", "score"]], f"t3_joint{tag}"), "seconds": round(time.time() - t0, 1)}
+    write_card(f"qoe_joint{tag}", card)
 
 
 if __name__ == "__main__":
