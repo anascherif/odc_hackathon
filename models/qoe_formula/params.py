@@ -141,7 +141,14 @@ def main() -> None:
                date_diff('day', CASE WHEN c.product = 'maxbox' THEN DATE '2026-12-01' ELSE DATE '2026-11-22' END, d.first_data_day) AS first_data_day_idx,
                date_diff('day', d.last_data_day, DATE '2026-12-10') AS days_since_last_data,
                d.dl_kb / nullif(d.data_days, 0) AS dl_kb_per_day, d.sessions / nullif(d.data_days, 0) AS sessions_per_day,
-               v.call_days_nov / 19.0 AS call_day_share_nov, v.calls / nullif(v.call_days, 0) AS calls_per_day
+               v.call_days_nov / 19.0 AS call_day_share_nov, v.calls / nullif(v.call_days, 0) AS calls_per_day,
+               -- "able to churn in October AND silent in November": the two sources read together
+               CASE WHEN v.calls IS NULL THEN NULL ELSE coalesce(bs.bss_flag_30, 0) * (1 - least(coalesce(v.mo_ok_days_nov, 0) / 5.0, 1)) END AS mob_risk_silent_calls,
+               CASE WHEN v.calls IS NULL THEN NULL ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.calls_mo_ok_nov, 0) = 0)::INT END AS mob_risk_no_outgoing_nov,
+               CASE WHEN v.calls IS NULL THEN NULL ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.nov_call_share, 0) = 0)::INT END AS mob_risk_no_calls_nov,
+               CASE WHEN d.sessions IS NULL OR c.product <> 'mobile' THEN NULL ELSE coalesce(bs.bss_flag_30, 0) * (1 - least(coalesce(d.data_days_nov, 0) / 3.0, 1)) END AS mob_risk_silent_data,
+               CASE WHEN d.sessions IS NULL OR c.product <> 'maxbox' THEN NULL
+                    ELSE coalesce(bs.bss_flag_facturation, 0) * least(date_diff('day', DATE '2026-12-01', d.first_data_day) / 2.0, 1) END AS box_risk_late
         FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn) LEFT JOIN hh USING (msisdn) LEFT JOIN bs USING (msisdn) LEFT JOIN win w USING (product)
         LEFT JOIN home h USING (msisdn) LEFT JOIN s ON s.site_code = h.home_site
       ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)""")
