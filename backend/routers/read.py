@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .. import audit, store
 from ..deps import DATA_MODE, available_tables, config, query
-from ..services import customers, insights, model_cards, proofs, zones
+from ..services import compare as compare_svc
+from ..services import customers, drift as drift_svc, insights, model_cards, proofs, zones
 from ..services import formulas as formulas_svc
 from ..services.common import LEVELS, PRESETS, Filters
 
@@ -66,6 +67,39 @@ def site_sectors():
     return {"rows": zones.site_sectors()}
 
 
+@router.get("/sites/{site_code}")
+def site(site_code: str, f: Filters = Depends(filters)):
+    """The site panel (architecture section 5); the same as /zones/site/{site_code}."""
+    panel = zones.site_panel(site_code, f)
+    if not panel:
+        raise HTTPException(404, "No customer on this site for these filters")
+    return panel
+
+
+@router.get("/sites/{site_code}/customers")
+def site_customers(site_code: str, f: Filters = Depends(filters), sort: str = "priority",
+                   limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)):
+    """The site's customers, pseudonymised (customer_ref only, never the msisdn hash)."""
+    f.site = site_code
+    return customers.list_customers(f, sort, limit, offset)
+
+
+@router.get("/compare")
+def compare(a: str = Query(..., max_length=60), b: str = Query("national", max_length=60), f: Filters = Depends(filters)):
+    """Two zones side by side: a and b are 'national' or '<level>:<id>', e.g. governorate:TN31."""
+    res, err = compare_svc.compare(a, b, f)
+    if err:
+        raise HTTPException(400 if "must be" in err else 404, err)
+    return res
+
+
+@router.get("/drift")
+def drift(f: Filters = Depends(filters), lead: Optional[int] = Query(None, ge=1, le=28), alerts_only: bool = False,
+          limit: int = Query(50, ge=1, le=500)):
+    """B11: predicted against observed network score per site, with its alert flag."""
+    return drift_svc.drift(f, lead, alerts_only, limit)
+
+
 @router.get("/predictive")
 def predictive(f: Filters = Depends(filters)):
     return insights.predictive(f)
@@ -115,9 +149,46 @@ def customer_card(ref: str):
     return c
 
 
+ACTION_ROWS = 50  # the twin runs five fixes per site: the recommended action is attached to the top rows only
+
+
+def _with_actions(res):
+    """B5: each top site carries the twin's cheapest working fix (simulation, hypothesis) and why."""
+    from simulation import twin
+    names = {x["id"]: x["name"] for x in config("fix_catalog")["fixes"]}
+    for i, r in enumerate(res["rows"]):
+        if i >= ACTION_ROWS:
+            r["action"] = None
+            continue
+        try:
+            p = twin.plan(r["site_code"])
+        except Exception:  # a site the twin cannot read keeps its rank; its action stays unknown
+            r["action"] = None
+            continue
+        rec = p.get("recommended")
+        r["action"] = {"fix": rec, "name": names.get(rec, rec), "reason": p.get("reason")} if rec or p.get("reason") else None
+    res["action_note"] = (f"Recommended fix from the digital twin for the top {ACTION_ROWS} sites: the cheapest fix that lifts "
+                          "half of the network-impacted customers above 65. Simulation, hypothesis.")
+    return res
+
+
 @router.get("/priorities/sites")
-def priority_sites(f: Filters = Depends(filters), by: str = "p", limit: int = Query(20, ge=1, le=500)):
-    return insights.priority_sites(f, limit, by)
+def priority_sites(f: Filters = Depends(filters), by: str = "p", limit: int = Query(20, ge=1, le=500),
+                   actions: bool = True):
+    res = insights.priority_sites(f, limit, by)
+    return _with_actions(res) if actions else res
+
+
+@router.get("/priorities/customers")
+def priority_customers(f: Filters = Depends(filters), limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)):
+    """Customers ranked by the displayed rule, with each term of it so the rank can be checked by hand."""
+    res = customers.list_customers(f, "priority", limit, offset)
+    for r in res["rows"]:
+        g = customers.gravity(r["qoe"])
+        r["terms"] = {"value_12m": r["value_month"] and round(12 * r["value_month"], 1), "churn_p": r["churn_p"],
+                      "gravity": g, "qoe": r["qoe"]}
+    res["gravity_rule"] = "Gravity from QoE: 0 at 80 or more, 0.5 from 65, 1 from 50, 2 below 50 (the brief's grid)"
+    return res
 
 
 @router.get("/quadrant")

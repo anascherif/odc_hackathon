@@ -18,6 +18,7 @@ done
 scp -q -l 200000 $FILES data/marts/
 scp -q -l 200000 odc-data:/home/ubuntu/nv_data/features/segment_risk.parquet data/marts/   # M5 segments
 scp -q odc-data:$M/forecast_site_day.parquet data/marts/ 2>/dev/null || echo "forecast_site_day not built yet (M8): the timeline shows no forecast band"
+scp -q -l 200000 odc-data:$M/forecast_backtest_site.parquet data/marts/ 2>/dev/null || echo "forecast_backtest_site not built yet (M8): no predicted-against-observed figures"
 scp -q -l 200000 odc-data:/home/ubuntu/nv_data/slim/complaints_meta.parquet data/marts/
 scp -q 'odc-data:/home/ubuntu/nv_data/models/cards/*.json' data/models/cards/
 mkdir -p data/models/transfer   # M7, the digital twin's KPI -> QoE model (needs lightgbm)

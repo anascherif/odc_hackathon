@@ -14,7 +14,7 @@ TRANSFER is a placeholder until the KPI → QoE model (task M7) is trained.
 """
 import json
 
-from backend.deps import DATA_MODE, ROOT, config, query, query_one
+from backend.deps import DATA_MODE, ROOT, available_tables, config, query, query_one
 
 from . import simulator as sim
 
@@ -302,8 +302,13 @@ def _from_cells(site_code, fix_id, cost_tnd=None):
 _PLANS = {}  # site -> plan; the tables are read-only for the life of the process
 
 
+NO_KPI = "The digital twin needs the site KPI table (kpi_site), which is not loaded."
+
+
 def plan(site_code):
     """All five fixes for a site, and the cheapest one that works (cached per site in real mode)."""
+    if "kpi_site" not in available_tables() and not _cells_engine_ready():
+        return {"site": site_code, "recommended": None, "reason": NO_KPI, "fixes": [], "available": False}
     if site_code in _PLANS:
         return _PLANS[site_code]
     result = _plan(site_code)

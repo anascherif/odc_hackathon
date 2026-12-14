@@ -14,7 +14,8 @@ load_dotenv(ROOT / ".env")
 log = logging.getLogger("netvision")
 
 DATA_MODE = os.getenv("DATA_MODE", "mock")  # mock | real
-DATA_DIR = ROOT / "data" / ("marts" if DATA_MODE == "real" else "mock")
+# NV_DATA_DIR: another folder of tables (the tests point real mode at a partial set with it)
+DATA_DIR = Path(os.getenv("NV_DATA_DIR") or ROOT / "data" / ("marts" if DATA_MODE == "real" else "mock"))
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://netvision:netvision@localhost:5434/netvision")
 AUDIT_FILE = ROOT / "data" / "audit" / "audit.jsonl"
 
@@ -24,7 +25,7 @@ TABLES = ["customer_scores", "dim_site", "kpi_site", "complaints", "timeline_nat
 REAL_EXTRA = ["priority_sites", "site_quadrant", "silent_sufferers", "complaint_check", "device_effects",
               "qos_site_week", "qos_site_day", "churn_scores", "forecast_site_day", "quality_report",
               "complaint_flags", "complaint_kpi_month", "event_effects", "trajectories", "bad_starts", "timeline_national", "cx_kpi_pred",
-              "inv_cells", "incidents", "incidents_sites"]
+              "inv_cells", "incidents", "incidents_sites", "forecast_backtest_site"]
 
 _con = None
 _lock = threading.Lock()
@@ -120,16 +121,16 @@ def _real_views(con, d):
         con.execute(f"""CREATE TABLE customer_scores AS
             SELECT s.customer_ref, s.msisdn, s.product, s.site_code AS home_site,
                    d.gouvernorat, d.gov_id, d.ville, d.deleg_id,
-                   s.offer_name, {'dev.device_model' if has('customer_device') else 'NULL'} AS device_model,
+                   s.offer_name, {'dev.device_model' if has('customer_device') else 'NULL::VARCHAR'} AS device_model,
                    s.life_time, s.qos, s.qoe, s.behaviour, s.state, s.global,
                    NULL::DOUBLE AS global_prev,
-                   {'t.verdict' if has('triage') else 'NULL'} AS verdict, {OWNER_ACTION if has('triage') else 'NULL AS owner, NULL AS action'},
-                   {'p.churn_p' if has('priority_customers') else 'NULL'} AS churn_p,
+                   {'t.verdict' if has('triage') else 'NULL::VARCHAR'} AS verdict, {OWNER_ACTION if has('triage') else 'NULL::VARCHAR AS owner, NULL::VARCHAR AS action'},
+                   {'p.churn_p' if has('priority_customers') else 'NULL::DOUBLE'} AS churn_p,
                    {'coalesce(p.value_month_tnd, s.value_month)' if has('priority_customers') else 's.value_month'} AS value_month,
-                   {'p.priority_tnd' if has('priority_customers') else 'NULL'} AS priority_tnd,
-                   {'p.churn_reasons' if has('priority_customers') else 'NULL'} AS churn_reasons,
-                   {'p.value_is_assumed' if has('priority_customers') else 'NULL'} AS value_is_assumed,
-                   {'cs.churn_rank_pct' if has('churn_scores') else 'NULL'} AS churn_rank_pct,
+                   {'p.priority_tnd' if has('priority_customers') else 'NULL::DOUBLE'} AS priority_tnd,
+                   {'p.churn_reasons' if has('priority_customers') else 'NULL::VARCHAR'} AS churn_reasons,
+                   {'p.value_is_assumed' if has('priority_customers') else 'NULL::INTEGER'} AS value_is_assumed,
+                   {'cs.churn_rank_pct' if has('churn_scores') else 'NULL::DOUBLE'} AS churn_rank_pct,
                    {'(ss.msisdn IS NOT NULL)' if has('silent_sufferers') else 'FALSE'} AS is_silent,
                    {'sg.segment' if has('segment_risk') else 'NULL::VARCHAR'} AS segment,
                    {'coalesce(bs.bad_start = 1, FALSE)' if has('bad_starts') else '(s.is_new = 1 AND s.global < 65)'} AS bad_start,
@@ -197,11 +198,29 @@ def _real_views(con, d):
         _present.add("timeline_national")
 
 
+# Optional tables some queries join: when one is missing, an empty table with its columns stands in, so a page
+# shows "none" instead of failing. They stay out of _present: /api/health still lists them as missing.
+PLACEHOLDERS = {
+    "complaints": "contact_id VARCHAR, msisdn VARCHAR, creation_date TIMESTAMP, typology VARCHAR, family VARCHAR, "
+                  "label_source VARCHAR, confirmed VARCHAR",
+    "kpi_site": "site_code VARCHAR, prb_load DOUBLE, cqi DOUBLE, throughput_kbps DOUBLE, active_users DOUBLE, "
+                "band INTEGER, tilt BIGINT",
+}
+
+
+def _placeholders(con):
+    for t, cols in PLACEHOLDERS.items():
+        if t not in _present:
+            con.execute(f"CREATE TABLE {t} ({cols})")
+            log.warning("%s is missing: an empty stand-in is used (pages show none, /api/health lists it)", t)
+
+
 def _connect():
     con = duckdb.connect()
     if DATA_MODE == "real":
         _real_views(con, DATA_DIR)
         _place_sites(con, real=True)
+        _placeholders(con)
         return con
     for t in TABLES:
         f = DATA_DIR / f"{t}.parquet"
@@ -216,7 +235,14 @@ def _connect():
                          FROM read_parquet('{f.as_posix()}')"""
             con.execute(f"CREATE VIEW {t} AS {sql}")
             _present.add(t)
+    f = DATA_DIR / "forecast_backtest.parquet"
+    if f.exists():  # M8 test weeks in the mock's older shape, read as the real forecast_backtest_site
+        con.execute(f"""CREATE VIEW m_forecast_backtest_site AS
+            SELECT site_code, date, NULL::INTEGER AS lead, observed, p10, predicted AS p50, p90
+            FROM read_parquet('{f.as_posix()}')""")
+        _present.add("m_forecast_backtest_site")
     _place_sites(con, real=False)
+    _placeholders(con)
     return con
 
 

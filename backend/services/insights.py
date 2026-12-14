@@ -148,7 +148,10 @@ def complaints(f: Filters):
         bad_starts = bs["n"]
         journeys = {"bad_starts": bs["n"], "new_customers": bs["new"], "reasons": reasons,
                     "profiles": profiles, "breaks": breaks}
+    loaded = "complaints" in available_tables()  # if not, an empty stand-in answered the queries above: say so
     return {"by_family": by_family, "per_1000": per_1000, "confirmed": confirmed, "monthly": monthly, "journeys": journeys,
+            "contacts_available": loaded,
+            "contacts_note": None if loaded else "The contacts table is not loaded: contact counts are not available.",
             "unresolved": unresolved,
             "multi_complainers": multi, "silent_sufferers": silent,
             "unhappy_complainers": complainers, "bad_starts": bad_starts, "series": series}
