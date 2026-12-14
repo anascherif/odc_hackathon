@@ -43,7 +43,13 @@ def score(params: pd.DataFrame, cfg: dict, like_for_like: bool = False) -> pd.Da
         x = params[p["column"]]
         if "attempts" in p:
             x = shrunk_share(x, params[p["attempts"]], params["product"], cfg["shrink_attempts"])
-        n = note(x, p["good"], p["bad"]).where(ev)
+        if "good_q" in p:
+            # thresholds read on the product's own customers: good = the value at quantile good_q, bad = at bad_q
+            g = x.where(ev).groupby(params["product"]).transform(lambda v: v.quantile(p["good_q"]))
+            b = x.where(ev).groupby(params["product"]).transform(lambda v: v.quantile(p["bad_q"]))
+            n = (100.0 * (x - b) / (g - b).where(g != b)).clip(0, 100).where(ev)
+        else:
+            n = note(x, p["good"], p["bad"]).where(ev)
         out[f"note_{name}"] = n
         measured = n.notna()
         num += (n.fillna(0) * p["weight"]).where(measured, 0)
@@ -75,7 +81,8 @@ def main(argv: list[str]) -> None:
         "config": cfg_path.name, "customers": int(len(res)), "total_weight": total_w,
         "scored_from_measurements": float((res["weight_measured"] > 0).mean()),
         "parameters": {
-            k: {"label": p["label"], "weight": p["weight"], "good": p["good"], "bad": p["bad"], "source": p["source"], "why": p["why"],
+            k: {"label": p["label"], "weight": p["weight"], "good": p.get("good", f"quantile {p.get('good_q')} of the product"),
+                "bad": p.get("bad", f"quantile {p.get('bad_q')} of the product"), "source": p["source"], "why": p["why"],
                 "measured_share": float(res[f"note_{k}"].notna().mean()), "mean_note": float(res[f"note_{k}"].mean())}
             for k, p in cfg["parameters"].items()},
         "score_by_product": {prod: {"mean": float(g["score"].mean()), "p10": float(g["score"].quantile(0.1)), "median": float(g["score"].median()),

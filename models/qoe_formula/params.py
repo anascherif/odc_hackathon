@@ -83,6 +83,8 @@ def main() -> None:
         count(*) FILTER (connection_status = 'success') AS calls_connected,
         avg((direction = 'MO')::INT) AS call_mo_share,
         avg((connection_status <> 'success')::INT) FILTER (direction = 'MO') AS call_mo_fail_rate,
+        avg((connection_status = 'user_failure')::INT) FILTER (direction = 'MO') AS call_mo_userfail_rate,
+        avg((connection_status = 'failure')::INT) FILTER (direction = 'MO') AS call_mo_netfail_rate,
         avg((connection_status <> 'success')::INT) FILTER (direction = 'MT') AS call_mt_fail_rate,
         avg((release_direction = 'intelligent')::INT) AS call_network_release_share,
         avg(((end_time_ms - answer_time_ms) < 5000)::INT) FILTER (connection_status = 'success' AND answer_time_ms IS NOT NULL) AS call_short_share,

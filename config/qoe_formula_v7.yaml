@@ -1,0 +1,132 @@
+# T3 · QoE formula, version 7. Same rule as config/qoe_formula.yaml:
+#   note = 100 at "good" or better, 0 at "bad" or worse, straight line between
+#   QoE  = sum(weight x note) / sum(weight) over the parameters measured for the customer
+# What changes against version 2:
+#   - a new parameter: connected hours that deliver nothing;
+#   - failed outgoing calls are split by where the failure is recorded (user side, network side);
+#   - session duration and cell stability at a small weight;
+#   - thresholds marked "quantile" are read on the product's own customers: good = best quarter, bad = worst tenth.
+#     This puts the customers with the worst tenth of each parameter at note 0, instead of almost nobody;
+#   - voice and data each carry half of the weight for a mobile line. A Maxbox has no calls: data carries all of it.
+neutral_score: 50
+min_evidence: {sessions: 5, calls: 3}
+shrink_attempts: 20
+like_for_like: {data_volume_bands: 10, call_bands: 4}
+
+parameters:
+  # ---------------- voice: 50 ----------------
+  outgoing_calls_user_side:
+    label: Outgoing calls that fail on the customer's side
+    column: call_mo_userfail_rate
+    attempts: calls_mo
+    evidence: calls
+    good_q: 0.25
+    bad_q: 0.90
+    weight: 22
+    source: quantile
+    why: The call is refused or abandoned before it connects (no credit, barred line, handset). The customer cannot call out.
+  outgoing_calls_network_side:
+    label: Outgoing calls that fail in the network
+    column: call_mo_netfail_rate
+    attempts: calls_mo
+    evidence: calls
+    good_q: 0.25
+    bad_q: 0.90
+    weight: 18
+    source: quantile
+    why: The network did not set the call up.
+  call_drop:
+    label: Calls not cut
+    column: call_drop_rate
+    attempts: calls_connected
+    evidence: calls
+    good: 0.015
+    bad: 0.03
+    weight: 5
+    source: dictionary
+    why: A call cut in the middle.
+  call_setup_time:
+    label: Time to ring
+    column: alert_med
+    evidence: calls
+    good: 4500
+    bad: 5000
+    weight: 5
+    source: dictionary
+    why: Waiting before the call starts.
+  # ---------------- data: 50 ----------------
+  hours_that_deliver:
+    label: Connected hours that deliver something
+    column: empty_hour_share          # share of the hours with sessions in which less than 100 KB came back
+    attempts: connected_hours
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.90
+    weight: 13
+    source: quantile
+    why: The line is up, the customer tries, and for a whole hour nothing useful arrives.
+  session_delivery:
+    label: Data sessions that deliver something
+    column: tiny_share
+    attempts: sessions
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.90
+    weight: 10
+    source: quantile
+    why: A session that opens and brings back almost nothing is a page or an app that did not load.
+  download_answered:
+    label: Requests that get an answer
+    column: ul_heavier_share
+    attempts: sessions
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.90
+    weight: 10
+    source: quantile
+    why: Sending more than is received means the request left and the content did not come back.
+  session_duration:
+    label: Sessions that last
+    column: session_secs_med          # median length of a session, seconds
+    evidence: sessions
+    good_q: 0.75
+    bad_q: 0.10
+    weight: 3
+    source: quantile
+    why: Very short sessions are sessions that were cut or gave up.
+  cell_stability:
+    label: Staying on the same cells
+    column: cells_per_day
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.90
+    weight: 3
+    source: quantile
+    why: A line that keeps changing cell is at the edge of coverage.
+  packet_loss:
+    label: Packet loss
+    column: loss_mean
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.90
+    weight: 5
+    source: quantile
+    why: Lost packets are what the customer feels as freezes and reloads.
+  throughput:
+    label: Download speed
+    column: thr_med
+    evidence: sessions
+    good: 5000
+    bad: 1000
+    weight: 3
+    source: dictionary
+    why: Speed of the sessions large enough to measure it.
+  latency:
+    label: Response time of the network
+    column: rtt_med
+    evidence: sessions
+    good: 50
+    bad: 150
+    weight: 3
+    source: brief
+    why: Delay before anything starts to load.

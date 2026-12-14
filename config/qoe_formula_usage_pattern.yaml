@@ -1,0 +1,172 @@
+# T3 · VARIANT FOR COMPARISON, not the formula we defend.
+# Version 8 plus four parameters that describe HOW the line is used, not how well it works. Their direction was
+# set from single-parameter measurements on the hub (docs/findings.md), and for three of them it reads against
+# intuition (more presence = lower score). Built at the team's request to see what these signals are worth.
+neutral_score: 50
+min_evidence:
+  sessions: 5
+  calls: 3
+shrink_attempts: 20
+like_for_like:
+  data_volume_bands: 10
+  call_bands: 4
+parameters:
+  outgoing_calls_user_side:
+    label: Outgoing calls that fail on the customer's side
+    column: call_mo_userfail_rate
+    attempts: calls_mo
+    evidence: calls
+    good_q: 0.25
+    bad_q: 0.9
+    weight: 22
+    source: quantile
+    why: The call is refused or abandoned before it connects (no credit, barred line, handset). The customer cannot call out.
+  outgoing_calls_network_side:
+    label: Outgoing calls that fail in the network
+    column: call_mo_netfail_rate
+    attempts: calls_mo
+    evidence: calls
+    good_q: 0.25
+    bad_q: 0.9
+    weight: 18
+    source: quantile
+    why: The network did not set the call up.
+  call_drop:
+    label: Calls not cut
+    column: call_drop_rate
+    attempts: calls_connected
+    evidence: calls
+    good: 0.015
+    bad: 0.03
+    weight: 5
+    source: dictionary
+    why: A call cut in the middle.
+  call_setup_time:
+    label: Time to ring
+    column: alert_med
+    evidence: calls
+    good: 4500
+    bad: 5000
+    weight: 5
+    source: dictionary
+    why: Waiting before the call starts.
+  hours_that_deliver:
+    label: Connected hours that deliver something
+    column: empty_hour_share
+    attempts: connected_hours
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.9
+    weight: 13
+    source: quantile
+    why: The line is up, the customer tries, and for a whole hour nothing useful arrives.
+  session_delivery:
+    label: Data sessions that deliver something
+    column: tiny_share
+    attempts: sessions
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.9
+    weight: 10
+    source: quantile
+    why: A session that opens and brings back almost nothing is a page or an app that did not load.
+  download_answered:
+    label: Requests that get an answer
+    column: ul_heavier_share
+    attempts: sessions
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.9
+    weight: 10
+    source: quantile
+    why: Sending more than is received means the request left and the content did not come back.
+  session_duration:
+    label: Sessions that last
+    column: session_secs_med
+    evidence: sessions
+    good_q: 0.75
+    bad_q: 0.1
+    weight: 3
+    source: quantile
+    why: Very short sessions are sessions that were cut or gave up.
+  cell_stability:
+    label: Staying on the same cells
+    column: cells_per_day
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.9
+    weight: 3
+    source: quantile
+    why: A line that keeps changing cell is at the edge of coverage.
+  packet_loss:
+    label: Packet loss
+    column: loss_mean
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.9
+    weight: 5
+    source: quantile
+    why: Lost packets are what the customer feels as freezes and reloads.
+  throughput:
+    label: Download speed
+    column: thr_med
+    evidence: sessions
+    good: 5000
+    bad: 1000
+    weight: 3
+    source: dictionary
+    why: Speed of the sessions large enough to measure it.
+  latency:
+    label: Response time of the network
+    column: rtt_med
+    evidence: sessions
+    good: 50
+    bad: 150
+    weight: 3
+    source: brief
+    why: Delay before anything starts to load.
+  volume_per_connected_hour:
+    label: Volume delivered per connected hour
+    column: dl_kb_per_hour_med
+    evidence: sessions
+    good_q: 0.75
+    bad_q: 0.1
+    weight: 10
+    source: quantile
+    why: When the line is up, how much actually flows in an hour. Low means the line is connected and little comes through.
+  days_between_first_and_last:
+    label: Days seen between the first and the last day
+    column: span_day_share
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.9
+    weight: 14
+    source: quantile
+    why: 'USAGE PATTERN, direction from the hub: a line present every single day between its first and last day scores lower.'
+  hours_seen_per_day:
+    label: Hours seen per day
+    column: hours_per_day_share
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.9
+    weight: 8
+    source: quantile
+    why: 'USAGE PATTERN, direction from the hub: at equal traffic, a line seen more hours a day scores lower.'
+  share_of_days_seen:
+    label: Share of the window's days seen
+    column: data_day_share
+    evidence: sessions
+    good_q: 0.25
+    bad_q: 0.9
+    weight: 8
+    source: quantile
+    why: 'USAGE PATTERN, direction from the hub: at equal traffic, a line seen on more days scores lower.'
+  calls_released_by_network_platform:
+    label: Calls ended by the network platform
+    column: call_network_release_share
+    evidence: calls
+    good_q: 0.75
+    bad_q: 0.1
+    weight: 14
+    source: quantile
+    why: 'USAGE PATTERN, direction from the hub: a line whose calls are ended by the charging platform is a line in normal paid use.'
