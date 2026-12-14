@@ -88,6 +88,16 @@ public score, which for T3 is currently a probe and not a formula.
   the Maxbox log-odds gives 0.5192 against 0.5186 at zero. The two models are already on the same scale.
 - **DEAD END** Month-by-month history of the flags as explicit columns in the panel, and extra weight on the
   October rows: check stopped (too slow); the direct model covers the same idea and is measured above.
+- **MEASURED, later data** `models/churn/later_data.py`: September row, calendar months, clean panel score and the full set
+  of session parameters of 22 November to 10 December for train and test customers. Validation 0.6116 (mobile 0.688,
+  Maxbox 0.426) against 0.5991 for the first later-data file; hub 0.6386 against 0.6396. Ensemble of seven variants
+  (`later_ensemble.py`), forward selection on out-of-fold AP: **0.6151** (mobile 0.690, Maxbox 0.437); the device seen in
+  the sessions, bigger trees and a Maxbox offset add nothing.
+- **FACT** The public part of T1 holds about 375 churners: its score moves by about 0.02 by chance. Six files of the same
+  kind uploaded on the account spread from 0.632 to 0.637. Validated gains of 0.01 do not show there. T1 files should be
+  chosen on validation.
+- **FACT** For test customers only two sources exist: BSS up to September and the data sessions of late November and
+  December (voice, contacts and BSS after September were removed for them). Both are fully used.
 - **FACT** Train and test customers are the same population (same product mix, same share at risk, same
   September churn, same tenure). The gap between offline and public scores is the public sample.
 
@@ -184,6 +194,20 @@ public score, which for T3 is currently a probe and not a formula.
   the chain is kept; the 0.7 / 0.3 blend with the second model type, which does not have the windows, is lower
   (0.4192). Class multipliers averaged over eight resamples of customers. File `t2_final`.
 - **MEASURED** On the hub: `t2_max2` 0.4204, `t2_blend2` (second model at half weight, no chain) 0.4145.
+- **TRAP, found on the hub and then by the audit** `t2_final` scored 0.4171 on the hub against 0.4222 in validation. Cause:
+  the whole-year site window of the neighbour inputs. It excludes the customer's own contacts, so over a year at one site
+  the count of the customer's own code is visibly lower; a training contact can read its own answer from that deficit, a
+  test contact cannot. Audit: 0.774 for that window, 0.52 for the tight product windows, 0.51 for the 1 to 7 day site
+  windows. Without the whole-year window the neighbour inputs give 0.4126 / 0.4159 (stage 1 / with the chain) against
+  0.4124 / 0.4115 without them: nothing real. The audit had been skipped for these inputs because they "could not" leak.
+  Rule from now on: no T2 file without the audit on every new group of inputs.
+- **DEAD END** The state of the network at the moment of the contact (`models/typology/network_now.py`: daily KPIs of the
+  home site on the day and the day after, hourly 4G and 5G KPIs in the hour and three hours either side, incidents ongoing
+  or opened in the next 6 and 24 hours with their family and criticality). Audit 0.498. One seed: 0.4123 / 0.4141 against
+  0.4124 / 0.4115. The three large technical codes (failure 0.56, slowness 0.56, disconnection 0.19) are not separated by
+  what the radio shows: the choice between them is the agent's.
+- **STATE** Best T2 files on the hub: `t2_blend` 0.4206, `t2_max2` 0.4204. The Conquerors reached 0.4352 on 14 December;
+  nothing we measured explains a lead of that size.
 - **FROM THE LITERATURE** Class-wise reweighting of probabilities is the consistent decision rule for F-type metrics
   (Dembczynski et al.; CWPlugin), which is what we do. Stacking beats fixed-weight blends in competition write-ups.
   One-vs-one helps confusable classes under imbalance (Chen and Lin): supports a specialist for the three Maxbox
