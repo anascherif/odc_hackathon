@@ -154,3 +154,33 @@ def test_agent_model_card_opens_only_known_cards(tmp_path, monkeypatch):
     for name in ("../../secret", str(tmp_path / "secret"), "unknown"):
         assert data.model_card(name) is None
         assert "error" in tools.get_model_card(name)
+
+
+SECRET = "arn:aws:iam::123456789012:user/demo cannot read /home/ubuntu/private.parquet"
+
+
+def test_agent_tool_failure_does_not_show_the_exception_text(monkeypatch, caplog):
+    # was: the trace shown in the chat panel carried str(exc), with server paths in it
+    from backend.agent import tools
+
+    def boom():
+        raise FileNotFoundError(SECRET)
+
+    monkeypatch.setitem(tools.TOOLS, "data_quality", (boom, "", {}))
+    error = tools.call("data_quality", {})["error"]
+    assert "data_quality" in error and SECRET not in error
+    assert SECRET in caplog.text  # still there for whoever runs the server
+
+
+def test_agent_model_failure_does_not_show_the_exception_text(client, monkeypatch, caplog):
+    # was: the response carried the provider's own message, AWS account and ARN included
+    from backend.agent import loop
+
+    def boom():
+        raise RuntimeError(SECRET)
+
+    monkeypatch.setattr(loop, "provider", boom)
+    r = client.post("/api/agent/chat", json={"question": "a question with no recording"})
+    assert r.status_code == 200
+    assert r.json()["error"] and SECRET not in r.text
+    assert SECRET in caplog.text

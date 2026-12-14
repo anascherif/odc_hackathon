@@ -7,6 +7,7 @@ Response: {answer, trace, ui_actions, pending_action, proof, provider, recorded,
 """
 from __future__ import annotations
 
+import logging
 import os
 import time
 
@@ -15,6 +16,7 @@ from .llm import provider
 from .prompts import SYSTEM
 
 MAX_STEPS = 6
+log = logging.getLogger("netvision")
 
 
 def ask(question: str, record: bool = False, use_cache_on_failure: bool = True) -> dict:
@@ -75,10 +77,12 @@ def ask(question: str, record: bool = False, use_cache_on_failure: bool = True) 
         if record:
             cache.save(question, response)
         return response
-    except Exception as exc:
+    except Exception:
+        # provider messages can name the AWS account and server paths: log them, never return them
+        log.exception("agent failed")
         saved = cache.load(question) if use_cache_on_failure else None
         if saved:
             return saved
         return {"answer": "The assistant cannot reach its language model right now. The recorded demo questions still work.",
                 "trace": trace, "ui_actions": ui_actions, "pending_action": pending, "proof": proofs,
-                "provider": None, "recorded": False, "error": f"{type(exc).__name__}: {exc}", "seconds": round(time.time() - t0, 1)}
+                "provider": None, "recorded": False, "error": "the assistant failed; details are in the server log", "seconds": round(time.time() - t0, 1)}

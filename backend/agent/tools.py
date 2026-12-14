@@ -7,7 +7,11 @@
 """
 from __future__ import annotations
 
+import logging
+
 from . import data
+
+log = logging.getLogger("netvision")
 
 PERIOD = "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
 RULE_CUSTOMER = "P_customer = value over 12 months x churn probability x (1 + gravity)"
@@ -483,4 +487,6 @@ def call(name: str, args: dict) -> dict:
     try:
         return fn(**clean)
     except Exception as exc:  # a tool failure is reported to the model, never hidden
-        return {"error": f"{type(exc).__name__}: {exc}"}
+        # the trace goes to the browser and the message can hold server paths: the text stays in the log
+        log.exception("agent tool %s failed", name)
+        return {"error": f"{name} failed ({type(exc).__name__}); details are in the server log"}
