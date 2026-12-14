@@ -79,7 +79,7 @@ export function OverviewSkeleton() {
   return (
     <Wrap label="Loading the executive overview" className="cvx">
       <Bone w={290} h={30} r={8} />
-      <div className="sk-grid" style={{ gridTemplateColumns: 'repeat(5, minmax(0,1fr))' }}>{Array.from({ length: 5 }, (_, i) => <Kpi key={i} />)}</div>
+      <div className="sk-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0,1fr))' }}>{Array.from({ length: 4 }, (_, i) => <Kpi key={i} />)}</div>
       <div className="sk-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>{Array.from({ length: 3 }, (_, i) => <Kpi key={i} />)}</div>
       <div className="sk-grid" style={{ gridTemplateColumns: 'minmax(0,2fr) minmax(320px,.85fr)' }}>
         <Card tools={2}><SkChart height={340} /></Card>

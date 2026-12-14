@@ -81,8 +81,7 @@ em { font-style: normal; color: var(--text); }
 
 /* ===== Shell ===== */
 .nv-sidebar { position: fixed; inset: 0 auto 0 0; width: var(--side); background: var(--bg); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; padding: 12px 0 16px; z-index: 40; }
-.nv-logo { width: 34px; height: 34px; border-radius: 9px; background: var(--orange); color: #000; display: grid; place-items: center; margin: 2px 0 22px; transition: transform .2s var(--ease); }
-.nv-logo:hover { color: #000; transform: rotate(-6deg); }
+.nv-logo { width: 34px; height: 34px; border-radius: 9px; background: var(--orange); color: #000; display: grid; place-items: center; margin: 2px 0 22px; }
 .nv-logo .icon { font-size: 21px; font-variation-settings: 'wght' 500; }
 .nv-nav { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 0 8px; }
 .nv-nav a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 8px; border-radius: var(--r-md); color: var(--muted); font-size: 11px; font-weight: 500; position: relative; transition: background .15s, color .15s; }
@@ -1503,7 +1502,6 @@ html[data-theme="light"] .nv-composer { background: none; }
 .nv-sidebar { background: transparent; border-right: 0; box-shadow: none; padding: 12px 0 16px; overflow: visible; }
 html[data-theme="light"] .nv-sidebar { box-shadow: none; }
 .nv-logo { margin: 2px 0 18px; border-radius: 9px; }
-.nv-logo:hover { transform: none; }
 .nv-logo:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
 .nv-mark { display: block; overflow: visible; }
 .nv-dock { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 52px; padding: 6px 0; border-radius: 26px;

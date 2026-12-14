@@ -36,7 +36,7 @@
 .cvx-who { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-size: 15px; font-weight: 550; }
 
 /* KPI cards */
-.cvx-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.cvx-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .cvx-kpis.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cvx-kpi { position: relative; display: flex; flex-direction: column; padding: 16px 18px 17px; border: 1px solid var(--cvx-border); border-radius: var(--cvx-r); background: var(--card); color: var(--text); text-align: left; cursor: pointer; animation: cvx-enter .4s var(--ease) both; animation-delay: calc(var(--k, 0) * 55ms); transition: border-color .18s, box-shadow .18s, transform .18s var(--ease); }
 .cvx-kpi:hover { transform: translateY(-2px); border-color: rgba(var(--ink-rgb), .28); box-shadow: 0 10px 24px rgba(var(--ink-rgb), .08); }

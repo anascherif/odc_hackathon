@@ -151,14 +151,6 @@ export default function Customers() {
   return (
     <Layout title="Customers" filters={false} mainClass="crm-host">
       <section className="crm crm-page">
-        <header className="crm-head">
-          <div className="crm-title">
-            <h1>Customers</h1>
-            <span className="crm-active"><i aria-hidden="true" />{meta?.period || 'Active'}</span>
-          </div>
-        </header>
-
-
         <div className="crm-toolbar">
           <div className="l">
             <FilterMenu label="List" value={preset} options={[['', 'All customers'], ...presets.map((x) => [x.id, SHORT[x.id] || x.name, `${x.name}. Next step: ${x.action}`])]} onChange={(v) => nav({ preset: v || undefined, page: undefined })} />

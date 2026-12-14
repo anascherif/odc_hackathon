@@ -69,7 +69,6 @@ function figures(d) {
   const top = d.top_zones.reduce((s, z) => s + (z.priority_tnd || 0), 0);
   const atTop = share(top, n.priority_tnd);
   const notEval = n.customers - n.measured;
-  const cover = share(n.measured, n.customers);
   return [
     {
       key: 'score', orb: 'mint', label: 'Customer score', c: g.c, value: n.mean_score, unit: '/100', tag: g.label,
@@ -115,24 +114,13 @@ function figures(d) {
       ],
       cta: ['See who may leave', '/customers'],
     },
-    {
-      key: 'ne', orb: 'sky', label: 'Not evaluated', c: '#5ec8f2', value: notEval, unit: '', tag: 'no QoE yet',
-      sub: <><b>{pct(cover, 0)}</b> measured, never averaged in</>, proof: 'not_evaluated',
-      ring: { v: cover, big: isNum(cover) ? cover.toFixed(1) : 'n.e.', small: '%', label: 'measured' },
-      legend: [
-        ['Measured', num(n.measured), '#5ec8f2'],
-        ['Not evaluated', num(notEval), '#8a8a8a'],
-        ['All customers', num(n.customers), '#15171c'],
-      ],
-      cta: ['Check data quality', '/trust'],
-    },
   ];
 }
 
 const PARTS = [
-  ['behaviour', 'Behaviour', 'rose', 0.4, 'mean_behaviour'],
+  ['behaviour', 'Behaviour', 'pink', 0.4, 'mean_behaviour'],
   ['qos', 'QoS', 'lime', 0.2, 'mean_qos'],
-  ['qoe', 'QoE', 'purple', 0.4, 'mean_qoe'],
+  ['qoe', 'QoE', 'sky', 0.4, 'mean_qoe'],
 ];
 
 /** The three parts of the score (0.4 Behaviour + 0.2 QoS + 0.4 QoE), shaped like the headline figures. */
@@ -384,7 +372,9 @@ export default function Executive() {
   const q = useApi('/dashboard', filters);
   const tl = useApi('/timeline', { product: filters.product });
   const pred = useApi('/predictive', { product: filters.product, gov: filters.gov });
-  const [pick, setPick] = useState('score');
+  // no card picked = the general overview (the customer score); picking the picked card again goes back to it
+  const [pick, setPick] = useState(null);
+  const toggle = (key) => setPick((p) => (p === key ? null : key));
   const [span, setSpan] = useState('year');
   const openVerdict = (v) => {
     if (v === 'network') { router.push('/priorities'); return; }
@@ -413,11 +403,11 @@ export default function Executive() {
               <div className="cvx-head"><h1>Executive overview</h1></div>
 
               <section className="cvx-kpis" aria-label="Headline figures: pick one to read it in the ring">
-                {figs.map((x, k) => <Kpi key={x.key} x={x} k={k} on={pick === x.key} onPick={setPick} />)}
+                {figs.map((x, k) => <Kpi key={x.key} x={x} k={k} on={pick === x.key} onPick={toggle} />)}
               </section>
 
               <section className="cvx-kpis three" aria-label="The three parts of the score: pick one to read it in the ring">
-                {scoreParts.map((x, k) => <Kpi key={x.key} x={x} k={k + 5} on={pick === x.key} onPick={setPick} />)}
+                {scoreParts.map((x, k) => <Kpi key={x.key} x={x} k={k + 4} on={pick === x.key} onPick={toggle} />)}
               </section>
 
               <section className="cvx-grid">
