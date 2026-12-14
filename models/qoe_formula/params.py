@@ -60,6 +60,9 @@ def main() -> None:
         count(DISTINCT start_time::DATE) FILTER (start_time >= TIMESTAMP '2026-12-01') AS data_days_dec,
         avg((start_time < TIMESTAMP '2026-12-01')::INT) AS nov_session_share,
         count(*) FILTER (start_time < TIMESTAMP '2026-12-01') AS sessions_nov,
+        count(*) FILTER (start_time < TIMESTAMP '2026-12-01' AND dl_traffic_kb >= 10) AS sessions_nov_real,
+        count(*) FILTER (start_time >= TIMESTAMP '2026-12-01' AND dl_traffic_kb >= 10) AS sessions_dec_real,
+        count(DISTINCT start_time::DATE) FILTER (start_time < TIMESTAMP '2026-12-01' AND dl_traffic_kb >= 10) AS data_days_nov_real,
         avg((dl_traffic_kb < 10)::INT) FILTER (start_time < TIMESTAMP '2026-12-01') AS tiny_share_nov,
         avg((coalesce(dl_traffic_kb, 0) < coalesce(ul_traffic_kb, 0))::INT) FILTER (start_time < TIMESTAMP '2026-12-01') AS ul_heavier_share_nov,
         avg((dl_traffic_kb < 10)::INT) FILTER (start_time >= TIMESTAMP '2026-12-01') AS tiny_share_dec,
@@ -94,6 +97,10 @@ def main() -> None:
         date_diff('day', DATE '2026-11-12', (min(start_time) FILTER (direction = 'MO'))::DATE) AS first_mo_day_idx,
         avg((start_time < TIMESTAMP '2026-12-01')::INT) AS nov_call_share,
         count(*) FILTER (direction = 'MO' AND start_time < TIMESTAMP '2026-12-01') AS calls_mo_nov,
+        count(*) FILTER (start_time < TIMESTAMP '2026-12-01' AND connection_status = 'success' AND answer_time_ms IS NOT NULL) AS answered_nov,
+        count(*) FILTER (start_time >= TIMESTAMP '2026-12-01' AND connection_status = 'success' AND answer_time_ms IS NOT NULL) AS answered_dec,
+        count(DISTINCT start_time::DATE) FILTER (start_time < TIMESTAMP '2026-12-01' AND connection_status = 'success' AND answer_time_ms IS NOT NULL) AS answered_days_nov,
+        count(*) FILTER (start_time < TIMESTAMP '2026-12-01') AS cdr_nov,
         count(*) FILTER (direction = 'MO' AND connection_status = 'success' AND start_time < TIMESTAMP '2026-12-01') AS calls_mo_ok_nov,
         avg((connection_status <> 'success')::INT) FILTER (direction = 'MO' AND start_time < TIMESTAMP '2026-12-01') AS call_mo_fail_rate_nov,
         avg((connection_status <> 'success')::INT) FILTER (direction = 'MO' AND start_time >= TIMESTAMP '2026-12-01') AS call_mo_fail_rate_dec,
@@ -147,6 +154,15 @@ def main() -> None:
                CASE WHEN v.calls IS NULL THEN NULL ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.calls_mo_ok_nov, 0) = 0)::INT END AS mob_risk_no_outgoing_nov,
                CASE WHEN v.calls IS NULL THEN NULL ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.nov_call_share, 0) = 0)::INT END AS mob_risk_no_calls_nov,
                CASE WHEN d.sessions IS NULL OR c.product <> 'mobile' THEN NULL ELSE coalesce(bs.bss_flag_30, 0) * (1 - least(coalesce(d.data_days_nov, 0) / 3.0, 1)) END AS mob_risk_silent_data,
+               -- the organisers' definition read on SmartCare: a line inactive in November completed no call (either direction)
+               -- and had no real data session in the November part of the window
+               CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
+                    ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.answered_nov, 0) = 0 AND coalesce(d.sessions_nov_real, 0) = 0)::INT END AS mob_risk_inactive_nov,
+               CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
+                    ELSE coalesce(bs.bss_flag_30, 0) * (1 - least((coalesce(v.answered_days_nov, 0) + coalesce(d.data_days_nov_real, 0)) / 3.0, 1)) END AS mob_risk_inactive_nov_graded,
+               CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
+                    ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.answered_nov, 0) = 0 AND coalesce(d.sessions_nov_real, 0) = 0
+                          AND coalesce(v.answered_dec, 0) + coalesce(d.sessions_dec_real, 0) > 0)::INT END AS mob_risk_back_in_dec,
                CASE WHEN d.sessions IS NULL OR c.product <> 'maxbox' THEN NULL
                     ELSE coalesce(bs.bss_flag_facturation, 0) * least(date_diff('day', DATE '2026-12-01', d.first_data_day) / 2.0, 1) END AS box_risk_late
         FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn) LEFT JOIN hh USING (msisdn) LEFT JOIN bs USING (msisdn) LEFT JOIN win w USING (product)
