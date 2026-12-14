@@ -69,7 +69,14 @@ def load_context(crowd: bool = False, same_month: bool = False, next_month: bool
     if crowd:
         df = df.merge(pd.read_parquet(paths.FEATURES / "typology_crowd.parquet"), on="contact_id", how="left")
     if crowd2:
-        df = df.merge(pd.read_parquet(paths.FEATURES / "typology_crowd2.parquet"), on="contact_id", how="left")
+        c2 = pd.read_parquet(paths.FEATURES / "typology_crowd2.parquet")
+        # The whole-year site window is left out. It excludes the customer's own contacts, so over a year at one site
+        # the count of the customer's own code is visibly lower: a training contact can read its own answer from that
+        # deficit, a test contact cannot (its customer has no labelled contact). Train-versus-test audit: 0.774 for
+        # that window, 0.52 for the tight product windows and 0.51 for the 1 to 7 day site windows, which are kept.
+        # Seen on the hub: validation 0.4222, public 0.4171.
+        c2 = c2[[c for c in c2.columns if not c.startswith("c2_site_year")]]
+        df = df.merge(c2, on="contact_id", how="left")
     if same_month or next_month:
         import duckdb
         cols = ["cs_suspended", "cs_active", "flag_30", "flag_facturation", "churn_now", "total_recharge", "total_usage_data",
@@ -247,7 +254,7 @@ def main(argv: list[str]) -> None:
     variant = ("_max2" if "--max2" in argv else "_max" if "--max" in argv else "_same_next_month" if "--next-month-bss" in argv else "_same_month" if "--same-month-bss" in argv
                else "_own_typed" if "--own-typed" in argv else "")
     if "--crowd2" in argv:
-        variant += "_c2"
+        variant += "_c2b"
     if "--extra-trees" in argv:
         # second model type for a blend: same inputs, extremely randomised splits (same log-loss, different errors)
         variant += "_xt"
