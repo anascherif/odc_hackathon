@@ -137,6 +137,14 @@ def main(argv: list[str]) -> None:
         params = params.merge(j, on="msisdn", how="left")
         params["joint_stay_note"] = 100.0 * (1.0 - params["joint_risk"].fillna(0).clip(0, 1) ** 0.25)
     res = score(params, cfg, like_for_like="--like-for-like" in argv)
+    avg = cfg.get("average_with")
+    if avg:
+        # final step: the formula's score averaged with the score of the model trained on both sources (models/qoe_formula/joint.py)
+        j = pd.read_parquet(paths.FEATURES / f"{avg['table']}.parquet")[["msisdn", "score"]].rename(columns={"score": "joint_score"})
+        res = res.merge(j, on="msisdn", how="left")
+        res["formula_score"] = res["score"]
+        res["joint_score"] = res["joint_score"].fillna(res["formula_score"])
+        res["score"] = ((1 - avg["share"]) * res["formula_score"] + avg["share"] * res["joint_score"]).clip(0, 100).round(2)
     res.to_parquet(paths.mart("qoe_formula_score"), index=False)
     total_w = sum(p["weight"] for p in cfg["parameters"].values())
     card = {
