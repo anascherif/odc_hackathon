@@ -10,7 +10,7 @@ The T3 formula, parameter by parameter, is in [`docs/qoe_formula.md`](docs/qoe_f
 
 - Data stays on the workspace. The repository holds code, configuration and aggregate figures only.
 - Every task has a file that follows the original rules (T1: nothing after 30 September for test customers; T2: only
-  information dated before the contact; T3: a formula with fixed thresholds and weights, no trained model; the final files go further, as the organisers' message of 14 December allows).
+  information dated before the contact; T3: a formula with fixed thresholds and weights, no trained model).
 - After the organisers' message of 14 December ("everything is allowed, the objective is to get the best score") we
   also built variants that use later-dated data and trained models. They are separate commands and separate files,
   and each says in its header what it uses.

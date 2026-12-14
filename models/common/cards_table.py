@@ -19,8 +19,8 @@ def load(name: str) -> dict | None:
 def main() -> None:
     rows = []
 
-    def add(model, name, predicts, split, metric, value, reference, reference_meaning, note=""):
-        c = load(model) or {}
+    def add(model, name, predicts, split, metric, value, reference, reference_meaning, note="", card=None):
+        c = card or load(model) or {}
         rows.append({"model": model, "name": name, "predicts": predicts, "split": split, "metric": metric,
                      "value": None if value is None else round(float(value), 4),
                      "reference": None if reference is None else round(float(reference), 4), "reference_meaning": reference_meaning,
@@ -36,10 +36,38 @@ def main() -> None:
     if c:
         add("contact_reason", "Contact reason", "Type of a contact without its text: technical, commercial, termination",
             "5 folds grouped by customer", "macro-F1", c["oof_macro_f1_stage2"], c["always_technique_macro_f1"], "always answering 'technique'")
-    c = load("typology")
+    # T1 file of the competition: later SmartCare sessions, never used in the app
+    c = load("churn_later_ensemble")
     if c:
-        add("typology", "Typology", "CRM typology code of a mobile contact without its text (57 codes, 549 training contacts)",
-            "5 folds grouped by customer", "weighted F1", c["oof_weighted_f1"].get(c["chosen"]), c["oof_weighted_f1"]["most_frequent_code"], "always the most frequent code")
+        base = load("churn") or {}
+        add("churn_t1_file", "Churn, T1 file", "Churn in October for the T1 test customers, with the SmartCare sessions of November and December",
+            "5 folds of training customers", "average precision", c["blend_average_precision"],
+            (base.get("backtest_B_both_lines") or {}).get("churn_rate"), "churn rate (score of a random ranking)",
+            "Final file: rank average with the second team model, public 0.6542. Uses data dated after the predicted month: not used in the app", card=c)
+    # T2: the final variant when its card exists, else the earlier ones
+    c = next((x for x in (load(n) for n in ("typology_max2_cq_sq", "typology_max2", "typology")) if x), None)
+    if c:
+        add("typology", "Typology (T2)", f"CRM typology code of a contact without its text (112 codes, {c['train_rows']:,} training contacts)",
+            c["validation"], "weighted F1, class rescaling tuned on other folds", c["oof_weighted_f1_rescaling_tuned_on_other_folds"],
+            c["always_most_frequent_code"], "always the most frequent code",
+            f"{c['n_features_stage1']} inputs, {c['seeds']} seeds; then a filter over the same customer's contacts. Train-versus-test audit run on every input group", card=c)
+        # the keys the backend's card reader expects, next to the current ones
+        compat = {**c, "codes_in_train": 112, "oof_weighted_f1": {"stage 1": c["oof_weighted_f1_stage1"], "stage 2": c["oof_weighted_f1_stage2"],
+                                                                 "most_frequent_code": c["always_most_frequent_code"]}}
+        first = load("typology")
+        keep = paths.MODELS / "cards" / "typology_before_contact.json"
+        if first and first.get("variant", "") == "" and not keep.exists():
+            keep.write_text(json.dumps(first, indent=2, default=str))                 # the model that only uses what precedes the contact
+        (paths.MODELS / "cards" / "typology.json").write_text(json.dumps(compat, indent=2, default=str))
+    # T3: the final score
+    c = load("qoe_joint2")
+    if c:
+        r = c["rehearsal"]
+        add("qoe_score", "QoE score (T3)", "Score from 0 to 100 per customer, read against churn in November",
+            "Labelled rehearsal one month earlier; churners matched one to one with non-churners of the same product, offer, tenure and traffic",
+            "linear correlation with churn on matched pairs", r["average: 0.50 joint model + 0.50 weighted mix"]["all"],
+            r["T1 churn score alone, 100 x (1 - p^0.25)"]["all"], "T1 churn score alone",
+            "Final file t3_avg50: public linear 0.6962. The formula with fixed weights and no model: 0.6327. Method: docs/qoe_formula.md", card=c)
     c = load("segmentation")
     if c:
         add("segmentation", "Segmentation", "Risk of a technical contact next month, cut into 8 named segments",
