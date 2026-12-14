@@ -358,6 +358,25 @@ public score, which for T3 is currently a probe and not a formula.
   doubled) 0.6610. All within 0.005: noise. H21 is kept because its settings are the ones the rehearsal chose.
 - **ESTIMATE for the private part** T3 about 0.65 (0.63 to 0.67): 0.01 to 0.02 taken off for fine choices made on the
   hub, and about 0.02 either way from the change of sample.
+- **PROVEN OFFLINE, a new kind of evidence** The SmartCare signature of the inactive state, learnt from lines whose
+  state is known (`models/qoe_formula/signature.py`). A mobile line with the activity flag off in October (a box not
+  billed in October) is still in that state in November for about 95 % of them, so its SmartCare records show what
+  "inactive" looks like in our window. A small boosted model separates those lines from the lines active in October,
+  from SmartCare parameters only, trained on pairs matched at equal offer, tenure band and traffic bands. Scored on
+  matched pairs it never trained on: mobile 0.47 (0.40 on lines that became inactive in October itself, the closest
+  thing to a November churner), Maxbox 0.20 (0.27 on recent cases). Among lines able to churn, the top tenth of the
+  signature has a T1 churn risk of 0.096 against 0.038 in the middle. No hub upload was used.
+  What it found for mobile: the share of outgoing calls among November calls, the share of outgoing calls overall,
+  the day of the first call, calls ended by the charging platform, calls per day. Our hand-set "silence levels"
+  had the incoming-only case the wrong way round (it is not more frequent among inactive lines).
+- **BUILT** Bayes form (`models/qoe_formula/bayes.py`): for a customer able to churn, odds from the T1 model on the
+  October row times the likelihood ratio s / (1 - s) of the signature; score = 100 / (1 + odds x LR / kappa); 100 for
+  a customer not able to churn. kappa per product from the rehearsal (0.08 mobile, 0.03 Maxbox): on the rehearsal the
+  form without SmartCare scores 0.5895 against 0.5936 for the p^(1/4) form of H21, so the two are equivalent there.
+  Files `t3_bayes` (gamma 1), `t3_bayes_g06` (signature trusted less), and `t3_h28` (H21 plus the signature as a term).
+- **DEAD END, offline** A churn model trained on pairs matched like the organisers' (same product, offer, tenure band,
+  usage bands, customers able to churn only): 0.567 to 0.572 on the rehearsal against 0.594 for the T1 model; their
+  average 0.597. Training on everyone is better; the matching can be left to the score's shape.
 - **FACT** Structure matches ETSI TR 103 559 (success ratios carry half of a service's score, timing and quality
   the rest). Used as the outside justification for putting completion first.
 - **RISK to state in the method note** The weights will have been informed by public leaderboard feedback,
