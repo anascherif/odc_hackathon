@@ -6,13 +6,15 @@ import { useFilters } from '@/state/filters';
 import { num, pct } from '@/lib/format';
 import { Async } from '@/components/ui/States';
 import HBars from '@/components/charts/HBars';
+import Breakdown from '@/components/charts/Breakdown';
 import Ticker from '@/components/fx/Ticker';
 import Spark from '@/components/fx/Spark';
 import MonthlyBars, { familyColours } from '@/components/charts/MonthlyBars';
 import { useTheme } from '@/state/theme';
 
 const FAMILY = { technical: 'Technical', commercial: 'Commercial', termination: 'Termination', billing: 'Billing', unclassified: 'Not classified yet', other: 'Other' };
-const CONFIRMED = { confirmed: ['Confirmed', '#32c832'], not_confirmed: ['Not confirmed', '#cd3c14'], not_measurable: ['Not measurable', '#5d6370'] };
+// the headline part (confirmed) carries the accent; the others step back. No traffic-light green/red: this is a share, not a status.
+const CONFIRMED = { confirmed: ['Confirmed by measurements', 'accent'], not_confirmed: ['Not confirmed', 'ink'], not_measurable: ['Not measurable', 'quiet'] };
 
 const MONTH = (m) => new Date(`${String(m).slice(0, 4)}-${String(m).slice(4)}-01`).toLocaleDateString('en-GB', { month: 'short' });
 
@@ -104,16 +106,16 @@ export default function Irritants() {
                 <div className="col-4">
                   <div className="nv-box h-100">
                     <h2><span className="icon">fact_check</span>Are complaints real?</h2>
-                    <HBars rows={d.confirmed.filter((r) => r.confirmed).map((r) => ({ label: CONFIRMED[r.confirmed]?.[0] || r.confirmed, value: r.n, colour: CONFIRMED[r.confirmed]?.[1] }))} format={num} />
-                    <p className="mt-2 mb-0">{measurable ? <><strong style={{ fontSize: 22, letterSpacing: '-.02em' }}>{pct((100 * conf) / measurable, 0)}</strong> of measurable technical complaints are confirmed by the customer's own measurements.</> : 'No measurable technical complaint.'}</p>
-                    <div className="caption">{num(confirmedTotal)} technical contacts. Confirmed: the customer's QoE was below 65 around the contact date.</div>
+                    <Breakdown rows={['confirmed', 'not_confirmed', 'not_measurable'].map((k) => ({ key: k, label: CONFIRMED[k][0], tone: CONFIRMED[k][1], value: d.confirmed.find((r) => r.confirmed === k)?.n || 0 }))} />
+                    <p className="mt-2 mb-0">{measurable ? <><strong style={{ fontSize: 22, letterSpacing: '-.02em' }}>{pct((100 * conf) / measurable, 0)}</strong> of the complaints we can check are confirmed by the customer's own measurements.</> : 'No measurable technical complaint.'}</p>
+                    <div className="caption">{num(conf)} of {num(measurable)} checkable, out of {num(confirmedTotal)} technical contacts. Confirmed: the customer's QoE was below 65 around the contact date.</div>
                   </div>
                 </div>
                 <div className="col-4">
                   <div className="nv-box h-100">
                     <h2><span className="icon">support_agent</span>Contacts per 1,000</h2>
-                    <HBars rows={d.per_1000.map((r) => ({ label: r.product === 'maxbox' ? 'Maxbox' : 'Mobile', value: r.per_1000 }))} format={(v) => num(v)} />
-                    <div className="caption mt-2">{d.per_1000.map((r) => `${r.product}: ${num(r.contacts)} contacts, ${num(r.customers)} customers`).join(' · ')}</div>
+                    <HBars rows={[...d.per_1000].sort((a, b) => b.per_1000 - a.per_1000).map((r, i) => ({ label: r.product === 'maxbox' ? 'Maxbox' : 'Mobile', sub: `${num(r.contacts)} contacts · ${num(r.customers)} customers`, value: r.per_1000, colour: i === 0 ? 'var(--bar-ink)' : 'var(--bar-quiet)' }))} format={(v) => num(v)} labelWidth={190} />
+                    <div className="caption mt-2">Contacts for every 1,000 customers of the product, so a big and a small customer base compare fairly.</div>
                   </div>
                 </div>
               </div>

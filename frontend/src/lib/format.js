@@ -35,6 +35,16 @@ export const VERDICTS = {
   undetermined: { label: 'Undetermined', c: '#5d6370', owner: '—', icon: 'help' },
 };
 
+// Why a customer is unhappy, in plain words. Each line restates the triage rule (pipeline/insights/triage.py,
+// low usage: backend/services/zones.py verdict_split), so it stays true when someone reads the code.
+export const VERDICT_WHY = {
+  network: 'Other customers on the same mast are unhappy too, the mast itself measures poorly, or an outage hit it. The problem is the network around them, not the person or their phone.',
+  device: 'The mast works well for everyone else, but people with the same phone or box model do clearly worse than their neighbours, and this holds on many sites. The device is what holds them back.',
+  customer_side: 'Network and device are fine, but the account explains it: a prepaid line with no top-up in November, an option they stopped buying, a line unused for 30 days, or a Maxbox whose connection is unstable.',
+  low_usage: 'When they use the line, the experience is good. They simply use it very little, and that pulls their overall score down. This is a matter of offer and usage, not quality.',
+  undetermined: 'We cannot say yet: fewer than 20 measured neighbours to compare them with, or everything we can check (mast, device, account) looks fine.',
+};
+
 const nf0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 

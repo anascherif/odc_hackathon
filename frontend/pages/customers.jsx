@@ -4,7 +4,7 @@ import Layout from '@/components/layout/Layout';
 import Segmented from '@/components/fx/Segmented';
 import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
-import { num, prob, tnd } from '@/lib/format';
+import { VERDICTS, VERDICT_WHY, num, prob, tnd } from '@/lib/format';
 import { Async, Empty } from '@/components/ui/States';
 import { ScoreChip, VerdictChip } from '@/components/ui/Chips';
 import CustomerCard from '@/components/panels/CustomerCard';
@@ -108,7 +108,14 @@ export default function Customers() {
             <div className="nv-sum">
               <span><b>{num(d.total)}</b> customers{d.preset ? <> · {d.preset.name.charAt(0).toLowerCase() + d.preset.name.slice(1)}</> : null}</span>
               {d.preset && <span className="nv-sum-act">Suggested action: <b>{d.preset.action}</b></span>}
-              <How label={sort === 'priority' ? 'How is money at risk calculated?' : 'How is this sorted?'} className="ms-auto">
+              <How label="What do the problems mean?" className="ms-auto">
+                <dl className="nv-cause-why">
+                  {Object.keys(VERDICT_WHY).map((k) => (
+                    <div key={k}><dt><span className="nv-dot" style={{ background: VERDICTS[k].c }} />{VERDICTS[k].label}</dt><dd>{VERDICT_WHY[k]}</dd></div>
+                  ))}
+                </dl>
+              </How>
+              <How label={sort === 'priority' ? 'How is money at risk calculated?' : 'How is this sorted?'}>
                 {sort === 'priority'
                   ? <p>A year of what the customer pays × their chance to leave in the coming months × (1 + how bad their experience is: 0 above 80, 0.5 from 65, 1 from 50, 2 below 50). Rule: <code>{d.rule}</code>.</p>
                   : <p>Sorted by {SORTS.find((x) => x[0] === sort)?.[1].toLowerCase()}. “Money at risk” stays visible on each row.</p>}

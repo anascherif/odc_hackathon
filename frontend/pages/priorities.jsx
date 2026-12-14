@@ -5,7 +5,7 @@ import Layout from '@/components/layout/Layout';
 import Segmented from '@/components/fx/Segmented';
 import { useApi } from '@/lib/useApi';
 import { useFilters } from '@/state/filters';
-import { VERDICTS, num, prob, tnd } from '@/lib/format';
+import { VERDICTS, VERDICT_WHY, num, prob, tnd } from '@/lib/format';
 import ActionPlan from '@/components/lists/ActionPlan';
 import { Async, Empty } from '@/components/ui/States';
 import { ScoreChip, VerdictChip } from '@/components/ui/Chips';
@@ -203,6 +203,14 @@ function Causes({ rows, value, onPick }) {
           </button>
         ))}
       </div>
+      <dl className="nv-cause-why">
+        {order.filter((k) => !value || value === k).map((k) => (
+          <div key={k}>
+            <dt><span className="nv-dot" style={{ background: VERDICTS[k].c }} />{VERDICTS[k].label}</dt>
+            <dd>{VERDICT_WHY[k]}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
