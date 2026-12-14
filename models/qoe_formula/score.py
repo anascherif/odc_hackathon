@@ -84,6 +84,15 @@ def score(params: pd.DataFrame, cfg: dict, like_for_like: bool = False) -> pd.Da
         # the spread around 50 may differ by product: wider where the parameters separate customers better
         k = out["product"].map(cfg["product_stretch"]).fillna(1.0)
         out["score"] = 50 + k * (out["score"] - 50)
+    if cfg.get("gate"):
+        # A customer who could not churn (line not active / box not billed in October) is not read on the other terms:
+        # it takes a fixed high place, the given quantile of the scores of the customers of its product who could.
+        for prod, g in cfg["gate"].items():
+            col = params[g["column"]]
+            m = out["product"] == prod
+            inside = m & (col == 1) & out["score"].notna()
+            if inside.any():
+                out.loc[m & (col == 0), "score"] = float(out.loc[inside, "score"].quantile(g.get("quantile", 1.0)))
     out["score"] = out["score"].fillna(cfg["neutral_score"]).clip(0, 100).round(2)
     return out
 
