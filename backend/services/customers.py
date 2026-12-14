@@ -1,4 +1,4 @@
-"""Customer scorecard and target lists. The msisdn hash never leaves this module."""
+"""Customer scorecard and target lists. The msisdn token leaves this module only in card() (T4 brief); lists never carry it."""
 import json
 
 from ..deps import query, query_one

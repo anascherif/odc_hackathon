@@ -300,6 +300,7 @@ def _from_cells(site_code, fix_id, cost_tnd=None):
 
 
 _PLANS = {}  # site -> plan; the tables are read-only for the life of the process
+PLANS_MAX = 5000  # oldest plan dropped first; a dropped site is only recomputed
 
 
 NO_KPI = "The digital twin needs the site KPI table (kpi_site), which is not loaded."
@@ -312,7 +313,11 @@ def plan(site_code):
     if site_code in _PLANS:
         return _PLANS[site_code]
     result = _plan(site_code)
-    if DATA_MODE == "real":
+    # cache only sites that exist (an unknown code blocks every fix), and never more than PLANS_MAX of them:
+    # the code comes from the URL, so a stream of made-up codes must not grow the process memory
+    if DATA_MODE == "real" and any(not f.get("blocked") for f in result.get("fixes", [])):
+        if len(_PLANS) >= PLANS_MAX:
+            _PLANS.pop(next(iter(_PLANS)))
         _PLANS[site_code] = result
     return result
 

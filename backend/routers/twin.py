@@ -1,7 +1,7 @@
 """Digital twin endpoints. Results are simulations: every response carries the label "Simulation, hypothesis"."""
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel, Field
 
 from simulation import twin
@@ -16,7 +16,7 @@ class SimulateIn(BaseModel):
 
 
 @router.get("/{site_code}")
-def plan(site_code: str):
+def plan(site_code: str = Path(max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")):
     return twin.plan(site_code)
 
 

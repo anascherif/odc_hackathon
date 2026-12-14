@@ -17,6 +17,7 @@ TEST_DB = ENV.get("TEST_DATABASE_URL")
 
 # set before backend.deps is imported: it reads the environment once
 os.environ["DATA_MODE"] = "mock"
+os.environ.setdefault("NV_ALLOWED_HOSTS", "testserver")  # the Host that TestClient sends
 if TEST_DB:
     sep = "&" if "?" in TEST_DB else "?"
     os.environ["DATABASE_URL"] = f"{TEST_DB}{sep}options=-csearch_path%3Dnv_test"

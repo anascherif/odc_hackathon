@@ -58,7 +58,7 @@ Without a model the agent replays its recorded demo answers, tagged `recorded`, 
 
 - **Two steps for anything that changes state or leaves the app.** `…/preview` returns a single-use token valid for 10 minutes, and `…/confirm` redeems it. Actions, exports and saved views are written only on confirm.
 - **Actions only move forward:** `to_validate → in_progress → done`, or `to_validate → rejected`. A move is applied only if nobody moved the action in between; otherwise it returns 409.
-- **Customers appear as `customer_ref` only.** No msisdn appears in any response or export.
+- **Customers appear as `customer_ref`, plus the lot's pseudonymous token.** The organisers' T4 brief asks to show the `MSI_…` token and to open a customer from it, so `/customers/{ref}` returns it as `token`. Lists and exports carry `customer_ref` only.
 - **Not evaluated means never averaged.** Customers without QoE count in `customers` but not in any mean or share.
 - **Digital twin answers are simulations.** Each one carries that label.
 - **The agent never acts alone.** Its exports and actions come back as `pending_action`; the screen opens the same preview → confirm as a click.
@@ -87,7 +87,7 @@ Found with the attack classes of Cloudflare's security-audit skill; each one has
 | Pending previews | 1000, oldest dropped | grew without end |
 | Twin cost | 0 to 1e9 | negative or infinite |
 | Writes | must send `Content-Type: application/json` (else 415) | a cross-site `fetch` with a Blob body and no type was read as JSON |
-| `/customers/{ref}` | `customer_ref` only | also answered for an msisdn hash |
+| `/customers/{ref}` | `customer_ref` or the lot's `MSI_…` token (T4) | any other msisdn form |
 
 Every response carries `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`; the Next app adds `X-Frame-Options: DENY`, a referrer policy and a permissions policy.
 

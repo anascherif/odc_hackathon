@@ -1,9 +1,11 @@
 """NetVision API. Run: uvicorn backend.main:app --port 8000"""
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
 from . import store
@@ -44,6 +46,13 @@ async def guard(request: Request, call_next):
 
 # the map's site layer and sectors are ~2 MB of JSON each: gzip makes them ~10x smaller over the network
 app.add_middleware(GZipMiddleware, minimum_size=2048)
+
+# The API has no login and relies on being reached only from this machine. A page on another site can
+# point its own host name at 127.0.0.1 (DNS rebinding) and then read the answers as same-origin, so only
+# answer requests addressed to a host we know. NV_ALLOWED_HOSTS adds names for another deployment.
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "::1"] + [
+    h.strip() for h in os.environ.get("NV_ALLOWED_HOSTS", "").split(",") if h.strip()]
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 app.include_router(read.router)
 app.include_router(write.router)
