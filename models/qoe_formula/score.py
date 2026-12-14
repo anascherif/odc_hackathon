@@ -55,7 +55,10 @@ def score(params: pd.DataFrame, cfg: dict, like_for_like: bool = False) -> pd.Da
             b = x.where(ev).groupby(params["product"]).transform(lambda v: v.quantile(p["bad_q"]))
             n = (100.0 * (x - b) / (g - b).where(g != b)).clip(0, 100).where(ev)
         else:
-            n = note(x, p["good"], p["bad"]).where(ev)
+            # good / bad may be one value, or one value per product
+            g = params["product"].map(p["good"]) if isinstance(p["good"], dict) else p["good"]
+            b = params["product"].map(p["bad"]) if isinstance(p["bad"], dict) else p["bad"]
+            n = note(x, g, b).where(ev)
         out[f"note_{name}"] = n
         measured = n.notna()
         num += (n.fillna(0) * p["weight"]).where(measured, 0)
