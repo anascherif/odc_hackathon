@@ -63,7 +63,7 @@ def code_of(s: pd.Series) -> pd.Series:
     return s.str.split("-").str[0].str.strip()
 
 
-def load_context(crowd: bool = False, same_month: bool = False, next_month: bool = False, own_typed: bool = False, max_mode: int = 0, crowd2: bool = False, net: bool = False) -> pd.DataFrame:
+def load_context(crowd: bool = False, same_month: bool = False, next_month: bool = False, own_typed: bool = False, max_mode: int = 0, crowd2: bool = False, net: bool = False, site_te: bool = False) -> pd.DataFrame:
     df = pd.read_parquet(paths.FEATURES / "contact_context.parquet")
     df["second_zero"] = (pd.to_datetime(df["ts"]).dt.second == 0).astype(int)
     if crowd:
@@ -77,6 +77,8 @@ def load_context(crowd: bool = False, same_month: bool = False, next_month: bool
         # Seen on the hub: validation 0.4222, public 0.4171.
         c2 = c2[[c for c in c2.columns if not c.startswith("c2_site_year")]]
         df = df.merge(c2, on="contact_id", how="left")
+    if site_te:
+        df = df.merge(pd.read_parquet(paths.FEATURES / "typology_site_te.parquet"), on="contact_id", how="left")
     if net:
         nw = pd.read_parquet(paths.FEATURES / "typology_network.parquet")
         for c in nw.columns:
@@ -263,12 +265,14 @@ def main(argv: list[str]) -> None:
         variant += "_c2b"
     if "--net" in argv:
         variant += "_net"
+    if "--site-te" in argv:
+        variant += "_ste"
     if "--extra-trees" in argv:
         # second model type for a blend: same inputs, extremely randomised splits (same log-loss, different errors)
         variant += "_xt"
         PARAMS.update(extra_trees=True, path_smooth=20.0)
     ctx = load_context(crowd="--crowd" in argv, same_month="--same-month-bss" in argv, next_month="--next-month-bss" in argv,
-                       own_typed="--own-typed" in argv, max_mode=2 if "--max2" in argv else int("--max" in argv), crowd2="--crowd2" in argv, net="--net" in argv)
+                       own_typed="--own-typed" in argv, max_mode=2 if "--max2" in argv else int("--max" in argv), crowd2="--crowd2" in argv, net="--net" in argv, site_te="--site-te" in argv)
     train = pd.read_parquet(paths.SLIM / "task_typology_train.parquet")
     test = pd.read_parquet(paths.SLIM / "task_typology_test.parquet")
     train["code"] = code_of(train["typologie"])
