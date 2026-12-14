@@ -47,7 +47,7 @@
 .cvx-kpi .val small { font-size: 14px; font-weight: 500; color: var(--text-2); }
 .cvx-kpi p { margin: 8px 0 0; font-size: 14px; line-height: 1.4; color: var(--text-2); }
 .cvx-kpi p b { color: var(--text); font-weight: 600; }
-.cvx-kpi .tag { margin-left: auto; align-self: center; padding: 3px 9px; white-space: nowrap; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: color-mix(in srgb, var(--kc) 55%, var(--text)); background: color-mix(in srgb, var(--kc) 16%, transparent); }
+.cvx-kpi .tag { margin-left: auto; align-self: center; padding: 3px 9px; white-space: nowrap; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: color-mix(in srgb, var(--tc, var(--kc)) 55%, var(--text)); background: color-mix(in srgb, var(--tc, var(--kc)) 16%, transparent); }
 
 /* cards */
 .cvx-card { display: flex; flex-direction: column; border: 1px solid var(--cvx-border); border-radius: var(--cvx-r); background: var(--card); color: var(--text); animation: cvx-enter .45s var(--ease) both; animation-delay: calc(var(--k, 0) * 70ms); }

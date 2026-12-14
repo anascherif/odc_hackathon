@@ -24,6 +24,8 @@ const NEXT_STEP = {
   undetermined: ['None proposed: data missing', 'help'],
 };
 // gradient orbs (DiceBear Glass, CC0): one per figure and per owner, in the hue of what it stands for
+// each orb's own hue: a picked card, its ring and its main legend dot take it, so the ring matches the icon
+const ORB_HEX = { mint: '#47ebb4', red: '#eb4762', amber: '#ebb447', violet: '#6247eb', pink: '#eb4799', lime: '#b4eb47', sky: '#5ec8f2' };
 const OWNER_ORB = { network: 'sky', device: 'pink', customer_side: 'amber-2', low_usage: 'lime', undetermined: 'violet' };
 const share = (part, whole) => (whole ? (100 * part) / whole : null);
 const SPANS = [['year', 'Whole year', 0], ['6m', 'Last 6 months', 26], ['3m', 'Last 3 months', 13]];
@@ -71,44 +73,44 @@ function figures(d) {
   const notEval = n.customers - n.measured;
   return [
     {
-      key: 'score', orb: 'mint', label: 'Customer score', c: g.c, value: n.mean_score, unit: '/100', tag: g.label,
+      key: 'score', orb: 'mint', label: 'Customer score', c: ORB_HEX.mint, tc: g.c, value: n.mean_score, unit: '/100', tag: g.label,
       sub: <><b>{pct(n.coverage, 0)}</b> of customers measured</>, proof: 'mean_score',
       ring: { v: n.mean_score, big: Math.round(n.mean_score), small: '/100', label: g.label },
       legend: [
-        ['Measured customers', num(n.measured), g.c],
+        ['Measured customers', num(n.measured), ORB_HEX.mint],
         ['QoE coverage', pct(n.coverage, 0), '#5ec8f2'],
         ['Below 65', pct(n.share_below_65), '#ef5350'],
       ],
       cta: ['See how a score is made', '/trust'],
     },
     {
-      key: 'below', orb: 'red', label: 'Customers below 65', c: '#ef5350', value: n.below_65, unit: '', tag: pct(n.share_below_65),
+      key: 'below', orb: 'red', label: 'Customers below 65', c: ORB_HEX.red, value: n.below_65, unit: '', tag: pct(n.share_below_65),
       sub: <>of <b>{num(n.measured)}</b> measured customers</>, proof: 'below_65',
       ring: { v: n.share_below_65, big: n.share_below_65?.toFixed(1), small: '%', label: 'of measured' },
       legend: [
-        ['Below 65', num(n.below_65), '#ef5350'],
+        ['Below 65', num(n.below_65), ORB_HEX.red],
         ['65 and above', num(n.measured - n.below_65), '#4caf50'],
         ['Not measured yet', num(notEval), '#8a8a8a'],
       ],
       cta: ['Open the target list', '/customers'],
     },
     {
-      key: 'value', orb: 'amber', label: 'Value at risk', c: '#ff7900', value: n.priority_tnd, unit: 'TND', tag: null,
+      key: 'value', orb: 'amber', label: 'Value at risk', c: ORB_HEX.amber, value: n.priority_tnd, unit: 'TND', tag: null,
       sub: isNum(atTop) ? <>over 12 months · <b>{pct(atTop, 0)}</b> in {d.top_zones.length} governorates</> : 'Value × churn × (1 + gravity), over 12 months', proof: 'value_at_risk',
       ring: { v: atTop, big: isNum(atTop) ? atTop.toFixed(1) : 'n.e.', small: '%', label: `in ${d.top_zones.length} governorates` },
       legend: [
-        ['Total at risk', tnd(n.priority_tnd), '#ff7900'],
+        ['Total at risk', tnd(n.priority_tnd), ORB_HEX.amber],
         [`In the ${d.top_zones.length} governorates`, tnd(top), '#ffb74d'],
         ['Everywhere else', tnd(n.priority_tnd - top), '#8a8a8a'],
       ],
       cta: ['Rank the fixes', '/priorities'],
     },
     {
-      key: 'churn', orb: 'violet', label: 'Expected churners', c: '#7c5cff', value: n.churn_expected, unit: '', tag: pct(n.churn_rate),
+      key: 'churn', orb: 'violet', label: 'Expected churners', c: ORB_HEX.violet, value: n.churn_expected, unit: '', tag: pct(n.churn_rate),
       sub: <>of <b>{num(n.customers)}</b> customers</>, proof: 'churn_expected',
       ring: { v: n.churn_rate, big: n.churn_rate?.toFixed(1), small: '%', label: 'of customers' },
       legend: [
-        ['Expected churners', num(Math.round(n.churn_expected)), '#7c5cff'],
+        ['Expected churners', num(Math.round(n.churn_expected)), ORB_HEX.violet],
         ['Contacts per 1,000', num(n.complaints_per_1000), '#b39dff'],
         ['Silent per 1,000', num(n.silent_per_1000), '#8a8a8a'],
       ],
@@ -132,11 +134,11 @@ function parts(d) {
     const g = grid(t.score);
     const below = t.share_below_65;
     return {
-      key, orb, label, c: g.c, value: t.score, unit: '/100', tag: g.label, proof,
+      key, orb, label, c: ORB_HEX[orb], tc: g.c, value: t.score, unit: '/100', tag: g.label, proof,
       sub: <><b>{pct(below)}</b> below 65 · <b>{Math.round(w * 100)} %</b> of the score</>,
       ring: { v: t.score, big: isNum(t.score) ? Math.round(t.score) : 'n.e.', small: '/100', label: g.label },
       legend: [
-        ['Weight in the score', `${w} ×`, g.c],
+        ['Weight in the score', `${w} ×`, ORB_HEX[orb]],
         ['Below 65', pct(below), '#ef5350'],
         key === 'qoe' ? ['Customers measured', pct(n.coverage, 0), '#5ec8f2'] : ['65 and above', isNum(below) ? pct(100 - below) : 'n.e.', '#4caf50'],
       ],
@@ -148,7 +150,7 @@ function parts(d) {
 /** One headline card. Picking it shows it in the ring card. */
 function Kpi({ x, k, on, onPick }) {
   return (
-    <div role="button" tabIndex={0} aria-pressed={on} className={`cvx-kpi${on ? ' on' : ''}`} style={{ '--k': k, '--kc': x.c }}
+    <div role="button" tabIndex={0} aria-pressed={on} className={`cvx-kpi${on ? ' on' : ''}`} style={{ '--k': k, '--kc': x.c, '--tc': x.tc || x.c }}
       onClick={() => onPick(x.key)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(x.key); } }}>
       <span className="cvx-who"><Orb name={x.orb} size={30} />{x.label}</span>
       <div className="val"><strong>{isNum(x.value) ? <Ticker value={Math.round(x.value)} /> : 'n.e.'}</strong>{x.unit && <small>{x.unit}</small>}{x.tag && <span className="tag">{x.tag}</span>}</div>
@@ -377,9 +379,11 @@ export default function Executive() {
   const toggle = (key) => setPick((p) => (p === key ? null : key));
   const [span, setSpan] = useState('year');
   const openVerdict = (v) => {
+    // the overview is already narrowed to this owner: picking it again brings back every owner
+    if (filters.verdict === v) { setFilter('verdict', ''); return; }
     if (v === 'network') { router.push('/priorities'); return; }
     if (v === 'low_usage') { router.push('/zones'); return; }
-    setFilter('verdict', v); router.push('/customers');
+    router.push(`/customers?verdict=${v}`);
   };
 
   return (

@@ -87,7 +87,10 @@ export default function Customers() {
   // ready-made lists and the assistant's populations carry their own definition: no extra "below 65" cut by default
   const below = router.query.below ?? (Object.keys(agentScope).length || preset ? '0' : '1');
   const scope = Object.fromEntries(SCOPE_KEYS.filter((k) => router.query[k]).map((k) => [k, router.query[k]]));
-  const params = { ...filters, ...scope, ...agentScope, preset, sort, score_max: below === '1' ? 65 : undefined, state: below === '1' && !filters.state ? 'measured' : filters.state || undefined, limit: PAGE, offset: Number(page) * PAGE };
+  // the Owner pill belongs to this list (in its URL), so it never narrows the other pages; a Verdict set
+  // from the filter bar still applies until its chip is removed
+  const verdict = router.query.verdict || filters.verdict || '';
+  const params = { ...filters, verdict: verdict || undefined, ...scope, ...agentScope, preset, sort, score_max: below === '1' ? 65 : undefined, state: below === '1' && !filters.state ? 'measured' : filters.state || undefined, limit: PAGE, offset: Number(page) * PAGE };
   const q = useApi(router.isReady ? '/customers' : null, params);
   const [exporting, setExporting] = useState(false);
   const [picked, setPicked] = useState({});
@@ -155,7 +158,7 @@ export default function Customers() {
           <div className="l">
             <FilterMenu label="List" value={preset} options={[['', 'All customers'], ...presets.map((x) => [x.id, SHORT[x.id] || x.name, `${x.name}. Next step: ${x.action}`])]} onChange={(v) => nav({ preset: v || undefined, page: undefined })} />
             <FilterMenu label="Sort by" value={sort} options={SORTS} onChange={(v) => nav({ sort: v, page: undefined })} />
-            <FilterMenu label="Owner" value={filters.verdict || ''} options={OWNERS} onChange={(v) => { setFilter('verdict', v); nav({ page: undefined }); }} />
+            <FilterMenu label="Owner" value={verdict} options={OWNERS} onChange={(v) => { if (filters.verdict) setFilter('verdict', ''); nav({ verdict: v || undefined, page: undefined }); }} />
             <FilterMenu label="Score" value={below} options={SCORES} onChange={(v) => nav({ below: v, page: undefined })} />
             <FilterMenu label="Line" value={filters.product || ''} options={LINES} onChange={(v) => { setFilter('product', v); nav({ page: undefined }); }} />
             {Object.keys(scope).length > 0 && (
