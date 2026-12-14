@@ -160,6 +160,16 @@ public score, which for T3 is currently a probe and not a formula.
   contacts, from the typology) was among the inputs. It is removed.
 - **FACT** Knowing the customer's own earlier codes is worth about +0.018. A test customer has none, and the
   forward filter over predictions recovers only +0.003 of it.
+- **DEAD END** A structural signal in the contact files, like the timing one of T3. The nearest contact of another
+  customer in time, either direction, shares the code 21 to 25 % of the time (chance 16 %), whatever the gap, even
+  in the same second. Bursts of nine or more contacts in one minute are pure but there are 31 such contacts.
+- **FACT** The chain is symmetric: a contact has the same code as the customer's next contact 52.5 % of the time,
+  as with the previous one. 78 % of contacts have a previous or a next one.
+- **PROVEN OFFLINE** `--max` variant, after the organisers' message that everything is allowed: BSS rows of the
+  contact's month and the two after, the month the customer leaves BSS, what the customer does after the contact
+  (time to next contact, contacts in the following 1, 7, 30 days), the October churn answer of the T1 file, and
+  the chain run in both directions. One seed: 0.4161 (0.4130 with rescaling tuned on other folds), against
+  0.389 for the same-month variant that scored 0.3953 on the hub. Train-versus-test audit on these inputs: 0.506.
 - **LEAD** Blend of the regularised model with the randomised-split one (same log-loss, different errors).
 - **LEAD** A specialist for the three big Maxbox codes (failure, slowness, disconnection: 63 % of Maxbox).
 - **FACT** Weakest large classes: disconnection (F1 0.14, confused with failure and slowness), cancellation
@@ -349,3 +359,6 @@ public score, which for T3 is currently a probe and not a formula.
 | 02:20 | T3 file F1 (E plus timing) uploaded by the team | 0.2799 / 0.2710 |
 | 02:30–03:00 | T3 files G1, G2, F2, F3, F4, then F5, F6, F7, uploaded by the team | best F5 0.3038 |
 | 03:15 | T3 BSS block rehearsed offline (September -> October) | 0.452 alone; files H0 and H1 built |
+| 03:40 | T2 hunt for a structural signal | none |
+| 03:55 | T2 max variant, one seed | offline 0.4161, audit 0.506 |
+| 04:05 | T2 max variant, 3-seed final | running |
