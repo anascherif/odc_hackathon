@@ -1,0 +1,491 @@
+# T3 · VARIANT H4 = F5 (the SmartCare part, hub 0.3038) plus a BSS block tuned offline.
+# The block's terms, directions and weights were chosen on a rehearsal with real labels one month earlier
+# (September state against October churn, same customers, churners matched one to one on product, offer, tenure band,
+# traffic band and call band). Chosen on half of the groups, checked on the other half: linear 0.51 for the block alone.
+# Behaviour terms, not QoS / QoE measurements. Fixed weights, nothing trained at scoring time.
+# BSS weights are the tuned ones multiplied by 0.4.
+neutral_score: 50
+min_evidence:
+  sessions: 5
+  calls: 3
+shrink_attempts: 20
+like_for_like:
+  data_volume_bands: 10
+  call_bands: 4
+parameters:
+  outgoing_calls_user_side:
+    label: Outgoing calls that fail on the customer's side
+    column: call_mo_userfail_rate
+    evidence: calls
+    weight: 22
+    source: quantile
+    why: The call is refused or abandoned before it connects (no credit, barred line, handset). The customer cannot call out.
+    position: true
+    higher_is_better: false
+  outgoing_calls_network_side:
+    label: Outgoing calls that fail in the network
+    column: call_mo_netfail_rate
+    evidence: calls
+    weight: 18
+    source: quantile
+    why: The network did not set the call up.
+    position: true
+    higher_is_better: false
+  hours_that_deliver:
+    label: Connected hours that deliver something
+    column: empty_hour_share
+    evidence: sessions
+    weight: 13
+    source: quantile
+    why: The line is up, the customer tries, and for a whole hour nothing useful arrives.
+    position: true
+    higher_is_better: false
+  session_delivery:
+    label: Data sessions that deliver something
+    column: tiny_share
+    evidence: sessions
+    weight: 10
+    source: quantile
+    why: A session that opens and brings back almost nothing is a page or an app that did not load.
+    position: true
+    higher_is_better: false
+  download_answered:
+    label: Requests that get an answer
+    column: ul_heavier_share
+    evidence: sessions
+    weight: 10
+    source: quantile
+    why: Sending more than is received means the request left and the content did not come back.
+    position: true
+    higher_is_better: false
+  session_duration:
+    label: Sessions that last
+    column: session_secs_med
+    evidence: sessions
+    weight: 3
+    source: quantile
+    why: Very short sessions are sessions that were cut or gave up.
+    position: true
+    higher_is_better: true
+  cell_stability:
+    label: Staying on the same cells
+    column: cells_per_day
+    evidence: sessions
+    weight: 3
+    source: quantile
+    why: A line that keeps changing cell is at the edge of coverage.
+    position: true
+    higher_is_better: false
+  packet_loss:
+    label: Packet loss
+    column: loss_mean
+    evidence: sessions
+    weight: 5
+    source: quantile
+    why: Lost packets are what the customer feels as freezes and reloads.
+    position: true
+    higher_is_better: false
+  volume_per_connected_hour:
+    label: Volume delivered per connected hour
+    column: dl_kb_per_hour_med
+    evidence: sessions
+    weight: 10
+    source: quantile
+    why: When the line is up, how much actually flows in an hour. Low means the line is connected and little comes through.
+    position: true
+    higher_is_better: true
+  days_between_first_and_last:
+    label: Days seen between the first and the last day
+    column: span_day_share
+    evidence: sessions
+    weight: 28
+    source: quantile
+    why: 'USAGE PATTERN, direction from the hub: a line present every single day between its first and last day scores lower.'
+    position: true
+    higher_is_better: false
+  hours_seen_per_day:
+    label: Hours seen per day
+    column: hours_per_day_share
+    evidence: sessions
+    weight: 14
+    source: quantile
+    why: 'USAGE PATTERN, direction from the hub: at equal traffic, a line seen more hours a day scores lower.'
+    position: true
+    higher_is_better: false
+    products:
+    - mobile
+  share_of_days_seen:
+    label: Share of the window's days seen
+    column: data_day_share
+    evidence: sessions
+    weight: 14
+    source: quantile
+    why: 'USAGE PATTERN, direction from the hub: at equal traffic, a line seen on more days scores lower.'
+    position: true
+    higher_is_better: false
+    products:
+    - mobile
+  calls_released_by_network_platform:
+    label: Calls ended by the network platform
+    column: call_network_release_share
+    evidence: calls
+    weight: 26
+    source: quantile
+    why: 'USAGE PATTERN, direction from the hub: a line whose calls are ended by the charging platform is a line in normal paid use.'
+    position: true
+    higher_is_better: true
+  outgoing_calls_in_november:
+    label: Share of outgoing calls made in November
+    column: nov_mo_share
+    evidence: calls
+    weight: 18
+    source: reasoning on the churn definition
+    why: A line inactive in November made its outgoing calls in December.
+    good: 0.25
+    bad: 0.0
+  calls_in_november:
+    label: Share of calls in November
+    column: nov_call_share
+    evidence: calls
+    weight: 12
+    source: reasoning on the churn definition
+    why: A line inactive in November has its calls in December.
+    good: 0.25
+    bad: 0.0
+  first_outgoing_call_day:
+    label: Day of the first outgoing call
+    column: first_mo_day_idx
+    evidence: calls
+    weight: 9
+    source: reasoning on the churn definition
+    why: The later the first outgoing call in the window, the longer the line was not in use.
+    good: 3
+    bad: 15
+  sessions_in_november:
+    label: Share of data sessions in November
+    column: nov_session_share
+    evidence: sessions
+    weight: 15
+    source: reasoning on the churn definition
+    why: A line inactive in November has its data sessions in December.
+    products:
+    - mobile
+    good: 0.1
+    bad: 0.0
+  first_data_day:
+    label: First day with data
+    column: first_data_day_idx
+    evidence: sessions
+    weight: 18
+    source: reasoning on the churn definition
+    why: A line or box that appears late in the window was off at its start.
+    good:
+      mobile: 3
+      maxbox: 0
+    bad:
+      mobile: 12
+      maxbox: 2
+  box_days_seen:
+    label: Days the box was seen
+    column: data_day_share
+    evidence: sessions
+    weight: 8
+    source: reasoning on the churn definition
+    why: 'A box is always on: missing days are days without service.'
+    products:
+    - maxbox
+    good: 1.0
+    bad: 0.43
+  bss_mobile_flag_30:
+    label: Line active in the last 30 days of October
+    column: bss_flag_30
+    position: true
+    higher_is_better: false
+    weight: 128
+    products:
+    - mobile
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.49 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_mobile_at_risk:
+    label: Line able to churn (active or billed in October)
+    column: bss_at_risk
+    position: true
+    higher_is_better: false
+    weight: 128
+    products:
+    - mobile
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.49 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_mobile_ms_active:
+    label: Months since the line was last active
+    column: bss_ms_active
+    position: true
+    higher_is_better: true
+    weight: 128
+    products:
+    - mobile
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.39 with next-month churn at equal product, offer, tenure and traffic; higher values score higher.'
+  bss_mobile_total_contacts:
+    label: Contacts (calls and messages) in October
+    column: bss_total_contacts
+    position: true
+    higher_is_better: true
+    weight: 21
+    products:
+    - mobile
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.26 with next-month churn at equal product, offer, tenure and traffic; higher values score higher.'
+  bss_mobile_incoming_messages:
+    label: Incoming messages in October
+    column: bss_incoming_messages
+    position: true
+    higher_is_better: true
+    weight: 32
+    products:
+    - mobile
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.23 with next-month churn at equal product, offer, tenure and traffic; higher values score higher.'
+  bss_mobile_churn_now:
+    label: Already inactive in October
+    column: bss_churn_now
+    position: true
+    higher_is_better: true
+    weight: 128
+    products:
+    - mobile
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.19 with next-month churn at equal product, offer, tenure and traffic; higher values score higher.'
+  bss_mobile_incoming_messages_mean3:
+    label: Incoming messages, mean of the three months before
+    column: bss_incoming_messages_mean3
+    position: true
+    higher_is_better: true
+    weight: 32
+    products:
+    - mobile
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.18 with next-month churn at equal product, offer, tenure and traffic; higher values score higher.'
+  bss_mobile_churn_events_6:
+    label: Inactive or suspended months in the last six
+    column: bss_churn_events_6
+    position: true
+    higher_is_better: false
+    weight: 128
+    products:
+    - mobile
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.16 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_mobile_cs_suspended:
+    label: Contract suspended in October
+    column: bss_cs_suspended
+    position: true
+    higher_is_better: false
+    weight: 64
+    products:
+    - mobile
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.16 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_mobile_s3_congestion:
+    label: 3G congestion on the home site in October
+    column: bss_s3_congestion
+    position: true
+    higher_is_better: false
+    weight: 32
+    products:
+    - mobile
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.13 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_data_cv:
+    label: Month-to-month variation of data use
+    column: bss_data_cv
+    position: true
+    higher_is_better: false
+    weight: 64
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.29 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_suspended_share:
+    label: Share of months suspended
+    column: bss_suspended_share
+    position: true
+    higher_is_better: false
+    weight: 13
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.16 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_pdv_customers:
+    label: Customers of the same point of sale
+    column: bss_pdv_customers
+    position: true
+    higher_is_better: true
+    weight: 32
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.15 with next-month churn at equal product, offer, tenure and traffic; higher values score higher.'
+  bss_maxbox_suspended_months_6:
+    label: Suspended months in the last six
+    column: bss_suspended_months_6
+    position: true
+    higher_is_better: false
+    weight: 10
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.13 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_churn_events_6:
+    label: Inactive or suspended months in the last six
+    column: bss_churn_events_6
+    position: true
+    higher_is_better: false
+    weight: 10
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.12 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_billed_months_6:
+    label: Billed months in the last six
+    column: bss_billed_months_6
+    position: true
+    higher_is_better: true
+    weight: 10
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.12 with next-month churn at equal product, offer, tenure and traffic; higher values score higher.'
+  bss_maxbox_data_vs_max6:
+    label: October data use against the six-month peak
+    column: bss_data_vs_max6
+    position: true
+    higher_is_better: true
+    weight: 10
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.12 with next-month churn at equal product, offer, tenure and traffic; higher values score higher.'
+  bss_maxbox_churn_lag3:
+    label: Suspended three months before
+    column: bss_churn_lag3
+    position: true
+    higher_is_better: false
+    weight: 64
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.12 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_flag_facturation:
+    label: Billed in October
+    column: bss_flag_facturation
+    position: true
+    higher_is_better: false
+    weight: 128
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.12 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_at_risk:
+    label: Line able to churn (active or billed in October)
+    column: bss_at_risk
+    position: true
+    higher_is_better: false
+    weight: 64
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.12 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_cs_active:
+    label: Contract active in October
+    column: bss_cs_active
+    position: true
+    higher_is_better: false
+    weight: 32
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.12 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_churn_lag4:
+    label: Suspended four months before
+    column: bss_churn_lag4
+    position: true
+    higher_is_better: false
+    weight: 32
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.12 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_s4_volume_gb:
+    label: 4G volume on the home site
+    column: bss_s4_volume_gb
+    position: true
+    higher_is_better: false
+    weight: 9
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.12 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_s4_prb:
+    label: 4G load on the home site
+    column: bss_s4_prb
+    position: true
+    higher_is_better: false
+    weight: 9
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.12 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_total_usage_data_mean6:
+    label: Data use, mean of the six months before
+    column: bss_total_usage_data_mean6
+    position: true
+    higher_is_better: true
+    weight: 9
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.11 with next-month churn at equal product, offer, tenure and traffic; higher values score higher.'
+  bss_maxbox_s4_queue:
+    label: 4G queueing on the home site
+    column: bss_s4_queue
+    position: true
+    higher_is_better: false
+    weight: 9
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.11 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_active_months_6:
+    label: Active months in the last six
+    column: bss_active_months_6
+    position: true
+    higher_is_better: true
+    weight: 8
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.11 with next-month churn at equal product, offer, tenure and traffic; higher values score higher.'
+  bss_maxbox_s4_prb_hi_share:
+    label: Share of loaded 4G cell-days on the home site
+    column: bss_s4_prb_hi_share
+    position: true
+    higher_is_better: false
+    weight: 8
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.11 with next-month churn at equal product, offer, tenure and traffic; lower values score higher.'
+  bss_maxbox_total_usage_data_lag1:
+    label: Data use in September
+    column: bss_total_usage_data_lag1
+    position: true
+    higher_is_better: true
+    weight: 8
+    products:
+    - maxbox
+    source: BSS, tuned on the September -> October rehearsal
+    why: 'Rehearsal: linear link 0.11 with next-month churn at equal product, offer, tenure and traffic; higher values score higher.'
+product_stretch:
+  mobile: 1.0
+  maxbox: 1.3
