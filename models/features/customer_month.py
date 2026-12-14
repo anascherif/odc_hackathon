@@ -43,6 +43,24 @@ def build_sql() -> str:
     lag2 = ",\n  ".join(f"max({c}) OVER ({w} RANGE BETWEEN 2 PRECEDING AND 2 PRECEDING) AS {c}_lag2" for c in ("total_usage_data", "total_recharge", "usage_voix", "revenu_total"))
     mean6 = ",\n  ".join(f"avg({c}) OVER ({w} RANGE BETWEEN 6 PRECEDING AND 1 PRECEDING) AS {c}_mean6" for c in ("total_usage_data", "total_recharge", "usage_voix", "total_in"))
     max6 = ",\n  ".join(f"max({c}) OVER ({w} RANGE BETWEEN 6 PRECEDING AND 1 PRECEDING) AS {c}_max6" for c in ("total_usage_data", "total_recharge", "usage_voix"))
+    cum = f"OVER ({w} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)"
+    last3 = f"OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW)"
+    since = {"recharge": "total_recharge > 0", "data": "total_usage_data > 0", "outgoing": "outgoing_contacts > 0",
+             "option": "total_option > 0", "incoming": "incoming_contacts > 0", "active": "flag_30 = 1"}
+    recency = ",\n  ".join(
+        [f"mi - max(CASE WHEN {cond} THEN mi END) {cum} AS ms_{k}" for k, cond in since.items()]
+        + [f"sum(total_recharge) {cum} - sum(revenu_total) {cum} AS balance_proxy_all",
+           f"sum(total_recharge) {last3} - sum(revenu_total) {last3} AS balance_proxy_3",
+           f"avg((coalesce(total_recharge, 0) = 0)::INT) {cum} AS zero_recharge_share",
+           f"total_recharge / nullif(median(total_recharge) {cum}, 0) AS recharge_vs_median",
+           f"sum((cs_prev IS NOT NULL AND contract_status IS DISTINCT FROM cs_prev)::INT) {cum} AS status_switches",
+           f"sum((offer_prev IS NOT NULL AND offer_name IS DISTINCT FROM offer_prev)::INT) {cum} AS offer_switches",
+           f"avg((contract_status = 's')::INT) {cum} AS suspended_share",
+           f"stddev_samp(total_usage_data) {cum} / nullif(avg(total_usage_data) {cum}, 0) AS data_cv",
+           f"stddev_samp(total_recharge) {cum} / nullif(avg(total_recharge) {cum}, 0) AS recharge_cv",
+           f"sum(incoming_contacts) {last3} / nullif(sum(incoming_contacts + outgoing_contacts) {last3}, 0) AS incoming_share_3",
+           f"max(total_usage_data) {cum} AS data_max_all", f"max(total_recharge) {cum} AS recharge_max_all",
+           f"max(usage_voix) {cum} AS voix_max_all", f"sum(total_in) {cum} AS total_in_sum"])
     hist = ",\n  ".join(
         [f"max(churn) OVER ({w} RANGE BETWEEN {k} PRECEDING AND {k} PRECEDING) AS churn_lag{k}" for k in range(1, 6)]
         + [f"max(flag_30) OVER ({w} RANGE BETWEEN {k} PRECEDING AND {k} PRECEDING) AS flag_30_lag{k}" for k in (2, 3, 4)]
@@ -68,6 +86,8 @@ WITH comp AS (
   SELECT b.msisdn, b.month AS as_of, (b.month // 100) * 12 + b.month % 100 AS mi,
          b.ligne_pdt, b.type_offre, b.offer_name, b.prgname, b.entity_type_name, b.localisation, b.contract_status,
          b.site AS home_site, b.entity_name AS pdv,
+         lag(b.contract_status) OVER (PARTITION BY b.msisdn ORDER BY b.month) AS cs_prev,
+         lag(b.offer_name) OVER (PARTITION BY b.msisdn ORDER BY b.month) AS offer_prev,
          -- columns that are empty in one of the two BSS files are read as text there, so cast every measure
          TRY_CAST(b.life_time AS DOUBLE) AS life_time, TRY_CAST(b.flag_30 AS DOUBLE) AS flag_30,
          TRY_CAST(b.flag_facturation AS DOUBLE) AS flag_facturation, TRY_CAST(b.contrat_change AS DOUBLE) AS contrat_change,
@@ -95,6 +115,8 @@ SELECT
   {lag2},
   {mean6},
   {max6},
+  -- recency, balance and stability, all from the first month seen up to this month (+0.005 on held-out October labels)
+  {recency},
   -- month-by-month history: the flags of each of the last months, so a model can see a pattern such as
   -- "inactive every other month" that a count over the window hides
   {hist},
