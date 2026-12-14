@@ -206,6 +206,25 @@ public score, which for T3 is currently a probe and not a formula.
   or opened in the next 6 and 24 hours with their family and criticality). Audit 0.498. One seed: 0.4123 / 0.4141 against
   0.4124 / 0.4115. The three large technical codes (failure 0.56, slowness 0.56, disconnection 0.19) are not separated by
   what the radio shows: the choice between them is the agent's.
+- **FACT, error analysis of the best model (validation predictions)** Accuracy 0.449. The family (technical / commercial /
+  cancellation) is right 81 % of the time and technical contacts land inside the trio failure / slowness / disconnection
+  92 % of the time; inside the trio the model is right 54.5 % (60.7 % when it only has to choose among the three), and the
+  trio is 64 % of all contacts. Telling the three apart perfectly would give 0.68. Accuracy is flat by number of contacts
+  of the customer (0.41 to 0.46), by month, and whether BSS is known: nothing is broken in a segment.
+- **FACT, structure of the labels** 73 % of contacts carry their customer's most frequent code. Two task contacts of one
+  customer share the code 75 % of the time within a minute, 41 % between 1 and 10 minutes (two tickets for two reasons in
+  one call), about 60 % from an hour to three days, 49 % to two weeks, 28 % beyond two months. By hour (Maxbox): failure
+  52 % before 8 h, slowness 48 % after 20 h. By day the share of failure moves between 15 % and 49 %.
+- **DEAD END** Pooling the model's predictions over a customer's contacts, with or without weights by time gap, linear or
+  geometric: 0.385 to 0.411 against 0.411 for the model alone. The contact's own evidence is worth more than the average.
+- **DEAD END, measured without leak** The code mix of the home site over the year. Computed out of fold it still fails the
+  audit (0.87 on shares): a contact's fold contains its own customer's contacts. Measured cleanly instead (customers split
+  in two halves, each scored with the other half's site mix), inside the trio: the site's top code alone is right 45.8 %
+  (always answering failure: 43.9 %), and added to the model it changes nothing (accuracy 0.6066 against 0.6070, log-loss
+  0.8817 against 0.8827). Locality: the same. The earlier validation gain from this input was entirely the leak.
+- **FACT** Raw files re-read: the T2 and complaint files have no column the extraction drops; the bucket has no new or
+  changed file since 13 December 18:02 UTC; `typologies.csv` is codes and labels only; train and test files are in
+  contact-number order, which is time order.
 - **STATE** Best T2 files on the hub: `t2_blend` 0.4206, `t2_max2` 0.4204. The Conquerors reached 0.4352 on 14 December;
   nothing we measured explains a lead of that size.
 - **FROM THE LITERATURE** Class-wise reweighting of probabilities is the consistent decision rule for F-type metrics
