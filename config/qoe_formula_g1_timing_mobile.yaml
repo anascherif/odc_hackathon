@@ -1,0 +1,65 @@
+# T3 · TEST G1: timing parameters only, mobile lines only (every Maxbox gets 50). Measures the timing idea on mobile.
+neutral_score: 50
+min_evidence:
+  sessions: 5
+  calls: 3
+shrink_attempts: 20
+like_for_like:
+  data_volume_bands: 10
+  call_bands: 4
+parameters:
+  outgoing_calls_in_november:
+    label: Share of outgoing calls made in November
+    column: nov_mo_share
+    evidence: calls
+    position: true
+    higher_is_better: true
+    weight: 30
+    source: reasoning on the churn definition
+    why: A line inactive in November made its outgoing calls in December.
+    products:
+    - mobile
+  calls_in_november:
+    label: Share of calls in November
+    column: nov_call_share
+    evidence: calls
+    position: true
+    higher_is_better: true
+    weight: 20
+    source: reasoning on the churn definition
+    why: A line inactive in November has its calls in December.
+    products:
+    - mobile
+  first_outgoing_call_day:
+    label: Day of the first outgoing call
+    column: first_mo_day_idx
+    evidence: calls
+    position: true
+    higher_is_better: false
+    weight: 15
+    source: reasoning on the churn definition
+    why: The later the first outgoing call in the window, the longer the line was not in use.
+    products:
+    - mobile
+  sessions_in_november:
+    label: Share of data sessions in November
+    column: nov_session_share
+    evidence: sessions
+    position: true
+    higher_is_better: true
+    weight: 25
+    source: reasoning on the churn definition
+    why: A line inactive in November has its data sessions in December.
+    products:
+    - mobile
+  first_data_day:
+    label: First day with data
+    column: first_data_day_idx
+    evidence: sessions
+    position: true
+    higher_is_better: false
+    weight: 30
+    source: reasoning on the churn definition
+    why: A line or box that appears late in the window was off at its start.
+    products:
+    - mobile

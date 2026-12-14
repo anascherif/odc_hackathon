@@ -1,0 +1,110 @@
+# T3 · TEST H0: the BSS block of variant H1 alone. Also the configuration the offline rehearsal scores.
+neutral_score: 50
+min_evidence:
+  sessions: 5
+  calls: 3
+shrink_attempts: 20
+like_for_like:
+  data_volume_bands: 10
+  call_bands: 4
+parameters:
+  bss_not_at_risk:
+    label: Line not active in October
+    column: bss_flag_30
+    good: 0
+    bad: 1
+    weight: 120
+    products:
+    - mobile
+    source: BSS, rehearsed on September -> October
+    why: 'Churn is an event: only a line active in October can become inactive in November.'
+  bss_outgoing_contacts:
+    label: Outgoing contacts in October
+    column: bss_outgoing_contacts
+    position: true
+    higher_is_better: true
+    weight: 40
+    products:
+    - mobile
+    source: BSS, rehearsed on September -> October
+    why: 'Few outgoing contacts in the month before: the line is winding down.'
+  bss_churned_in_october:
+    label: Already inactive in October
+    column: bss_churn_now
+    good: 1
+    bad: 0
+    weight: 30
+    products:
+    - mobile
+    source: BSS, rehearsed on September -> October
+    why: A line counted inactive in October is not counted again in November.
+  bss_incoming_messages:
+    label: Incoming messages in October
+    column: bss_incoming_messages
+    position: true
+    higher_is_better: true
+    weight: 25
+    products:
+    - mobile
+    source: BSS, rehearsed on September -> October
+    why: A line that still receives messages is still in use.
+  bss_recharge_trend:
+    label: October recharge against the three months before
+    column: bss_total_recharge_ratio3
+    position: true
+    higher_is_better: true
+    weight: 20
+    products:
+    - mobile
+    source: BSS, rehearsed on September -> October
+    why: Recharging less than usual comes before inactivity.
+  bss_data_vs_peak:
+    label: October data use against the six-month peak
+    column: bss_data_vs_max6
+    position: true
+    higher_is_better: true
+    weight: 40
+    products:
+    - maxbox
+    source: BSS, rehearsed on September -> October
+    why: A box used far below its own peak is on its way out.
+  bss_data_use:
+    label: October data use
+    column: bss_total_usage_data
+    position: true
+    higher_is_better: true
+    weight: 30
+    products:
+    - maxbox
+    source: BSS, rehearsed on September -> October
+    why: Low use in the month before suspension.
+  bss_suspended_in_august:
+    label: Suspended two months before
+    column: bss_churn_lag2
+    good: 1
+    bad: 0
+    weight: 20
+    products:
+    - maxbox
+    source: BSS, rehearsed on September -> October
+    why: 'Rehearsal: boxes suspended two months earlier are less often suspended again.'
+  bss_contacts_3m:
+    label: Contacts over three months
+    column: bss_n_contacts_3
+    position: true
+    higher_is_better: false
+    weight: 20
+    products:
+    - maxbox
+    source: BSS, rehearsed on September -> October
+    why: Customers who called several times recently leave more often.
+  bss_point_of_sale:
+    label: Churn among the other customers of the point of sale
+    column: bss_pdv_churn_rate_others_6
+    position: true
+    higher_is_better: false
+    weight: 15
+    products:
+    - maxbox
+    source: BSS, rehearsed on September -> October
+    why: Some points of sale sell lines that do not last.

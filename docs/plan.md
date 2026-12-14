@@ -25,6 +25,40 @@ The REUSE and ADAPT labels were checked against the reference code in `reference
 
 ---
 
+## Measured on the full data (13 December)
+
+These replace earlier assumptions wherever they differ. Details are in the model cards and job logs on the workspace.
+
+| Topic | What the full data shows | Consequence |
+|---|---|---|
+| Volumes | 229 million user-plane sessions, 7.5 million calls, 16.9 million daily cell rows, 99 million hourly rows. The whole lot is extracted in about 6 minutes on the 8-vCPU workspace | The "1 to 3 hours per pass" estimate of Part G was wrong for the larger workspace |
+| KPI dates | Daily KPIs run from 14 February (5G: 1 March) to 10 December with no missing day | Gate B passes: the transfer model can be fitted on real overlap |
+| Churn flag | It is an event, not a state: a line that churned in month m never churns in m + 1. A mobile line can only churn if `flag_30 = 1` the month before; a Maxbox only if `flag_facturation = 1` | The "persistence" note of Part D is wrong. Lines that cannot churn get score 0 |
+| Gate A | Home-site network history does not improve churn prediction on either backtest | Gate A fails: the digital twin shows customers brought above 65 and the value exposed, never "churn avoided" |
+| Video | The full files contain real `Video Streaming` sessions (the sample had none). Stalls are almost always zero | Video QoE is measured, not a proxy; it rests mainly on throughput |
+| Maxbox identities | 130,804 Maxbox customers appear in SmartCare; only 63,921 exist in the BSS file | The others have QoE but no behaviour: "not evaluated". Ask the organisers why |
+| QoE | 158,598 customers scored. Below 65: Maxbox 7.3 %, mobile 8.3 % (after the calibration check) | — |
+| QoS | Site-day mean 91; 0.2 % of site-days below 65, except July (5.1 %) and August (2.4 %) | A summer dip for the timeline. The network looks green while about 7 % of customers do not: the hook, in real numbers |
+| Global score | Fully measured: 44,038 Maxbox customers (1.8 % below 65) and 21,197 mobile (9.5 %) | Most zones fall in the first map bucket. Governorates above 10 %: Sidi Bou Zid (15.1 %), Kairouan (12.2 %), Kassérine (12.0 %), Zaghouan (11.7 %). Delegations: 175 green, 62 yellow, 24 orange, 3 red |
+| Triage | Of 11,915 customers with QoE below 65: 67 % customer side, 16 % network, 16 % undetermined, under 1 % device (one model flagged: TECNO TR119) | Most bad experiences are not explained by the network of the place |
+| Silent sufferers | Of 6,568 BSS customers with a QoE below 65, 6,196 (94 %) did not contact us in 3 months. 1,864 of them are also in the top third for churn risk | The hook, in real numbers. 136 sites are "green but angry", holding 1,458 customers with a bad QoE |
+| Complaints against measurement | Of 13,231 technical contacts: 2,694 confirmed by measurement in the 7 days before, 9,974 not confirmed, 563 not measurable | Confirmations come almost only from incidents and site scores: customer QoE exists for late November only |
+| Promise gap | 7.6 % of Maxbox boxes and 9.9 % of mobile customers receive under half of what customers on the same offer or technology typically receive | The lot has no sold speed per customer, so the reference is the typical delivery, not a contract figure |
+| Calibration check | Every threshold was checked on the full files (`threshold_calibration`). Two were changed: the video stall dimension (99.9 % of sessions report no stall) and the 5G radio-quality thresholds | The remaining "team proposal" thresholds give sensible splits |
+| Site geography | 94 % of sites matched to a delegation by name, the rest by position; 58 sites have neither town nor coordinates | All 264 delegations have sites |
+| Twin transfer model | On 4G, a cell's daily KPIs explain 21 to 28 % of the variation of its sessions' QoE notes (held-out days and held-out sites). On 5G the link is not measurable (R² under 0.05): 5G sessions carry the name of their 4G anchor cell, and site-level 5G KPIs do not predict them | The twin estimates QoE gains for 4G sessions only, as a range. For 5G sessions it says "not estimated" |
+| Later-dated data in the churn task | The test customers were removed from the voice file and from complaints after 30 September, but they are still in the user-plane files (November and December) | A model using them scores 0.587 against 0.490 on the same validation, but it uses what the organisers meant to hide. The clean model is the one in the app and the recommended submission |
+| Typed contacts | Only the customers sampled for the contact tasks have typed contacts | Any feature or label built from typed contacts alone describes the sampling, not the customer. The segmentation label is a probability defined for every contact; churn drops typed counts |
+| Summer incident wave | 16 to 23 July: the national network score fell to 75 and up to 23 % of sites were under 65 on one day. July holds 86,000 incident hours against about 3,000 in a normal month | The real event for the timeline. Mouled (26 August) also shows a visible dip |
+| Degradation forecast | Tested on the last 8 weeks: mean error 1.5 to 1.7 points against 1.9 to 2.1 for "same weekday last week"; 85 to 87 % of real values inside the range; days under 65 ranked with AUC 0.87 | The 4-week band is usable. 8 of 2,631 sites have a day whose low range goes under 65 |
+| Digital twin on real sites | Example, load rebalancing on `Z55_0055`: network score 79 to between 87 and 93; 6 of 18 unhappy customers helped, 1 to 3 brought above 65; 10 of the 18 have a customer-side problem a network fix does not solve | The twin's message is the limit of a network fix, in numbers |
+| Segments (task T4) | 8 named segments, same meaning for both products, each with one action. What separates them is contact recency and frequency; site network score and QoE barely differ between segments | 0.772 with the hub's own procedure (0.778 with 10 unnamed bands) |
+| Trajectories and bad starts | Maxbox: steady 58 %, slowly fading 17 %, growing 15 %, sudden drop 8 %, dormant 2 %. Mobile: dormant 57 %, steady 18 %, SOS-credit dependent 17 %, growing 8 %. Bad starts: 1,618 of 22,315 new Maxbox customers, 856 of 10,029 new mobile | — |
+| Predictive CX KPIs | Churn, October: predicted 2.67 % against 2.62 % observed nationally; 0.39 point mean error per governorate. Technical complaints, November: 13.4 per 1,000 predicted against 14.6 observed | Predicted-against-observed tiles have real numbers |
+| Agent on Bedrock Nova Lite | It picks the right tool in about 2 seconds, but it sometimes returns nothing, invents a filter or a fix name, or misstates a unit | By default the answer is the sentence written by the tool itself; the model only chooses the tool and its arguments. Filters not named in the question are dropped, and approvals are always worded by the tool |
+
+---
+
 ## Memo to the agent — read this first
 
 Seven points decide whether this project wins. They come from the brief, from guidance given by a jury member, and from what was measured on the workspace. Treat them as priorities over everything else in this document.
@@ -34,7 +68,7 @@ Seven points decide whether this project wins. They come from the brief, from gu
 3. **The join keys come before any feature.** The keys are identified in Part C (`msisdn`, home `site`, `cell`, `site_code`). Prove each one on the full files and publish the join rates. No score, map or model is valid until this is done.
 4. **Triage is a core feature, not an extra.** Every bad customer score must come with a probable verdict (network, device or customer side), its evidence and an owner for the action. See idea 2.
 5. **Marketing must be able to act on it.** Score, verdict, segment, value and offer together must produce target lists that can be filtered, ranked by a displayed rule and exported. See ideas 3 and 7.
-6. **Four scored tasks feed the jury.** The data lot contains competition tasks (churn, complaint classification, contact reason, segmentation) scored on the organisers' hub. Submit all four and reuse each model inside the app. No LLM API may touch complaint texts. Details in Part C.
+6. **Four scored tasks feed the jury.** The data lot contains competition tasks (churn, typology, contact reason, segmentation) scored on the organisers' hub. Submit all four and reuse each model inside the app. Details in Part C.
 7. **Formulas are written, and raw data is read once.** The brief grades the justification of each score; the formulas are in Part F and every threshold sits in one table. The current workspace is too small for the data, so launch a larger one first; the first pass over the raw files then writes a slim extract that every later step uses. Details in Part G.
 
 Also: model choices in Part D are suggestions, to be settled after reading the real data. The rules fixed by the brief are listed there and are not open to change.
@@ -334,8 +368,8 @@ Guidance from a jury member, as the team understood it. Confirm the exact wordin
 ### What the real data changes in the plan
 
 1. **No delegation column.** The inventory gives governorate, `ville` (275 values) and coordinates. Coordinates take only about 400 distinct latitudes for 2,634 sites, so they are rounded and many sites share a point; a spatial join is therefore weak. The brief says the organisers provide a site referential with the delegation: ask for it first. Otherwise use `ville` as the delegation level, matched by name to the 264 delegation polygons. Spread overlapping sites on the map.
-2. **Complaint types are mostly missing.** `type_reclamation` and `typologie` are empty for every Maxbox contact and about 85 % of mobile contacts. The contact-reason task's `train.csv` gives a `type_reclamation` for 45,110 contacts; use it. The rest is predicted from `motif` and `description` by the team's own classifier. Multi-complainer and unresolved counts depend on it.
-3. **No LLM API on complaint texts.** The complaint task forbids it (score 0) and requires a self-trained model of at most 1 billion parameters. Apply the same rule in the app: neither Gemini nor Bedrock receives complaint text, only the predicted labels and counts.
+2. **Complaint types are mostly missing, and there is no text.** `type_reclamation` and `typologie` are empty for every Maxbox contact and about 88 % of mobile contacts. The organisers removed `motif` and `description` from the complaint files on 13 December. The contact-reason task's `train.csv` gives a type for 14,000 contacts; the rest is predicted by the contact-reason model from the customer's context. Multi-complainer and unresolved counts depend on it.
+3. **No complaint text exists in the lot.** The LLM receives only labels and counts from tool results, as for every other figure.
 4. **A network root cause is already provided.** Hourly KPI files carry `rca_id` (congestion, access, drop rate, radio quality, delay, low throughput, site down…), `etat_id`, `degradation_flag`, `site_down_flag` and `busy_hour`. Use `rca_id` for the probable cause from August to November, grouped into the brief's three families (mapping in Part F2). **Do not use `degradation_flag` alone as "bad":** it is set on about 36 % of the sampled hours and would turn the whole map red. Other months use the team's rules on daily KPIs.
 5. **The KPI threshold dictionary is not in the lot.** The brief refers to one. Ask for it; until then use the proposed thresholds of Part F2 and label them as the team's proposal.
 6. **QoE inputs differ from the brief's example.**
@@ -363,18 +397,21 @@ Guidance from a jury member, as the team understood it. Confirm the exact wordin
 
 ### Scored competition tasks
 
-The lot includes four tasks scored on the organisers' hub (30 % public, 70 % private). The segmentation README says its score is "one input for the jury". Treat all four as deliverables, and reuse each model inside the app.
+**Changed by the organisers on 13 December, 16:13.** The task folders were renumbered, the text classification task was replaced by a typology task, and the `motif` and `description` columns were removed from the complaint files. No complaint text exists anywhere in the lot now. The table below is the bucket as it stands; it replaces the numbering in the student guide.
 
-| Task | Goal | Metric | Rules that matter | Reused in the app as |
-|---|---|---|---|---|
-| Churn (`t1_churn`) | Probability that each of 47,750 test customers churns in October 2026 | Average precision (PR-AUC) | Test customers' data stops on 30 September. Train on 111,307 customers with `churn_oct` and `bss_history.csv` | Churn risk (M6) |
-| Complaint classification (`t2_complaints` = `t3_complaints`) | Multi-label categories of 8,000 contacts from `motif` and `description`, 17 categories | Macro-F1 | Self-trained model of at most 1 billion parameters. Any LLM API scores 0. Training labels are noisy; the test set is hard free text | Complaint family (M5) |
-| Contact reason (`t3_contact_reason` = `t4_contact_reason`) | Type of 18,948 contacts without their text: technical, commercial, termination, other | Macro-F1 | Only information dated before `contact_time`. 96 % of training labels come from a model (`label_source = ai`), 4 % from the CRM | Predicted complaint type (M8), "why will this customer call?" |
-| Segmentation (`t4_segmentation` = `t5_segmentation`) | One segment for each of 109,465 customers, combining behaviour × QoS × QoE | AUC of how well segments separate customers who make a technical complaint in December, plus the jury's view of clarity and actionability | 4 to 10 segments; each at least 1 % of its product's customers; data up to 30 November only | Segment on the customer scorecard and marketing target lists |
+The four tasks are scored on the organisers' hub (30 % public, 70 % private). The segmentation README says its score is "one input for the jury". Treat all four as deliverables, and reuse each model inside the app.
+
+| Task | Folder | Goal | Metric | Rules that matter | Reused in the app as |
+|---|---|---|---|---|---|
+| T1 Churn | `t1_churn` | Probability that each of 47,750 test customers churns in October 2026 | Average precision (PR-AUC) | Test customers' data stops on 30 September. Train on 111,307 customers with `churn_oct` and `bss_history.csv` | Churn risk (M6) |
+| T2 Typology | `t2_typology` | CRM typology code (such as `RET632`) of 250 mobile contacts, without text. 549 training contacts, about 57 codes | Weighted F1 over codes | Only information dated before `creation_date`. A customer is in train or in test, never both. Always answering the most frequent code scores 0.024 | Predicted irritant of a contact; complaint category (M5) |
+| T3 Contact reason | `t3_contact_reason` | Type of 6,000 contacts without text: technical, commercial, termination. 14,000 training contacts | Macro-F1 | Only information dated before `contact_time`. A customer is in train or in test, never both. Labels come from a model (`ai`) or from the CRM (`crm`) | Complaint family (M5), predicted complaint type (M8) |
+| T4 Segmentation | `t4_segmentation` | One segment for each of 109,465 customers, combining behaviour × QoS × QoE | AUC of how well segments separate customers who make a technical complaint in December, plus the jury's view of clarity and actionability | 4 to 10 segments; each at least 1 % of its product's customers; data up to 30 November only | Segment on the customer scorecard and marketing target lists |
 
 **Notes**
 
-- The folders exist under two numberings with identical files. The organisers' guide lists the tasks as T1 churn, T3 complaint classification, T4 contact reason and T5 segmentation, so use `t1_churn`, `t3_complaints`, `t4_contact_reason` and `t5_segmentation`.
+- **Complaint family in the app.** With no text, the family of a contact comes from, in order: the CRM column `type_reclamation` (filled for 2,065 mobile contacts, none for Maxbox), the labels in the T3 training file, then the T3 model's prediction.
+- **Typology in the app.** The CRM column `typologie` where filled, otherwise the T2 model's prediction for mobile. Maxbox has no typology at all, so "unresolved" (same typology two months running) can only be measured on mobile, or approximated on Maxbox by family.
 - Segmentation is judged on technical-complaint risk. Design in Part D.
 - Each segment needs a plain name, a one-line description and the action it calls for.
 
@@ -405,8 +442,8 @@ No model is provided by the organisers. Each one is trained on the given data du
 | Predictive CX KPIs | Per-customer probabilities, summed per site, region and product line | Complaint history, scores, incidents, BSS | Predicted vs observed gap on November |
 | Customer profiles | Clustering, unsupervised | 11-month BSS trajectories | Profile sizes and descriptions |
 | Bad starts and anomalies | Outlier detection, unsupervised | New-customer cohorts, daily site scores | Flag counts and examples |
-| Complaint classifier | Baseline: TF-IDF on character and word n-grams with a linear one-vs-rest model. Then a small multilingual encoder fine-tuned on the GPU workspace, kept only if it beats the baseline. Multi-label, under 1 billion parameters, no LLM API | `motif` and `description` with the 17 task categories | Macro-F1 |
-| Contact reason | Gradient-boosted trees, 4 classes | Customer context before the contact: BSS, home-site QoS, incidents, earlier contacts | Macro-F1, on all labels and on CRM labels |
+| Typology | Two steps: family first (reusing the contact-reason model), then the code within the family, with strong smoothing because there are only 549 training contacts for about 57 codes | Customer context before the contact: BSS, home-site QoS, incidents, earlier contacts and their typologies | Weighted F1 |
+| Contact reason | Gradient-boosted trees, 3 classes | Customer context before the contact: BSS, home-site QoS, incidents, earlier contacts | Macro-F1, on all labels and on CRM labels |
 | Segmentation | Risk of a technical complaint crossed with value, cut into 8 named segments | BSS, home-site QoS, incidents, SmartCare QoE, past complaints, up to 30 November | Separation AUC, segment sizes, one action per segment |
 
 ### Churn: rules that make the score real
@@ -415,7 +452,7 @@ No model is provided by the organisers. Each one is trained on the given data du
 - **Same-month columns are the label.** `contract_status`, `flag_30`, `flag_facturation` and both churn flags of the target month must never be features. Lags only.
 - **More training rows.** Stack shifted panels from `bss_history.csv` (features up to month t−1, label month t), for all customers including test ones, for months up to September.
 - **Split by time.** Backtest: train on labels up to August, test on September. Final model: add September and the October labels of `train.csv`.
-- **Persistence.** Churn is a monthly state and most churners return. Much of the score will come from "already inactive last month". Report average precision on all customers and on those active in month t−1. Marketing lists use the second group; the first group is a win-back list.
+- **An event, not a state.** A line that churned last month never churns again the next month, and only lines active (mobile) or billed (Maxbox) the month before can churn. Those that cannot churn get score 0; the model is judged on the others. Lines already inactive are a win-back list, not a retention list.
 - **Calibration.** Dinars use the probability directly, so calibrate on the test month and publish the curve.
 - **Reasons per customer.** LightGBM's `pred_contrib=True` gives per-variable contributions without another dependency.
 - **Monotone constraints** on the home-site QoS features, so that a better network never raises predicted churn in the twin.
@@ -443,8 +480,8 @@ Mobile has about 0.6 complaints per site and month, too few for a per-site regre
 
 ### Text and contact models
 
-- **Complaint classifier.** Start with the linear model on n-grams, with one threshold per class tuned on a time-based validation split; it runs on any workspace and gives a first submission. The team account also offers a GPU workspace (NVIDIA T4, PyTorch 2.8), so a small multilingual encoder can be fine-tuned there. The texts mix French and Tunisian Arabic in Latin script, which a pretrained encoder may handle better than n-grams; the validation score decides. Check that the model weights can be downloaded from the workspace before counting on it.
-- **Contact reason.** Validate on the CRM labels separately and weight them higher. Use only facts dated before `contact_time`.
+- **Typology (replaces the text classifier).** No text is available, so no text model and no GPU are needed. Predict the family first, then the code inside the family. With 549 training contacts, validate by customer groups (a customer is never in both train and test) and prefer a simple, smoothed model over a deep one. Earlier contacts of the same customer and the month are likely the strongest signals.
+- **Contact reason.** Three classes. Validate by customer groups, report the score on the CRM labels separately, and use only facts dated before `contact_time`.
 - **Segmentation.** The hub scores how well segments rank technical-complaint risk in December. Build the risk model with a time shift (features to October, label November), cut it into 4 risk bands, cross with 2 value levels for 8 named segments, and check the 1 % minimum per product.
 
 **Suggested split:** train on earlier months, test on the most recent ones. The agent sets the exact dates from the data.
@@ -624,7 +661,7 @@ Agents write code quickly and in parallel. The limits below are about running it
 | Memory | `t3.medium`: 3.8 GB total, no swap. Available memory was 565 MB at the first check and 245 MB at the second. Editor and agent processes hold the rest | A data job that needs 2 GB is killed, or kills a teammate's session. A 22 MB benchmark was skipped for this reason |
 | CPU | 2 vCPU, burstable, no GPU | Two heavy jobs cannot run at once. The credit mode cannot be read with the student role |
 | S3 | Bandwidth capped at 33 MB/s by a file on the box (`~/.aws-throttle.cfg`) | One pass over the 22 GB lot takes at least 11 minutes of transfer, before parsing. Find out who set the cap and whether it is an organisers' rule |
-| Parsing | About 240 million user-plane rows of 55 columns, gzip | Estimated 1 to 3 hours for one pass on this box. An estimate, not a measurement |
+| Parsing | About 240 million user-plane rows of 55 columns, gzip | Estimated 1 to 3 hours on the small box. Measured on the larger workspace: about 6 minutes for everything |
 | Disk | 48 GB, 40 GB free | The lot cannot be stored uncompressed. Parquet extracts fit |
 | Packages | `duckdb`, `pandas`, `pyarrow`, `scikit-learn` installed; `lightgbm` is not. PyPI is reachable | Install with `~/.venvs/odc-hackathon/bin/python -m pip install` before the first model |
 
@@ -645,8 +682,8 @@ Disk: 50, 100 or 150 GiB on both products.
 
 **What follows**
 
-1. **Launch an `r6i.2xlarge` workspace with 150 GiB** before the first full pass over the data. With 64 GB of memory the agents, the editor sessions and the data jobs fit together.
-2. **Launch the GPU workspace only for the complaint model**, and stop it when training ends. It uses a separate GPU quota.
+1. **Use the `r6i.2xlarge` workspace with 150 GiB**, launched on 13 December as `we-are-back-data` (SSH host `odc-data`). With 64 GB of memory the agents, the editor sessions and the data jobs fit together.
+2. **The GPU workspace is not needed.** The text task that justified it was withdrawn on 13 December.
 3. **Know the three catches.**
    - The vCPU quota is shared by the team's running instances and cannot be read with the student role. If the launch fails, stop the `t3.medium` first.
    - A new workspace has a new, empty disk. Move the team's files (`DATA_CATALOG.md`, each member's folder) through the GitHub repository, then re-run the guide's quick setup on each laptop.
@@ -764,7 +801,7 @@ One person drives, one narrates. Keep a cached run of every prompt in case the A
 - **Device field:** present in SmartCare (`device_brand`, `device_model`).
 - **Gemini reachability:** the endpoint answers from the EC2 workspace.
 - **Score formulas:** written in Part F; thresholds still to calibrate on the full files.
-- **Task numbering:** T1 churn, T3 complaints, T4 contact reason, T5 segmentation, as listed in the organisers' guide.
+- **Task numbering:** T1 churn, T2 typology, T3 contact reason, T4 segmentation, as the bucket stands since 13 December 16:13.
 - **Larger and GPU workspaces:** both are offered in the team's account (Part G). Launching them is a team decision, not a request to the organisers.
 - **Codebase:** new repository `anascherif/odc_hackathon`, starting clean and porting named pieces from `reference/`.
 

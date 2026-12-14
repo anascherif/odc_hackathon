@@ -1,0 +1,32 @@
+# T3 · TEST G2: timing parameters only, Maxbox only (every mobile line gets 50). Measures the timing idea on Maxbox.
+neutral_score: 50
+min_evidence:
+  sessions: 5
+  calls: 3
+shrink_attempts: 20
+like_for_like:
+  data_volume_bands: 10
+  call_bands: 4
+parameters:
+  first_data_day:
+    label: First day with data
+    column: first_data_day_idx
+    evidence: sessions
+    position: true
+    higher_is_better: false
+    weight: 30
+    source: reasoning on the churn definition
+    why: A line or box that appears late in the window was off at its start.
+    products:
+    - maxbox
+  box_days_seen:
+    label: Days the box was seen
+    column: data_day_share
+    evidence: sessions
+    position: true
+    higher_is_better: true
+    weight: 14
+    source: reasoning on the churn definition
+    why: 'A box is always on: missing days are days without service.'
+    products:
+    - maxbox

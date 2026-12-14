@@ -51,7 +51,7 @@ def numbers_in_results(results: list[dict]) -> set[float]:
 def unsupported_numbers(answer: str, results: list[dict]) -> list[str]:
     known = numbers_in_results(results)
     bad = []
-    text = re.sub(r"\b[CZ]-?\d[\d_]*\b", " ", answer)          # customer references and site codes are identifiers, not figures
+    text = re.sub(r"\b[CMZX]-?\d[\d_]*\b", " ", answer)          # customer references and site codes are identifiers, not figures
     text = re.sub(r"\bZ\d{2}_\d{4}\b", " ", text)
     for m in NUM.findall(text):
         v = _to_float(m)

@@ -1,102 +1,87 @@
-"""D11 · Complaint families and the brief's two indicators.
+"""D11. Complaints table and indicators (brief M5).
 
-Family of each contact (technical / commercial / termination / other), from the best
-source available, recorded in ``label_source``:
+    python -m pipeline.insights.complaints
 
-1. ``crm``   — ``type_reclamation`` filled in the CRM (about 2 % of contacts).
-2. ``task``  — label of the contact-reason task file (``t3_contact_reason/train.csv``).
-3. ``model`` — prediction of the team's complaint classifier, when ``data/slim/complaint_predictions.parquet``
-               exists (AI track, task M3/M4).
-4. ``rule``  — explicit keyword rules on ``motif`` (no model, no LLM; listed in ``MOTIF_RULES``).
-5. ``unclassified`` otherwise.
+complaints            one row per contact: family, where the family comes from, typology when known, measurement check
+complaint_kpi_month   product x month: contacts, typed complaints by family, rate per 1,000 customers,
+                      multi-complainers and unresolved customers (the brief's definitions)
 
-Indicators (brief, section 8):
-- multi-complainer: 3 or more contacts of the same family in the same month;
-- unresolved: contacts with the same typology (family when typology is empty) in 2 or more consecutive months.
-No text column is written to the marts.
+Families. The lot has no complaint text. A contact is typed when the organisers typed it (task labels,
+CRM columns) or when it belongs to the contact-reason task's test set (family predicted by our model).
+Every other contact is "untyped": it is counted in volumes but in no family.
+Multi-complainer: 3 or more contacts of the same family in one month.
+Unresolved: contacts of the same family (mobile: same typology when known) in two consecutive months.
 """
-
 from __future__ import annotations
 
+import time
+
 from pipeline.common import paths
-from pipeline.common.config import thresholds
-from pipeline.common.db import connect, step, write
-
-# First matching rule wins. Patterns are matched on lower-case, accent-stripped motif.
-MOTIF_RULES = [
-    ("termination", ["resiliation", "resilier", "retention"]),
-    ("technical", ["connexion", "lenteur", "deconnexion", "navigation", "reseau", "couverture", "debit internet",
-                   "signal", "coupure", "echec reception", "echec emission", "appel", "sms", "flybox", "fixbox",
-                   "assistance internet", "installation", "4g", "5g box", "panne"]),
-    ("commercial", ["solde", "facture", "recharge", "offre", "option", "paiement", "service", "isms", "blacklist",
-                    "carte", "puk", "migrer", "migration", "promesse", "roaming", "bonus", "forfait", "debite"]),
-    ("other", ["information", "info", "suggestion", "reclamation fondee"]),
-]
+from pipeline.common.db import connect, write_log
 
 
-def _rules_sql(col: str) -> str:
-    whens = []
-    for family, words in MOTIF_RULES:
-        cond = " OR ".join(f"{col} LIKE '%{w}%'" for w in words)
-        whens.append(f"WHEN {cond} THEN '{family}'")
-    return "CASE " + " ".join(whens) + " ELSE NULL END"
-
-
-def main() -> dict[str, int]:
-    con = connect()
-    t = thresholds()["complaints"]
-    pred = paths.slim("complaint_predictions")
-    pred_join = (f"LEFT JOIN read_parquet('{pred}') p USING (contact_id)" if pred.exists()
-                 else "LEFT JOIN (SELECT NULL::VARCHAR AS contact_id, NULL::VARCHAR AS family, NULL::VARCHAR AS category) p USING (contact_id)")
-    motif = "lower(strip_accents(coalesce(c.motif, '')))"
-    out = {}
-    with step("marts/complaints"):
-        out["complaints"] = write(con, f"""
-            WITH base AS (
-                SELECT c.contact_id, c.msisdn, c.creation_date, c.product, c.typologie, c.type_reclamation,
-                       c.plusieurs_lignes, c.site_mentionne,
-                       CASE c.type_reclamation WHEN 'Réclamation technique' THEN 'technical'
-                            WHEN 'Réclamation commerciale' THEN 'commercial' WHEN 'Résiliation' THEN 'termination'
-                            WHEN 'autre' THEN 'other' END AS f_crm,
-                       CASE t.type_reclamation WHEN 'technique' THEN 'technical' WHEN 'commerciale' THEN 'commercial'
-                            WHEN 'resiliation' THEN 'termination' WHEN 'autre' THEN 'other' END AS f_task,
-                       t.label_source AS task_label_source,
-                       p.family AS f_model, p.category,
-                       {_rules_sql(motif)} AS f_rule
-                FROM read_parquet('{paths.slim('complaints_meta')}') c
-                LEFT JOIN read_parquet('{paths.slim('task_contact_train')}') t USING (contact_id)
-                {pred_join})
-            SELECT contact_id, msisdn, creation_date, CAST(creation_date AS DATE) AS day,
-                   strftime(creation_date, '%Y-%m') AS month, product, typologie,
-                   plusieurs_lignes, site_mentionne, category,
-                   coalesce(f_crm, f_task, f_model, f_rule, 'unclassified') AS family,
-                   CASE WHEN f_crm IS NOT NULL THEN 'crm' WHEN f_task IS NOT NULL THEN 'task'
-                        WHEN f_model IS NOT NULL THEN 'model' WHEN f_rule IS NOT NULL THEN 'rule'
-                        ELSE 'unclassified' END AS label_source
-            FROM base""", paths.mart("complaints"))
-    with step("marts/complaint_flags"):
-        out["complaint_flags"] = write(con, f"""
-            WITH c AS (SELECT * FROM read_parquet('{paths.mart('complaints')}')),
-            fam_month AS (SELECT msisdn, month, family, count(*) AS n FROM c GROUP BY ALL),
-            typo AS (SELECT msisdn, month, coalesce(typologie, family) AS typ FROM c WHERE coalesce(typologie, family) <> 'unclassified' GROUP BY ALL),
-            streak AS (
-                SELECT msisdn, month, typ,
-                       lag(month) OVER (PARTITION BY msisdn, typ ORDER BY month) AS prev_month FROM typo),
-            unresolved AS (
-                SELECT msisdn, month, true AS unresolved FROM streak
-                WHERE prev_month IS NOT NULL
-                  AND strptime(month || '-01', '%Y-%m-%d') = strptime(prev_month || '-01', '%Y-%m-%d') + INTERVAL 1 MONTH
-                GROUP BY ALL)
-            SELECT m.msisdn, m.month,
-                   sum(m.n) AS contacts,
-                   sum(m.n) FILTER (WHERE family = 'technical') AS technical,
-                   coalesce(max(m.n) FILTER (WHERE m.family <> 'unclassified'), 0) >= {t['multi_complainer_contacts_same_type_month']['value']} AS multi_complainer,
-                   coalesce(any_value(u.unresolved), false) AS unresolved
-            FROM fam_month m LEFT JOIN unresolved u USING (msisdn, month)
-            GROUP BY m.msisdn, m.month""", paths.mart("complaint_flags"))
-    print(con.execute(f"SELECT label_source, family, count(*) FROM read_parquet('{paths.mart('complaints')}') GROUP BY ALL ORDER BY 1, 3 DESC").df().to_string())
-    print(con.execute(f"SELECT count_if(multi_complainer), count_if(unresolved), count(*) FROM read_parquet('{paths.mart('complaint_flags')}')").fetchall())
-    return out
+def main() -> None:
+    con = connect(threads=4)
+    t0 = time.time()
+    S, M, F = paths.SLIM, paths.MARTS, paths.FEATURES
+    con.execute(f"""
+      CREATE TEMP TABLE fam AS
+      SELECT contact_id, family, CASE family_source WHEN 'model' THEN 'predicted by our model' WHEN 'crm' THEN 'CRM' ELSE 'typed by the organisers' END AS family_source
+      FROM '{F}/contact_family.parquet'
+      UNION ALL
+      SELECT contact_id, CASE WHEN typologie LIKE 'RET%' THEN 'technique' WHEN typologie LIKE 'RES%' THEN 'resiliation' ELSE 'commerciale' END, 'CRM'
+      FROM '{S}/task_typology_train.parquet' WHERE contact_id NOT IN (SELECT contact_id FROM '{F}/contact_family.parquet')
+      UNION ALL
+      SELECT contact_id, 'autre', 'CRM' FROM '{S}/complaints_meta.parquet'
+      WHERE type_reclamation = 'autre' AND contact_id NOT IN (SELECT contact_id FROM '{F}/contact_family.parquet')
+            AND contact_id NOT IN (SELECT contact_id FROM '{S}/task_typology_train.parquet')""")
+    con.execute(f"""
+      COPY (
+        SELECT c.contact_id, cs.customer_ref, c.msisdn, c.product, c.creation_date, year(c.creation_date) * 100 + month(c.creation_date) AS month,
+               coalesce(f.family, 'untyped') AS family, coalesce(f.family_source, 'none') AS family_source,
+               coalesce(c.typologie, t.typologie) AS typology, k.check_result, k.confirmed_by,
+               cs.site_code, d.gov_id, d.gov_name, d.deleg_id, d.deleg_name
+        FROM '{S}/complaints_meta.parquet' c
+        LEFT JOIN fam f USING (contact_id)
+        LEFT JOIN '{S}/task_typology_train.parquet' t USING (contact_id)
+        LEFT JOIN '{M}/complaint_check.parquet' k USING (contact_id)
+        LEFT JOIN '{M}/customer_scores.parquet' cs ON cs.msisdn = c.msisdn
+        LEFT JOIN '{M}/dim_site.parquet' d ON d.site_code = cs.site_code
+        WHERE c.creation_date IS NOT NULL
+      ) TO '{M}/complaints.parquet' (FORMAT parquet, COMPRESSION zstd)""")
+    # customer x month x family
+    con.execute(f"""
+      CREATE TEMP TABLE cmf AS
+      SELECT msisdn, product, month, (month // 100) * 12 + month % 100 AS mi, family, count(*) AS n
+      FROM '{M}/complaints.parquet' WHERE family NOT IN ('untyped', 'autre') GROUP BY 1, 2, 3, 4, 5""")
+    con.execute("""
+      CREATE TEMP TABLE flags AS
+      SELECT a.msisdn, a.product, a.month, max((a.n >= 3)::INT) AS multi_complainer,
+             max((b.msisdn IS NOT NULL)::INT) AS unresolved
+      FROM cmf a LEFT JOIN cmf b ON b.msisdn = a.msisdn AND b.family = a.family AND b.mi = a.mi - 1
+      GROUP BY 1, 2, 3""")
+    con.execute(f"COPY flags TO '{M}/complaint_flags.parquet' (FORMAT parquet)")
+    con.execute(f"""
+      COPY (
+        WITH base AS (SELECT CASE WHEN ligne_pdt = 'Mobile' THEN 'mobile' ELSE 'maxbox' END AS product, month, count(*) AS customers
+                      FROM '{S}/bss_month.parquet' GROUP BY 1, 2),
+        c AS (SELECT product, month, count(*) AS contacts, count(*) FILTER (family NOT IN ('untyped', 'autre')) AS typed_complaints,
+                     count(*) FILTER (family = 'technique') AS technical, count(*) FILTER (family = 'commerciale') AS commercial,
+                     count(*) FILTER (family = 'resiliation') AS termination, count(*) FILTER (family = 'untyped') AS untyped,
+                     count(DISTINCT msisdn) AS customers_contacting
+              FROM '{M}/complaints.parquet' GROUP BY 1, 2),
+        f AS (SELECT product, month, sum(multi_complainer) AS multi_complainers, sum(unresolved) AS unresolved FROM flags GROUP BY 1, 2)
+        SELECT c.*, base.customers, 1000.0 * c.contacts / base.customers AS contacts_per_1000,
+               1000.0 * c.technical / base.customers AS technical_per_1000,
+               coalesce(f.multi_complainers, 0) AS multi_complainers, coalesce(f.unresolved, 0) AS unresolved
+        FROM c LEFT JOIN base USING (product, month) LEFT JOIN f USING (product, month) ORDER BY 1, 2
+      ) TO '{M}/complaint_kpi_month.parquet' (FORMAT parquet)""")
+    fam = con.execute(f"SELECT product, family, family_source, count(*) FROM '{M}/complaints.parquet' GROUP BY 1, 2, 3 ORDER BY 1, 4 DESC").fetchall()
+    kpi = con.execute(f"""SELECT product, month, contacts, typed_complaints, technical, round(contacts_per_1000, 1), round(technical_per_1000, 1), multi_complainers, unresolved
+                          FROM '{M}/complaint_kpi_month.parquet' WHERE month >= 202608 ORDER BY 1, 2""").fetchall()
+    write_log("complaints", {"families": fam, "kpi_last_months": kpi, "seconds": round(time.time() - t0, 1)})
+    print("product, family, source, contacts"); [print("  ", r) for r in fam]
+    print("product, month, contacts, typed complaints, technical, contacts per 1,000, technical per 1,000, multi-complainers, unresolved"); [print("  ", r) for r in kpi]
 
 
 if __name__ == "__main__":

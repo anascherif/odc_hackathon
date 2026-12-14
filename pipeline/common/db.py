@@ -1,39 +1,30 @@
-"""DuckDB connection with a memory cap and an on-disk temp folder."""
-
+"""DuckDB connection with the limits every job must respect."""
 from __future__ import annotations
 
+import json
 import os
 import time
-from contextlib import contextmanager
+from pathlib import Path
 
 import duckdb
 
-from pipeline.common import paths
+from . import paths
 
 
-def connect() -> duckdb.DuckDBPyConnection:
-    paths.ensure()
+def connect(threads: int | None = None, memory: str | None = None) -> duckdb.DuckDBPyConnection:
+    paths.ensure_dirs()
     con = duckdb.connect()
-    con.execute(f"SET memory_limit = '{os.environ.get('PIPELINE_MEMORY_LIMIT', '1200MB')}'")
-    con.execute(f"SET threads = {int(os.environ.get('PIPELINE_THREADS', '2'))}")
-    con.execute(f"SET temp_directory = '{paths.TMP}'")
-    con.execute("SET preserve_insertion_order = false")
-    con.execute("SET enable_progress_bar = false")
+    con.execute(f"SET threads={threads or int(os.environ.get('NV_DUCKDB_THREADS', os.cpu_count() or 2))}")
+    con.execute(f"SET memory_limit='{memory or os.environ.get('NV_DUCKDB_MEMORY', '16GB')}'")
+    con.execute(f"SET temp_directory='{paths.TMP}'")
+    con.execute("SET preserve_insertion_order=false")
     return con
 
 
-def write(con: duckdb.DuckDBPyConnection, sql: str, out) -> int:
-    """COPY a query to Parquet (zstd) and return its row count."""
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_suffix(".parquet.tmp")
-    con.execute(f"COPY ({sql}) TO '{tmp}' (FORMAT parquet, COMPRESSION zstd)")
-    tmp.replace(out)
-    return con.execute(f"SELECT count(*) FROM read_parquet('{out}')").fetchone()[0]
-
-
-@contextmanager
-def step(name: str):
-    t0 = time.time()
-    print(f"[{time.strftime('%H:%M:%S')}] {name} …", flush=True)
-    yield
-    print(f"[{time.strftime('%H:%M:%S')}] {name} done in {time.time() - t0:.1f}s", flush=True)
+def write_log(job: str, payload: dict) -> Path:
+    """One JSON file per job run, so counts and timings can be shown in the quality report."""
+    paths.LOGS.mkdir(parents=True, exist_ok=True)
+    out = paths.LOGS / f"{job}.json"
+    payload = {"job": job, "finished_at": time.strftime("%Y-%m-%d %H:%M:%S"), **payload}
+    out.write_text(json.dumps(payload, indent=2, default=str))
+    return out

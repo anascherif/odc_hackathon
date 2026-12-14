@@ -1,81 +1,76 @@
-"""D16 · Zone history for trend, timeline and the day/week/month QoS filter.
+"""D16. Zone aggregates for the map and the side panels. Every figure is an aggregate of customer_scores.
 
-The current period (customer scores) is aggregated live by the backend from ``customer_scores``,
-so every filter combination is exact. This stage writes what needs history:
+    python -m pipeline.aggregate.zones
 
-``agg_zone_month``  level × zone × month × product: customers active that month, mean partial score
-                    (0.4 behaviour + 0.2 home-site monthly QoS) / 0.6 and its share below 65, mean
-                    behaviour and QoS, observed churn rate (BSS churn flags), complaints per 1,000.
-                    QoE has no monthly history (SmartCare window only), so history uses the partial score.
-``agg_zone_qos``    level × zone × period (day, ISO week, month): site QoS mean, sites, sites below 65,
-                    most frequent probable cause — the brief's "degraded zones" filter on KPI history.
-Levels: national, governorate, delegation, site. Zones use dim_site's registry ids.
+One row per (level, zone, product) with product in mobile / maxbox / all.
+Levels: national, governorate, delegation, site. A customer belongs to the site they used most
+(SmartCare), else to their home site (BSS). Colour bucket = share of MEASURED customers below 65.
+Mobile is a sample: its counts are sample counts, to be shown as rates.
 """
-
 from __future__ import annotations
+
+import time
 
 from pipeline.common import paths
 from pipeline.common.config import thresholds
-from pipeline.common.db import connect, step, write
+from pipeline.common.db import connect, write_log
+
+BUCKET = ("CASE WHEN measured = 0 THEN 'not_evaluated' WHEN share_below_65 < 0.10 THEN 'lt10' "
+          "WHEN share_below_65 < 0.20 THEN '10_20' WHEN share_below_65 < 0.35 THEN '20_35' ELSE 'ge35' END")
 
 
-def levels_sql(src: str) -> str:
-    return f"""
-        SELECT *, 'national' AS level, 'TN' AS zone_id FROM {src}
-        UNION ALL SELECT *, 'governorate', gov_id FROM {src} WHERE gov_id IS NOT NULL
-        UNION ALL SELECT *, 'delegation', deleg_id FROM {src} WHERE deleg_id IS NOT NULL
-        UNION ALL SELECT *, 'site', site_code FROM {src} WHERE site_code IS NOT NULL"""
-
-
-def main() -> dict[str, int]:
+def main() -> None:
+    thr = thresholds()["grid"]["degraded"]
     con = connect()
-    gw = thresholds()["global_weights"]
-    out = {}
-    with step("marts/agg_zone_month"):
-        out["agg_zone_month"] = write(con, f"""
-        WITH sq AS (SELECT site_code, (year(date) * 100 + month(date)) AS month, avg(qos) AS qos
-                    FROM read_parquet('{paths.mart('qos_site_day')}') GROUP BY 1, 2),
-        b AS (
-            SELECT b.msisdn, b.month, b.product, b.site AS site_code, s.gov_id, s.deleg_id,
-                   bm.behaviour, sq.qos,
-                   ({gw['behaviour']} * bm.behaviour + {gw['qos']} * sq.qos) / ({gw['behaviour']} + {gw['qos']}) AS partial,
-                   CASE WHEN b.product = 'maxbox' THEN b.churn_max ELSE b.churn_mobile END AS churn
-            FROM read_parquet('{paths.slim('bss_month')}') b
-            LEFT JOIN read_parquet('{paths.mart('behaviour_month')}') bm USING (msisdn, month)
-            LEFT JOIN read_parquet('{paths.mart('dim_site')}') s ON s.site_code = b.site
-            LEFT JOIN sq ON sq.site_code = b.site AND sq.month = b.month),
-        cm AS (SELECT msisdn, CAST(replace(month, '-', '') AS INT) AS month, count(*) AS n FROM read_parquet('{paths.mart('complaints')}') GROUP BY 1, 2),
-        bc AS (SELECT b.*, coalesce(cm.n, 0) AS complaints FROM b LEFT JOIN cm USING (msisdn, month)),
-        lv AS ({levels_sql('bc')}),
-        pr AS (SELECT *, product AS prod FROM lv UNION ALL SELECT *, 'all' FROM lv)
-        SELECT level, zone_id, month, prod AS product, count(*) AS customers,
-               count(partial) AS evaluated, round(avg(partial), 1) AS mean_partial,
-               round(count_if(partial < 65) / nullif(count(partial), 0), 4) AS share_below_65_partial,
-               round(avg(behaviour), 1) AS mean_behaviour, round(avg(qos), 1) AS mean_qos,
-               round(avg(churn), 4) AS churn_rate, round(1000.0 * sum(complaints) / count(*), 1) AS complaints_per_1000
-        FROM pr GROUP BY level, zone_id, month, prod""", paths.mart("agg_zone_month"))
-    with step("marts/agg_zone_qos"):
-        out["agg_zone_qos"] = write(con, f"""
-        WITH d AS (
-            SELECT q.*, s.gov_id, s.deleg_id FROM read_parquet('{paths.mart('qos_site_day')}') q
-            JOIN read_parquet('{paths.mart('dim_site')}') s USING (site_code)),
-        p AS (
-            SELECT *, 'day' AS period_type, strftime(date, '%Y-%m-%d') AS period FROM d
-            UNION ALL SELECT *, 'week', strftime(date, '%G-W%V') FROM d
-            UNION ALL SELECT *, 'month', strftime(date, '%Y-%m') FROM d),
-        site_p AS (
-            SELECT site_code, gov_id, deleg_id, period_type, period, avg(qos) AS qos,
-                   mode(probable_cause) AS cause, sum(incident_minutes) AS incident_minutes
-            FROM p GROUP BY ALL),
-        lv AS ({levels_sql('site_p')})
-        SELECT level, zone_id, period_type, period, count(*) AS sites, round(avg(qos), 1) AS mean_qos,
-               count_if(qos < 65) AS sites_below_65, round(count_if(qos < 65) / count(*), 4) AS share_sites_below_65,
-               mode(cause) FILTER (WHERE cause <> 'none') AS main_cause, sum(incident_minutes) AS incident_minutes
-        FROM lv GROUP BY ALL""", paths.mart("agg_zone_qos"))
-    print(con.execute(f"SELECT level, count(*) FROM read_parquet('{paths.mart('agg_zone_month')}') GROUP BY 1").fetchall())
-    print(con.execute(f"""SELECT month, customers, mean_partial, share_below_65_partial, mean_qos, churn_rate
-        FROM read_parquet('{paths.mart('agg_zone_month')}') WHERE level = 'national' AND product = 'all' ORDER BY month""").df().to_string())
-    return out
+    t0 = time.time()
+    M = paths.MARTS
+    con.execute(f"""
+      CREATE TEMP TABLE c AS
+      SELECT s.*, d.gov_id, d.gov_name, d.deleg_id, d.deleg_name, t.verdict
+      FROM '{M}/customer_scores.parquet' s
+      LEFT JOIN '{M}/dim_site.parquet' d USING (site_code)
+      LEFT JOIN '{M}/triage.parquet' t USING (msisdn)""")
+    metrics = f"""
+      count(*) AS customers,
+      count(*) FILTER (state = 'measured') AS measured,
+      count(*) FILTER (state = 'partial') AS partial,
+      count(*) FILTER (state = 'measured' AND global < {thr}) AS below_65,
+      count(*) FILTER (state = 'measured' AND global < {thr}) * 1.0 / nullif(count(*) FILTER (state = 'measured'), 0) AS share_below_65,
+      avg(global) FILTER (state = 'measured') AS mean_score,
+      count(qoe) AS qoe_measured,
+      count(*) FILTER (qoe < {thr}) AS qoe_below_65,
+      count(*) FILTER (qoe < {thr}) * 1.0 / nullif(count(qoe), 0) AS qoe_share_below_65,
+      avg(qoe) AS mean_qoe, avg(qos) AS mean_qos, avg(behaviour) AS mean_behaviour,
+      avg(qoe_data) AS mean_qoe_data, avg(qoe_video) AS mean_qoe_video, avg(qoe_voice) AS mean_qoe_voice, avg(qoe_access) AS mean_qoe_access,
+      count(*) FILTER (verdict = 'network') AS verdict_network, count(*) FILTER (verdict = 'device') AS verdict_device,
+      count(*) FILTER (verdict = 'customer_side') AS verdict_customer_side, count(*) FILTER (verdict = 'undetermined') AS verdict_undetermined,
+      count(*) FILTER (state = 'measured') * 1.0 / nullif(count(*) FILTER (in_bss = 1), 0) AS coverage"""
+    levels = {
+        "national": ("'TN'", "'Tunisia'", "NULL", "TRUE"),
+        "governorate": ("gov_id", "any_value(gov_name)", "'TN'", "gov_id IS NOT NULL"),
+        "delegation": ("deleg_id", "any_value(deleg_name)", "any_value(gov_id)", "deleg_id IS NOT NULL"),
+        "site": ("site_code", "site_code", "any_value(deleg_id)", "site_code IS NOT NULL"),
+    }
+    parts = []
+    for level, (zid, name, parent, cond) in levels.items():
+        for prod_expr, grp in (("product", ", product"), ("'all'", "")):
+            parts.append(f"""SELECT '{level}' AS level, {zid} AS zone_id, {name} AS zone_name, {parent} AS parent_id,
+                                    {prod_expr} AS product, {metrics}
+                             FROM c WHERE {cond} AND product IS NOT NULL GROUP BY {zid}{grp}""")
+    out = paths.mart("agg_zone")
+    con.execute(f"COPY (SELECT a.*, {BUCKET} AS bucket FROM ({' UNION ALL '.join(parts)}) a) TO '{out}' (FORMAT parquet, COMPRESSION zstd)")
+    res = con.execute(f"SELECT level, product, count(*), sum(measured), round(100 * sum(below_65) / sum(measured), 2) FROM '{out}' GROUP BY 1, 2 ORDER BY 1, 2").fetchall()
+    buckets = con.execute(f"SELECT level, bucket, count(*) FROM '{out}' WHERE product = 'all' GROUP BY 1, 2 ORDER BY 1, 3 DESC").fetchall()
+    worst = con.execute(f"""SELECT zone_name, measured, round(100 * share_below_65, 1), round(100 * qoe_share_below_65, 1), round(mean_qos, 1)
+                            FROM '{out}' WHERE level = 'governorate' AND product = 'all' ORDER BY share_below_65 DESC LIMIT 6""").fetchall()
+    # check: the national row must equal a direct count on customer_scores
+    direct = con.execute(f"SELECT count(*) FILTER (state = 'measured'), count(*) FILTER (state = 'measured' AND global < {thr}) FROM '{M}/customer_scores.parquet' WHERE product IS NOT NULL").fetchone()
+    agg = con.execute(f"SELECT measured, below_65 FROM '{out}' WHERE level = 'national' AND product = 'all'").fetchone()
+    assert tuple(direct) == tuple(agg), (direct, agg)
+    write_log("agg_zone", {"levels": res, "buckets": buckets, "worst_governorates": worst, "seconds": round(time.time() - t0, 1)})
+    print("level, product, zones, measured, % below 65"); [print("  ", r) for r in res]
+    print("buckets (all products):", buckets)
+    print("worst governorates (name, measured, % global<65, % QoE<65, QoS):", worst)
 
 
 if __name__ == "__main__":

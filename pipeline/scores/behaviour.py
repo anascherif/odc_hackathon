@@ -1,120 +1,102 @@
-"""D10 · Behaviour score per customer and month (plan Part F3), value and value segment.
+"""D10. Behaviour score per customer and month (plan Part F3), from BSS and contacts.
 
-100 = an active, stable customer who keeps buying and does not need to call. For month t,
-"last 3" is t-2..t and "previous 3" is t-5..t-3 of the same customer. A component with
-no evidence is left out and the weights are renormalised over the others.
+    python -m pipeline.scores.behaviour
 
-Option repurchase is scored only for customers who bought an option in the previous
-3 months (otherwise a customer who never buys options would be penalised).
-
-New customers (lifetime ≤ 3) have no own baseline: their trend components are left out
-and ``is_new`` is set (plan idea 9 compares them with cohorts; that is a later stage).
-The behaviour score is not a churn feature (plan F3).
+100 = an active, stable customer who keeps buying and does not need to call.
+Each component is classed good (100), degraded (50) or bad (0). A component that cannot be
+measured (for example no baseline yet) gives its weight to the others.
 """
-
 from __future__ import annotations
 
+import time
+
 from pipeline.common import paths
-from pipeline.common.config import band_sql, thresholds
-from pipeline.common.db import connect, step, write
+from pipeline.common.config import thresholds
+from pipeline.common.db import connect, write_log
 
 
-def main() -> dict[str, int]:
+def cls(expr: str, good: float, degraded: float, higher: bool = True) -> str:
+    if higher:
+        return f"CASE WHEN {expr} IS NULL THEN NULL WHEN {expr} >= {good} THEN 100.0 WHEN {expr} >= {degraded} THEN 50.0 ELSE 0.0 END"
+    return f"CASE WHEN {expr} IS NULL THEN NULL WHEN {expr} <= {good} THEN 100.0 WHEN {expr} <= {degraded} THEN 50.0 ELSE 0.0 END"
+
+
+def weighted(weights: dict[str, float]) -> str:
+    num = " + ".join(f"coalesce(b_{k} * {w}, 0)" for k, w in weights.items())
+    den = " + ".join(f"(CASE WHEN b_{k} IS NOT NULL THEN {w} ELSE 0 END)" for k, w in weights.items())
+    return f"({num}) / nullif({den}, 0)"
+
+
+def main() -> None:
+    B = thresholds()["behaviour"]
+    tr, sos = B["trend_ratio"], B["sos_share"]
     con = connect()
-    cfg = thresholds()["behaviour"]
-    tr, sos = cfg["trend_ratio"], cfg["sos_share"]
-    wm, wx = cfg["mobile_weights"], cfg["maxbox_weights"]
-    new_max = cfg["new_customer_max_lifetime"]["value"]
-
-    def ratio(col: str) -> str:
-        return f"CASE WHEN prev_{col} > 0 THEN last_{col} / prev_{col} END"
-
-    def count_band(expr: str, good: int, degraded: int) -> str:
-        return f"CASE WHEN ({expr}) >= {good} THEN 1.0 WHEN ({expr}) >= {degraded} THEN 0.5 ELSE 0.0 END"
-
-    out = {}
-    with step("marts/behaviour_month"):
-        out["behaviour_month"] = write(con, f"""
-        WITH b AS (
-            SELECT msisdn, product, type_offre, month, life_time,
-                   (month // 100) * 12 + (month % 100) AS mi,
-                   (flag_30 = 1 AND contract_status = 'a')::INT AS active_m,
-                   (contract_status = 'a' AND flag_facturation = 1 AND coalesce(churn_max, 0) = 0)::INT AS billing_m,
-                   coalesce(total_usage_data, 0) AS data, coalesce(usage_voix, 0) AS voice,
-                   CASE WHEN type_offre = 'PREPAYE' THEN coalesce(total_recharge, 0) ELSE coalesce(revenu_total, 0) END AS topup,
-                   coalesce(montant_achat_sos_data, 0) + coalesce(montant_achat_sos_voix, 0) + coalesce(montant_achat_sos_2en1, 0) AS sos,
-                   coalesce(total_recharge, 0) AS recharge,
-                   (coalesce(total_option, 0) > 0)::INT AS option_m
-            FROM read_parquet('{paths.slim('bss_month')}')),
-        flags AS (
-            SELECT msisdn, (CAST(left(month, 4) AS INT)) * 12 + CAST(right(month, 2) AS INT) AS mi,
-                   contacts, multi_complainer OR unresolved AS hard
-            FROM read_parquet('{paths.mart('complaint_flags')}')),
-        w AS (
-            SELECT b.*,
-              sum(active_m) OVER w3 AS active3, sum(billing_m) OVER w3 AS billing3, sum(option_m) OVER w3 AS option3,
-              sum(option_m) OVER p3 AS option_prev3,
-              sum(data) OVER w3 AS last_data, sum(data) OVER p3 AS prev_data,
-              sum(voice) OVER w3 AS last_voice, sum(voice) OVER p3 AS prev_voice,
-              sum(topup) OVER w3 AS last_topup, sum(topup) OVER p3 AS prev_topup,
-              sum(sos) OVER w3 AS sos3, sum(recharge) OVER w3 AS recharge3,
-              count(*) OVER p3 AS prev_months
-            FROM b
-            WINDOW w3 AS (PARTITION BY msisdn ORDER BY mi RANGE BETWEEN 2 PRECEDING AND CURRENT ROW),
-                   p3 AS (PARTITION BY msisdn ORDER BY mi RANGE BETWEEN 5 PRECEDING AND 3 PRECEDING)),
-        c AS (
-            SELECT w.*,
-              (SELECT coalesce(sum(f.contacts), 0) FROM flags f WHERE f.msisdn = w.msisdn AND f.mi BETWEEN w.mi - 2 AND w.mi) AS contacts3,
-              (SELECT coalesce(bool_or(f.hard), false) FROM flags f WHERE f.msisdn = w.msisdn AND f.mi BETWEEN w.mi - 2 AND w.mi) AS hard3
-            FROM w),
-        notes AS (
-            SELECT msisdn, product, month, life_time, life_time <= {new_max} AS is_new,
-              active3, contacts3, hard3,
-              {count_band('active3', 3, 2)} AS n_activity,
-              {count_band('billing3', 3, 2)} AS n_activity_billing,
-              CASE WHEN life_time <= {new_max} OR prev_months = 0 THEN NULL ELSE
-                {band_sql(f"CASE WHEN product = 'maxbox' THEN {ratio('data')} ELSE (coalesce({ratio('data')}, {ratio('voice')}) + coalesce({ratio('voice')}, {ratio('data')})) / 2 END", tr)} END AS n_usage_trend,
-              CASE WHEN life_time <= {new_max} OR prev_months = 0 THEN NULL ELSE {band_sql(ratio('topup'), tr)} END AS n_topup_trend,
-              CASE WHEN recharge3 > 0 THEN {band_sql('sos3 / recharge3', sos)} WHEN sos3 > 0 THEN 0.0 END AS n_sos,
-              -- repurchase is measured only for customers who bought options in the previous 3 months
-              CASE WHEN coalesce(option_prev3, 0) > 0 THEN {count_band('option3', 2, 1)} END AS n_option,
-              CASE WHEN hard3 THEN 0.0 WHEN contacts3 > 0 THEN 0.5 ELSE 1.0 END AS n_complaint
-            FROM c)
-        SELECT *,
-          round(100 * CASE WHEN product = 'maxbox' THEN
-              (coalesce({wx['activity_billing']} * n_activity_billing, 0) + coalesce({wx['usage_trend']} * n_usage_trend, 0) + coalesce({wx['complaint_pressure']} * n_complaint, 0))
-              / nullif(({wx['activity_billing']} * (n_activity_billing IS NOT NULL)::INT + {wx['usage_trend']} * (n_usage_trend IS NOT NULL)::INT + {wx['complaint_pressure']} * (n_complaint IS NOT NULL)::INT), 0)
-            ELSE
-              (coalesce({wm['activity']} * n_activity, 0) + coalesce({wm['usage_trend']} * n_usage_trend, 0) + coalesce({wm['topup_trend']} * n_topup_trend, 0)
-               + coalesce({wm['sos_dependence']} * n_sos, 0) + coalesce({wm['option_repurchase']} * n_option, 0) + coalesce({wm['complaint_pressure']} * n_complaint, 0))
-              / nullif(({wm['activity']} * (n_activity IS NOT NULL)::INT + {wm['usage_trend']} * (n_usage_trend IS NOT NULL)::INT + {wm['topup_trend']} * (n_topup_trend IS NOT NULL)::INT
-               + {wm['sos_dependence']} * (n_sos IS NOT NULL)::INT + {wm['option_repurchase']} * (n_option IS NOT NULL)::INT + {wm['complaint_pressure']} * (n_complaint IS NOT NULL)::INT), 0)
-          END, 1) AS behaviour
-        FROM notes""", paths.mart("behaviour_month"))
-
-    prices = thresholds()["maxbox_monthly_price_tnd"]
-    price_case = " ".join(f"WHEN '{k}' THEN {v['value']}" for k, v in prices.items() if k != "default")
-    with step("marts/customer_value"):
-        out["customer_value"] = write(con, f"""
-        WITH b AS (SELECT * FROM read_parquet('{paths.slim('bss_month')}')),
-        mob AS (
-            SELECT msisdn, avg(revenu_total) AS value_month FROM (
-                SELECT msisdn, revenu_total, row_number() OVER (PARTITION BY msisdn ORDER BY month DESC) AS r
-                FROM b WHERE product = 'mobile' AND contract_status = 'a') WHERE r <= 3 GROUP BY 1),
-        last AS (SELECT * FROM b QUALIFY row_number() OVER (PARTITION BY msisdn ORDER BY month DESC) = 1),
-        v AS (
-            SELECT l.msisdn, l.product,
-                   CASE WHEN l.product = 'maxbox' THEN CASE l.offer_name {price_case} ELSE {prices['default']['value']} END
-                        ELSE coalesce(m.value_month, 0) END AS value_month,
-                   CASE WHEN l.product = 'maxbox' THEN 'offer_price_assumption' ELSE 'revenu_total_last3_active' END AS value_source
-            FROM last l LEFT JOIN mob m USING (msisdn))
-        SELECT *, CASE ntile(3) OVER (PARTITION BY product ORDER BY value_month, msisdn) WHEN 1 THEN 'low' WHEN 2 THEN 'medium' ELSE 'high' END AS value_segment
-        FROM v""", paths.mart("customer_value"))
-
-    print(con.execute(f"""SELECT product, month, count(*) n, round(avg(behaviour),1) mean, round(quantile_cont(behaviour, 0.1),1) p10,
-        count_if(behaviour < 65) / count(*) AS share_below_65 FROM read_parquet('{paths.mart('behaviour_month')}')
-        WHERE month >= 202609 GROUP BY ALL ORDER BY 1, 2""").df().to_string())
-    return out
+    t0 = time.time()
+    w = "PARTITION BY msisdn ORDER BY mi"
+    last3 = lambda c: f"avg({c}) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW)"
+    prev3 = lambda c: f"avg({c}) OVER ({w} RANGE BETWEEN 5 PRECEDING AND 3 PRECEDING)"
+    sum3 = lambda c: f"sum({c}) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW)"
+    con.execute(f"""
+      CREATE TEMP TABLE cm AS
+      SELECT msisdn, year(creation_date) * 12 + month(creation_date) AS mi, count(*) AS n
+      FROM '{paths.SLIM}/complaints_meta.parquet' WHERE creation_date IS NOT NULL GROUP BY 1, 2""")
+    con.execute(f"""
+      CREATE TEMP TABLE b AS
+      SELECT b.msisdn, b.month, (b.month // 100) * 12 + b.month % 100 AS mi, b.ligne_pdt, b.type_offre,
+             TRY_CAST(b.flag_30 AS DOUBLE) AS f30, TRY_CAST(b.flag_facturation AS DOUBLE) AS ff, b.contract_status AS cs,
+             CASE WHEN b.ligne_pdt = 'Mobile' THEN b.churn_mobile ELSE b.churn_max END AS churn,
+             TRY_CAST(b.total_usage_data AS DOUBLE) AS du, TRY_CAST(b.usage_voix AS DOUBLE) AS uv,
+             TRY_CAST(b.total_recharge AS DOUBLE) AS rc, TRY_CAST(b.revenu_total AS DOUBLE) AS rev,
+             TRY_CAST(b.total_option AS DOUBLE) AS opt,
+             coalesce(TRY_CAST(b.montant_achat_sos_data AS DOUBLE), 0) + coalesce(TRY_CAST(b.montant_achat_sos_voix AS DOUBLE), 0)
+               + coalesce(TRY_CAST(b.montant_achat_sos_2en1 AS DOUBLE), 0) AS sos,
+             coalesce(cm.n, 0) AS contacts
+      FROM '{paths.SLIM}/bss_month.parquet' b
+      LEFT JOIN cm ON cm.msisdn = b.msisdn AND cm.mi = (b.month // 100) * 12 + b.month % 100""")
+    con.execute(f"""
+      CREATE TEMP TABLE x AS
+      SELECT *,
+        {sum3("(CASE WHEN ligne_pdt = 'Mobile' THEN (f30 = 1 AND cs = 'a') ELSE (cs = 'a' AND ff = 1 AND churn = 0) END)::INT")} AS active_3,
+        count(*) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS months_3,
+        {last3('du')} / nullif({prev3('du')}, 0) AS r_data, {last3('uv')} / nullif({prev3('uv')}, 0) AS r_voice,
+        {last3("CASE WHEN type_offre = 'PREPAYE' THEN rc ELSE rev END")} / nullif({prev3("CASE WHEN type_offre = 'PREPAYE' THEN rc ELSE rev END")}, 0) AS r_money,
+        {sum3('sos')} AS sos_3, {sum3('rc')} AS rc_3, {sum3('(opt > 0)::INT')} AS option_months_3,
+        sum((opt > 0)::INT) OVER ({w} RANGE BETWEEN 5 PRECEDING AND CURRENT ROW) AS option_months_6,
+        {sum3('contacts')} AS contacts_3, max(contacts) OVER ({w} RANGE BETWEEN 2 PRECEDING AND CURRENT ROW) AS contacts_max_month,
+        {sum3('(contacts > 0)::INT')} AS contact_months_3,
+        -- break: usage or top-up falls under half of the trailing 3-month median and stays there the next month
+        (du < 0.5 * median(du) OVER ({w} RANGE BETWEEN 3 PRECEDING AND 1 PRECEDING)
+           AND max(du) OVER ({w} RANGE BETWEEN 1 FOLLOWING AND 1 FOLLOWING) < 0.5 * median(du) OVER ({w} RANGE BETWEEN 3 PRECEDING AND 1 PRECEDING))::INT AS break_data
+      FROM b""")
+    mob, mbx = B["mobile_weights"], B["maxbox_weights"]
+    out = paths.mart("behaviour_month")
+    con.execute(f"""
+      COPY (
+        WITH c AS (
+          SELECT msisdn, month, mi, ligne_pdt, months_3,
+            CASE WHEN active_3 >= 3 THEN 100.0 WHEN active_3 = 2 THEN 50.0 ELSE 0.0 END AS b_activity,
+            {cls("CASE WHEN ligne_pdt = 'Mobile' THEN (coalesce(r_data, r_voice) + coalesce(r_voice, r_data)) / 2 ELSE r_data END", tr['good'], tr['degraded'])} AS b_usage,
+            CASE WHEN ligne_pdt = 'Mobile' THEN {cls('r_money', tr['good'], tr['degraded'])} END AS b_recharge,
+            CASE WHEN ligne_pdt = 'Mobile' AND rc_3 > 0 THEN {cls('sos_3 / rc_3', sos['good'], sos['degraded'], False)} END AS b_sos,
+            -- option repurchase is judged only for customers who bought an option in the last 6 months
+            CASE WHEN ligne_pdt = 'Mobile' AND option_months_6 > 0 THEN (CASE WHEN option_months_3 >= 2 THEN 100.0 WHEN option_months_3 = 1 THEN 50.0 ELSE 0.0 END) END AS b_options,
+            CASE WHEN contacts_3 = 0 THEN 100.0
+                 WHEN contacts_max_month >= {B['multi_complainer_contacts']} OR contact_months_3 >= 2 THEN 0.0 ELSE 50.0 END AS b_complaints,
+            (contacts_max_month >= {B['multi_complainer_contacts']})::INT AS multi_complainer,
+            (contact_months_3 >= 2)::INT AS repeat_months, break_data, contacts_3
+          FROM x
+        )
+        SELECT c.*, CASE WHEN ligne_pdt = 'Mobile' THEN {weighted(mob)} ELSE {weighted(mbx)} END AS behaviour
+        FROM c
+      ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)""")
+    res = con.execute(f"""SELECT ligne_pdt, count(*), round(avg(behaviour), 1), round(median(behaviour), 1),
+                                 round(100 * avg((behaviour < 65)::INT), 1), round(avg(b_activity), 1), round(avg(b_usage), 1),
+                                 round(avg(b_recharge), 1), round(avg(b_sos), 1), round(avg(b_options), 1), round(avg(b_complaints), 1)
+                          FROM '{out}' WHERE month = 202611 GROUP BY 1 ORDER BY 1""").fetchall()
+    write_log("behaviour", {"november": res, "seconds": round(time.time() - t0, 1)})
+    print("November: line, customers, mean, median, % under 65, activity, usage, recharge, sos, options, complaints")
+    for r in res:
+        print("  ", r)
 
 
 if __name__ == "__main__":

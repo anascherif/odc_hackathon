@@ -1,0 +1,193 @@
+# T3 · VARIANT F5 = F3 (hub: 0.2997) with the weight of the six timing parameters multiplied by 0.6.
+neutral_score: 50
+min_evidence:
+  sessions: 5
+  calls: 3
+shrink_attempts: 20
+like_for_like:
+  data_volume_bands: 10
+  call_bands: 4
+parameters:
+  outgoing_calls_user_side:
+    label: Outgoing calls that fail on the customer's side
+    column: call_mo_userfail_rate
+    evidence: calls
+    weight: 22
+    source: quantile
+    why: The call is refused or abandoned before it connects (no credit, barred line, handset). The customer cannot call out.
+    position: true
+    higher_is_better: false
+  outgoing_calls_network_side:
+    label: Outgoing calls that fail in the network
+    column: call_mo_netfail_rate
+    evidence: calls
+    weight: 18
+    source: quantile
+    why: The network did not set the call up.
+    position: true
+    higher_is_better: false
+  hours_that_deliver:
+    label: Connected hours that deliver something
+    column: empty_hour_share
+    evidence: sessions
+    weight: 13
+    source: quantile
+    why: The line is up, the customer tries, and for a whole hour nothing useful arrives.
+    position: true
+    higher_is_better: false
+  session_delivery:
+    label: Data sessions that deliver something
+    column: tiny_share
+    evidence: sessions
+    weight: 10
+    source: quantile
+    why: A session that opens and brings back almost nothing is a page or an app that did not load.
+    position: true
+    higher_is_better: false
+  download_answered:
+    label: Requests that get an answer
+    column: ul_heavier_share
+    evidence: sessions
+    weight: 10
+    source: quantile
+    why: Sending more than is received means the request left and the content did not come back.
+    position: true
+    higher_is_better: false
+  session_duration:
+    label: Sessions that last
+    column: session_secs_med
+    evidence: sessions
+    weight: 3
+    source: quantile
+    why: Very short sessions are sessions that were cut or gave up.
+    position: true
+    higher_is_better: true
+  cell_stability:
+    label: Staying on the same cells
+    column: cells_per_day
+    evidence: sessions
+    weight: 3
+    source: quantile
+    why: A line that keeps changing cell is at the edge of coverage.
+    position: true
+    higher_is_better: false
+  packet_loss:
+    label: Packet loss
+    column: loss_mean
+    evidence: sessions
+    weight: 5
+    source: quantile
+    why: Lost packets are what the customer feels as freezes and reloads.
+    position: true
+    higher_is_better: false
+  volume_per_connected_hour:
+    label: Volume delivered per connected hour
+    column: dl_kb_per_hour_med
+    evidence: sessions
+    weight: 10
+    source: quantile
+    why: When the line is up, how much actually flows in an hour. Low means the line is connected and little comes through.
+    position: true
+    higher_is_better: true
+  days_between_first_and_last:
+    label: Days seen between the first and the last day
+    column: span_day_share
+    evidence: sessions
+    weight: 28
+    source: quantile
+    why: 'USAGE PATTERN, direction from the hub: a line present every single day between its first and last day scores lower.'
+    position: true
+    higher_is_better: false
+  hours_seen_per_day:
+    label: Hours seen per day
+    column: hours_per_day_share
+    evidence: sessions
+    weight: 14
+    source: quantile
+    why: 'USAGE PATTERN, direction from the hub: at equal traffic, a line seen more hours a day scores lower.'
+    position: true
+    higher_is_better: false
+    products:
+    - mobile
+  share_of_days_seen:
+    label: Share of the window's days seen
+    column: data_day_share
+    evidence: sessions
+    weight: 14
+    source: quantile
+    why: 'USAGE PATTERN, direction from the hub: at equal traffic, a line seen on more days scores lower.'
+    position: true
+    higher_is_better: false
+    products:
+    - mobile
+  calls_released_by_network_platform:
+    label: Calls ended by the network platform
+    column: call_network_release_share
+    evidence: calls
+    weight: 26
+    source: quantile
+    why: 'USAGE PATTERN, direction from the hub: a line whose calls are ended by the charging platform is a line in normal paid use.'
+    position: true
+    higher_is_better: true
+  outgoing_calls_in_november:
+    label: Share of outgoing calls made in November
+    column: nov_mo_share
+    evidence: calls
+    weight: 18
+    source: reasoning on the churn definition
+    why: A line inactive in November made its outgoing calls in December.
+    good: 0.25
+    bad: 0.0
+  calls_in_november:
+    label: Share of calls in November
+    column: nov_call_share
+    evidence: calls
+    weight: 12
+    source: reasoning on the churn definition
+    why: A line inactive in November has its calls in December.
+    good: 0.25
+    bad: 0.0
+  first_outgoing_call_day:
+    label: Day of the first outgoing call
+    column: first_mo_day_idx
+    evidence: calls
+    weight: 9
+    source: reasoning on the churn definition
+    why: The later the first outgoing call in the window, the longer the line was not in use.
+    good: 3
+    bad: 15
+  sessions_in_november:
+    label: Share of data sessions in November
+    column: nov_session_share
+    evidence: sessions
+    weight: 15
+    source: reasoning on the churn definition
+    why: A line inactive in November has its data sessions in December.
+    products:
+    - mobile
+    good: 0.1
+    bad: 0.0
+  first_data_day:
+    label: First day with data
+    column: first_data_day_idx
+    evidence: sessions
+    weight: 18
+    source: reasoning on the churn definition
+    why: A line or box that appears late in the window was off at its start.
+    good:
+      mobile: 3
+      maxbox: 0
+    bad:
+      mobile: 12
+      maxbox: 2
+  box_days_seen:
+    label: Days the box was seen
+    column: data_day_share
+    evidence: sessions
+    weight: 8
+    source: reasoning on the churn definition
+    why: 'A box is always on: missing days are days without service.'
+    products:
+    - maxbox
+    good: 1.0
+    bad: 0.43

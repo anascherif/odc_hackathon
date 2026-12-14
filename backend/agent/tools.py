@@ -61,7 +61,7 @@ def explain_score(customer: str) -> dict:
     if not c:
         return {"error": f"customer '{customer}' not found"}
     keep = {k: c[k] for k in ("customer", "product", "offer", "site", "governorate", "state", "global_score", "grid_label", "parts",
-                              "qoe_by_usage", "qoe_data_dimensions", "behaviour_components", "contacts_last_3_months")}
+                              "qoe_by_usage", "qoe_data_dimensions", "behaviour_components", "contacts_last_3_months", "promise_gap")}
     p = c["parts"]
     if c["state"] == "measured":
         low = min(("behaviour", "qos", "qoe"), key=lambda k: p[k]["score"])

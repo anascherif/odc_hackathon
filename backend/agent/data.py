@@ -129,10 +129,10 @@ FEATURE_LABELS = {
 
 def customer(ref: str) -> dict | None:
     ref = ref.strip().upper()
-    m = re.fullmatch(r"C-?(\d{1,6})", ref)
+    m = re.fullmatch(r"([CM])-?(\d{1,6})", ref)      # C- real customers, M- mock customers
     if not m:
         return None
-    ref = f"C-{int(m.group(1)):06d}"
+    ref = f"{m.group(1)}-{int(m.group(2)):06d}"
     c = rows(f"""SELECT s.*, ch.churn_p, ch.at_risk, ch.churn_reasons, ch.churn_rank_pct, p.priority_tnd, p.value_month_tnd, p.value_is_assumed,
                         tr.verdict, tr.peer_qoe, tr.peers, tr.residual, tr.device_brand, tr.device_model, tr.device_effect, tr.device_flagged,
                         d.gov_name, d.deleg_name
@@ -144,7 +144,10 @@ def customer(ref: str) -> dict | None:
         return None
     c = c[0]
     reasons = json.loads(c["churn_reasons"]) if c.get("churn_reasons") else []
-    reasons = [{"factor": FEATURE_LABELS.get(r["feature"], r["feature"].replace("_", " ")), "value": r["value"], "feature": r["feature"]} for r in reasons]
+    # "the line is active" or "the box is billed" only says the customer CAN churn; it is not a reason to show
+    gating = {"flag_30", "flag_facturation", "at_risk", "cs_active", "flag_30_lag1", "flag_fact_lag1"}
+    reasons = [{"factor": FEATURE_LABELS.get(r["feature"], r["feature"].replace("_", " ")), "value": r["value"], "feature": r["feature"]}
+               for r in reasons if r["feature"] not in gating][:3]
     return {
         "customer": ref, "product": c["product"], "offer": c["offer_name"], "lifetime_months": r1(c["life_time"], 0),
         "site": c["site_code"], "governorate": c["gov_name"], "delegation": c["deleg_name"],
@@ -157,6 +160,10 @@ def customer(ref: str) -> dict | None:
         "behaviour_components": {"activity": r1(c["b_activity"]), "usage_trend": r1(c["b_usage"]), "top_up_trend": r1(c["b_recharge"]),
                                  "sos_credit": r1(c["b_sos"]), "options": r1(c["b_options"]), "complaints": r1(c["b_complaints"])},
         "contacts_last_3_months": c["contacts_3"],
+        "promise_gap": None if c.get("promise_gap") is None else {
+            "received_vs_reference_pct": r1(100 * c["promise_gap"], 0), "received_median_mbps": r1(c["received_median_kbps"] / 1000, 1),
+            "reference_mbps": r1(c["reference_kbps"] / 1000, 1),
+            "reference_meaning": "what customers on the same offer (Maxbox) or technology (mobile) typically receive; the lot has no sold speed per customer"},
         "triage": None if c["verdict"] is None else {
             "probable_verdict": c["verdict"], "own_qoe": r1(c["qoe"]), "same_cell_peers_qoe": r1(c["peer_qoe"]),
             "peers": r1(c["peers"], 0), "gap_to_peers": r1(c["residual"]), "device": f"{c['device_brand']} {c['device_model']}",
