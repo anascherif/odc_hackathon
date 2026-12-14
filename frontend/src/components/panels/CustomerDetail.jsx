@@ -151,7 +151,7 @@ function Cards({ c, segments }) {
         customer={c.customer_ref} who={v.owner === '—' ? 'Nobody yet' : v.owner} when="Probable, not proven" right={c.action || 'No action proposed'} />}
       <Card title={`${money(p.p_tnd)} TND at risk`} text={`${money(p.value_12m)} TND a year × ${isNum(c.churn_p) ? Math.round(c.churn_p * 100) : '—'} % chance to leave × (1 + gravity ${p.gravity}).`}
         when={c.value_is_assumed ? 'Assumed price' : 'Over 12 months'} right={`Churn risk ${isNum(c.churn_p) ? Math.round(c.churn_p * 100) : '—'} %`} />
-      {nc && (nc.likely || isNum(nc.technical_risk)) && <Card title={nc.likely ? `Likely next contact: ${(FAMILY[nc.likely] || nc.likely).toLowerCase()}` : 'No contact on record'}
+      {nc && (nc.likely || isNum(nc.technical_risk)) && <Card title={nc.likely ? `Likely reason for the next contact: ${(FAMILY[nc.likely] || nc.likely).toLowerCase()}` : 'No contact on record'}
         text={[
           nc.past.length ? `Past contacts: ${nc.past.map((x) => `${x.n} ${(FAMILY[x.family] || x.family).toLowerCase()}${x.predicted ? ` (${x.predicted} predicted by T2)` : ''}`).join(', ')}.` : 'No classified contact yet.',
           isNum(nc.technical_risk) ? `Customers in segment ${String(nc.segment).slice(0, 2)} have a ${pct(nc.technical_risk)} chance of a technical contact next month.` : '',
