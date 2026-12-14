@@ -446,6 +446,17 @@ public score, which for T3 is currently a probe and not a formula.
   So SmartCare adds +0.036 against true churn, the joint model and the weighted mix are equal, and the best signature
   weight is between 0.5 and 1. Caveat: in the rehearsal SmartCare is seen one to two months after the churn month, in the
   real task during and just after it. Files `t3_joint` (the joint model alone) and `t3_h32` (H30 plus the joint model).
+- **MEASURED on the hub** The joint model alone (`t3_joint`): 0.6742, above every hand-built file before H29 and with no
+  constant chosen on the hub. H30 plus the joint model as one more term (`t3_h32`): 0.6948, best so far. H32 is in effect
+  0.68 x H30 + 0.21 x joint model.
+- **PROVEN OFFLINE** Joint model, second version: (a) every customer is scored, also one month later, only by models that
+  never saw that customer (the rehearsal customers and the scored customers are the same people, with the same SmartCare
+  records); this cannot be measured on the rehearsal, it removes a known flaw; (b) counts of customer-service contacts
+  during the month in question as inputs: rehearsal 0.6322 to 0.6390, Maxbox 0.417 to 0.468, mobile unchanged.
+  Caution on (b): hand-built contact terms raised the rehearsal before and not the hub.
+- **PROVEN OFFLINE** Averaging the joint model with the weighted mix (the rehearsal stand-in for the formula):
+  0.25 / 0.50 / 0.75 of joint model give 0.6421 / 0.6464 / 0.6451, against 0.6390 and 0.6320 for each alone.
+  Flat top around one half. Files `t3_avg50` and `t3_avg35` (0.50 and 0.35 of `t3_joint2`, the rest H30).
 - **MEASURED on the hub** T1 blend of the two team models (rank average): 0.6542, first.
 - **FACT** Structure matches ETSI TR 103 559 (success ratios carry half of a service's score, timing and quality
   the rest). Used as the outside justification for putting completion first.
