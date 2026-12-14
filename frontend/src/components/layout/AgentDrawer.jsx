@@ -242,12 +242,12 @@ export default function AgentDrawer() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <AskOrb busy={busy} onClick={() => setOpen((o) => !o)} />
+      <AskOrb busy={busy} open={open} onClick={() => setOpen((o) => !o)} />
       <motion.div className={`nv-agent${open ? ' open' : ''}`} role="dialog" aria-label="Ask NetVision" aria-hidden={!open} inert={!open}
         initial={false} animate={open ? 'open' : 'closed'}
         variants={{
-          open: { opacity: 1, scale: 1, y: 0, visibility: 'visible', transition: { type: 'spring', stiffness: 380, damping: 32, mass: 0.8 } },
-          closed: { opacity: 0, scale: 0.9, y: 18, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] }, transitionEnd: { visibility: 'hidden' } },
+          open: { opacity: 1, scale: 1, x: 0, visibility: 'visible', transition: { type: 'spring', stiffness: 380, damping: 32, mass: 0.8 } },
+          closed: { opacity: 0, scale: 0.96, x: 24, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] }, transitionEnd: { visibility: 'hidden' } },
         }}>
         <header>
           <motion.span className={`nv-agent-mark${busy ? ' busy' : ''}`} aria-hidden="true" initial="rest" animate="rest" whileHover="hover" whileTap="tap"><SparkIcon busy={busy} size={20} /></motion.span>
