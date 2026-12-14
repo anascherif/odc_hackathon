@@ -125,10 +125,16 @@ def main() -> None:
              avg(coverage) AS site_coverage, sum(incident_min) AS site_incident_min, sum(incidents) AS site_incidents,
              avg((qos < 65)::INT) AS site_bad_day_share
       FROM '{paths.mart("qos_site_day")}' WHERE date >= DATE '2026-11-01' GROUP BY 1""")
+    # BSS state of the customer in October (the last month we have), for the variants that use it
+    BSS = ["at_risk", "flag_30", "flag_facturation", "churn_now", "cs_suspended", "outgoing_contacts", "incoming_messages", "total_recharge_ratio3",
+           "ms_active", "active_months_3", "churn_events_so_far", "total_in", "data_vs_max6", "total_usage_data", "churn_lag1", "churn_lag2",
+           "n_contacts_3", "pdv_churn_rate_others_6", "months_since_churn", "flag_fact_lag2", "usage_voix", "total_recharge"]
+    bss_sel = ", ".join(f"f.{c} AS bss_{c}" for c in BSS)
+    con.execute(f"CREATE TEMP TABLE bs AS SELECT f.msisdn, {bss_sel} FROM '{paths.FEATURES}/features_customer_month.parquet' f WHERE f.as_of = 202610")
     out = paths.FEATURES / "qoe_params.parquet"
     con.execute(f"""
       COPY (
-        SELECT c.msisdn, c.product, h.home_site, d.* EXCLUDE (msisdn), v.* EXCLUDE (msisdn), s.* EXCLUDE (site_code), hh.* EXCLUDE (msisdn),
+        SELECT c.msisdn, c.product, h.home_site, d.* EXCLUDE (msisdn), v.* EXCLUDE (msisdn), s.* EXCLUDE (site_code), hh.* EXCLUDE (msisdn), bs.* EXCLUDE (msisdn),
                d.data_days / w.window_days AS data_day_share, d.data_hours / (24.0 * d.data_days) AS hours_per_day_share,
                d.data_days / d.data_span_days AS span_day_share, d.cells / d.data_days AS cells_per_day,
                v.call_days / 28.0 AS call_day_share,
@@ -136,7 +142,7 @@ def main() -> None:
                date_diff('day', d.last_data_day, DATE '2026-12-10') AS days_since_last_data,
                d.dl_kb / nullif(d.data_days, 0) AS dl_kb_per_day, d.sessions / nullif(d.data_days, 0) AS sessions_per_day,
                v.call_days_nov / 19.0 AS call_day_share_nov, v.calls / nullif(v.call_days, 0) AS calls_per_day
-        FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn) LEFT JOIN hh USING (msisdn) LEFT JOIN win w USING (product)
+        FROM {cust} c LEFT JOIN d USING (msisdn) LEFT JOIN v USING (msisdn) LEFT JOIN hh USING (msisdn) LEFT JOIN bs USING (msisdn) LEFT JOIN win w USING (product)
         LEFT JOIN home h USING (msisdn) LEFT JOIN s ON s.site_code = h.home_site
       ) TO '{out}' (FORMAT parquet, COMPRESSION zstd)""")
     cov = con.execute(f"""SELECT product, count(*), avg((sessions IS NOT NULL)::INT), avg((calls IS NOT NULL)::INT),
