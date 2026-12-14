@@ -122,6 +122,18 @@ def load_context(crowd: bool = False, same_month: bool = False, next_month: bool
             count(*) OVER (PARTITION BY msisdn, (es // 86400)) AS contacts_same_day
           FROM a""").df()
         df = df.merge(after, on="contact_id", how="left")
+        if max_mode == 2:
+            # second round: the contract's path around the contact as one value, and month-to-month changes
+            st = lambda tag: np.where(df[f"{tag}_in_bss"] != 1, 9, np.where(df[f"{tag}_cs_active"] == 1, 0, np.where(df[f"{tag}_cs_suspended"] == 1, 1, 2)))
+            prev = np.where(df["cs_active"].isna(), 9, np.where(df["cs_active"] == 1, 0, np.where(df["cs_suspended"] == 1, 1, 2)))
+            df["status_path"] = pd.Categorical((prev * 1000 + st("m0") * 100 + st("m1") * 10 + st("m2")).astype(str))
+            df["status_changes_after"] = (st("m0") != prev).astype(int) + (st("m1") != st("m0")).astype(int) + (st("m2") != st("m1")).astype(int)
+            for c in ("total_recharge", "total_usage_data", "usage_voix", "revenu_total", "total_bonus", "total_option", "total_in"):
+                df[f"d0_{c}"] = df[f"m0_{c}"] - df[c]
+                df[f"d1_{c}"] = df[f"m1_{c}"] - df[f"m0_{c}"]
+                df[f"r1_{c}"] = df[f"m1_{c}"] / df[f"m0_{c}"].replace(0, np.nan)
+            df["offer_changes_after"] = df[["m0_offer_changed", "m1_offer_changed", "m2_offer_changed"]].sum(axis=1)
+            df["churn_after"] = df[["m0_churn_now", "m1_churn_now", "m2_churn_now"]].sum(axis=1)
         t1 = pd.read_parquet(paths.SLIM / "task_churn_train.parquet")[["msisdn", "churn_oct"]].rename(columns={"churn_oct": "t1_churn_oct"})
         df = df.merge(t1, on="msisdn", how="left")
         t3 = set(pd.read_parquet(paths.SLIM / "task_qoe_customers.parquet")["msisdn"])
@@ -228,14 +240,14 @@ def main(argv: list[str]) -> None:
     t0 = time.time()
     fast = "--fast" in argv
     seeds = (7, 11, 23, 31, 47)[: int(argv[argv.index("--seeds") + 1]) if "--seeds" in argv else 1]
-    variant = ("_max" if "--max" in argv else "_same_next_month" if "--next-month-bss" in argv else "_same_month" if "--same-month-bss" in argv
+    variant = ("_max2" if "--max2" in argv else "_max" if "--max" in argv else "_same_next_month" if "--next-month-bss" in argv else "_same_month" if "--same-month-bss" in argv
                else "_own_typed" if "--own-typed" in argv else "")
     if "--extra-trees" in argv:
         # second model type for a blend: same inputs, extremely randomised splits (same log-loss, different errors)
         variant += "_xt"
         PARAMS.update(extra_trees=True, path_smooth=20.0)
     ctx = load_context(crowd="--crowd" in argv, same_month="--same-month-bss" in argv, next_month="--next-month-bss" in argv,
-                       own_typed="--own-typed" in argv, max_mode="--max" in argv)
+                       own_typed="--own-typed" in argv, max_mode=2 if "--max2" in argv else int("--max" in argv))
     train = pd.read_parquet(paths.SLIM / "task_typology_train.parquet")
     test = pd.read_parquet(paths.SLIM / "task_typology_test.parquet")
     train["code"] = code_of(train["typologie"])
