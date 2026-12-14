@@ -251,6 +251,15 @@ public score, which for T3 is currently a probe and not a formula.
   scorer cuts at the dash without trimming, our RES77x answers can never match (119 rows in `t2_blend`). Test file
   `t2_blend_codetest.csv`: `t2_blend` with only those 119 labels replaced by the bare code; any change of the public
   score against 0.4206 tells which format the scorer wants.
+- **PROVEN, on the hub** Final T2 model = previous inputs + customer connection + contact sequence + site mentions,
+  three seeds, with the chain (`t2_typology_all_final`). Validation, rescaling tuned on other folds: 0.4270 without
+  the chain, 0.4282 with it, against 0.4110 / 0.4137 before (+0.0145; raw F1 up on every fold: 0.4131, 0.4131,
+  0.4198, 0.4196, 0.3953 against 0.3993, 0.4017, 0.4039, 0.4001, 0.3838). By product: mobile 0.312, Maxbox 0.442.
+  Public 0.4348 against 0.4206: the same gain as in validation. It agrees with the previous file on 75 % of contacts.
+  The file builder kept the first model alone with the chain; adding the second model type scored 0.4298 against
+  0.4282, under its margin of 0.002.
+- **FACT** Label format: the same file with the 119 space-dash labels written as bare codes scores exactly the same
+  (0.4206). The scorer normalises both forms.
 - **STATE** Best T2 files on the hub: `t2_blend` 0.4206, `t2_max2` 0.4204. The Conquerors reached 0.4352 on 14 December;
   nothing we measured explains a lead of that size.
 - **FROM THE LITERATURE** Class-wise reweighting of probabilities is the consistent decision rule for F-type metrics

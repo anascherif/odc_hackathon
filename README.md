@@ -82,6 +82,12 @@ $PY -m models.features.site_day
 $PY -m models.features.contact_context                 # what is known about each contact
 $PY -m models.typology.train --seeds 3                 # only information dated before the contact -> t2_typology.csv
 $PY -m models.typology.train --max2 --seeds 3          # every source, including after the contact -> t2_typology_max2.csv
+# final file
+$PY -m models.typology.customer_qoe                    # the customer's own measured connection (SmartCare sessions and calls)
+$PY -m models.typology.sequence                        # place in the customer's sequence of contacts, site mentions on the other contacts
+$PY -m models.typology.train --max2 --cqoe --seq --seeds 3
+$PY -m models.typology.train --max --extra-trees --seeds 3      # second model type, offered to the file builder
+$PY -m models.typology.blend --a _max2_cq_sq --b _max_xt --name t2_typology_all_final   # -> t2_typology_all_final.csv
 $PY -m models.common.audit                             # train-versus-test audit, to run before trusting any new input
 ```
 
@@ -95,6 +101,13 @@ maximise weighted F1.
 |---|---|---|
 | `t2_typology.csv` (before the contact only) | 0.374 | 0.3724 |
 | `t2_typology_max2.csv` | 0.414 | 0.4204 |
+| `t2_typology_all_final.csv` (chosen as final) | 0.428 | 0.4348 |
+
+The final model adds three groups of inputs to the previous one, none built from a label: the customer's own
+connection as SmartCare measures it (speed, response time, technology, hours that deliver nothing, device), the place
+of the contact in the customer's sequence of contacts (time to the next and previous contact, contacts around it),
+and site mentions on the customer's other contacts. The last two came out of an independent review of the pipeline.
+Train-versus-test audit of each group: 0.508, 0.487, 0.500.
 
 Two inputs looked good in validation and were wrong; both are documented in `docs/findings.md` and switched off:
 counts of the customer's own typed contacts, and a whole-year site window of other customers' codes.
