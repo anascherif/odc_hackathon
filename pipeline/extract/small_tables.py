@@ -21,7 +21,7 @@ AUTO = {  # name -> key, read with full-file type detection
     "inv_sites": LOT + "inventaire/inventaire_sites.csv",
     "inv_cells": LOT + "inventaire/inventaire_cellules.csv",
     "dict_kpi_hourly": LOT + "kpi_radio_hourly/kpi_hourly_dictionnaire.csv",
-    "dict_voice": LOT + "smartcare/smartcare_voix_dictionnaire.csv",
+    "dict_voice": paths.VOICE_DICT,
 }
 COMPLAINTS = {
     "mobile": LOT + "reclamations/reclamations_mobile_2026.csv",

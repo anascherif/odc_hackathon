@@ -1,4 +1,4 @@
-"""T1 with later-dated data: the SmartCare data sessions of 22 November to 10 December.
+"""T1 with later-dated data: the data sessions of 22 November to 10 December.
 
     python -m models.churn.later_data
 
@@ -26,7 +26,7 @@ from sklearn.model_selection import StratifiedKFold
 
 from models.churn.direct import calendar_columns
 from models.churn.train import DROP, EXCLUDED, LINES, load
-from models.churn.with_smartcare import clean_scores
+from models.churn.with_sessions import clean_scores
 from models.common.cards import write_card
 from models.common.submission import write_submission
 from pipeline.common import paths
@@ -101,7 +101,7 @@ def main() -> None:
     te = test[["msisdn"]].merge(df, on="msisdn", how="left").reset_index(drop=True)
     y = tr["churn_oct"].values
     folds = list(StratifiedKFold(5, shuffle=True, random_state=7).split(tr, y.astype(str) + tr["ligne_pdt"].astype(str)))
-    card: dict = {"warning": "uses SmartCare data sessions dated after the predicted month; not a forecasting model; never used in the app",
+    card: dict = {"warning": "uses data sessions dated after the predicted month; not a forecasting model; never used in the app",
                   "validation": "5 folds of train customers, October labels", "seen_share": {"train": float(tr["up_seen"].mean()), "test": float(te["up_seen"].mean())}}
     res, test_score = {}, np.zeros(len(te))
     for name, feats in (("clean", clean), ("with sessions of Nov-Dec", clean + up_cols)):

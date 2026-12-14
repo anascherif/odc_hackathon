@@ -2,7 +2,7 @@
 
     python -m models.qoe_formula.params
 
-Sources: SmartCare data sessions (22/11 -> 10/12), SmartCare voice calls (12/11 -> 09/12),
+Sources: data sessions (22/11 -> 10/12), voice calls (12/11 -> 09/12),
 and the network score and incidents of the customer's home site. No BSS measure enters the
 table except the home site, which is only the join key to the network.
 `sessions` and `dl_kb` are kept to describe the evidence behind a row; the formula does not score them.
@@ -201,7 +201,7 @@ def main() -> None:
                CASE WHEN v.calls IS NULL THEN NULL ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.calls_mo_ok_nov, 0) = 0)::INT END AS mob_risk_no_outgoing_nov,
                CASE WHEN v.calls IS NULL THEN NULL ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.nov_call_share, 0) = 0)::INT END AS mob_risk_no_calls_nov,
                CASE WHEN d.sessions IS NULL OR c.product <> 'mobile' THEN NULL ELSE coalesce(bs.bss_flag_30, 0) * (1 - least(coalesce(d.data_days_nov, 0) / 3.0, 1)) END AS mob_risk_silent_data,
-               -- the organisers' definition read on SmartCare: a line inactive in November completed no call (either direction)
+               -- the organisers' definition read on session data: a line inactive in November completed no call (either direction)
                -- and had no real data session in the November part of the window
                CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
                     ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.answered_nov, 0) = 0 AND coalesce(d.sessions_nov_real, 0) = 0)::INT END AS mob_risk_inactive_nov,
@@ -229,7 +229,7 @@ def main() -> None:
                CASE WHEN c.product <> 'mobile' OR (v.calls IS NULL AND d.sessions IS NULL) THEN NULL
                     ELSE (coalesce(bs.bss_flag_30, 0) = 1 AND coalesce(v.first_answered_day, DATE '2099-01-01') >= DATE '2026-12-05'
                           AND coalesce(d.first_real_session_day, DATE '2099-01-01') >= DATE '2026-12-05')::INT END AS mob_silent_until_1205,
-               -- what SmartCare shows of November for a mobile line, as a level from 0 (certainly in use) to 1 (nothing at all):
+               -- what session data shows of November for a mobile line, as a level from 0 (certainly in use) to 1 (nothing at all):
                --   0.00  an answered outgoing call or a real data session in November
                --   0.50  only answered incoming calls
                --   0.85  only failed or unanswered attempts

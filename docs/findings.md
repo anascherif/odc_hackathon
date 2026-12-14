@@ -66,7 +66,7 @@ public score, which for T3 is currently a probe and not a formula.
   and reactivation codes, months since each): 0.4958 with, 0.4961 without. Mobile −0.002, Maxbox +0.003.
   Less than seed noise.
 - **MEASURED, not our clean file** Data dated after September for the test customers. The organisers removed
-  the test customers from BSS, voice and complaints after 30 September, but the SmartCare data sessions of
+  the test customers from BSS, voice and complaints after 30 September, but the data sessions of
   22 November to 10 December still contain them. Adding those sessions: offline 0.599 against 0.508 in the
   same frame (Maxbox 0.158 to 0.412: a box seen in December was mostly not suspended in October), public
   **0.6396** as a labelled check. The fair-play rule says "T1: up to 30 September for test customers".
@@ -226,10 +226,10 @@ public score, which for T3 is currently a probe and not a formula.
   changed file since 13 December 18:02 UTC; `typologies.csv` is codes and labels only; train and test files are in
   contact-number order, which is time order.
 - **PROVEN OFFLINE, small** The customer's own measured connection (`models/typology/customer_qoe.py`: per customer, from
-  SmartCare, speed and its spread, response time, retransmission, technology shares, cells and sites used, hours and
+  session data, speed and its spread, response time, retransmission, technology shares, cells and sites used, hours and
   sessions that deliver nothing, evening share, call failures for mobile lines, device). Dated after most contacts, used
   as a stable description of the line. Audit 0.508. One seed: 0.4139 / 0.4174 (stage 1 / with the chain) against
-  0.4124 / 0.4115 (three seeds without: 0.4110 / 0.4137). 74 % of contacts belong to a customer seen in SmartCare.
+  0.4124 / 0.4115 (three seeds without: 0.4110 / 0.4137). 74 % of contacts belong to a customer seen in session data.
 - **PROVEN OFFLINE, from the independent review of the pipeline** No bug that costs score was found (joins, chain, fold
   alignment and the test path are consistent). The gap was unused information:
   the customer's sessions (above) and two label-free groups built from all 118,504 contacts (`models/typology/sequence.py`):
@@ -269,7 +269,7 @@ public score, which for T3 is currently a probe and not a formula.
   against 0.4348 for the final model (the two files differ on 7 % of contacts, so the public difference is within
   chance). A real gain of about +0.001 at best, under the margin of 0.002: the final model alone stays the final file.
   Builder that judges mixes on several splits of customers: `models/typology/final_mix.py`.
-- **FACT** Without the SmartCare inputs the final T2 model would lose about 0.004 (first fold: 0.3993 base, 0.4030 with
+- **FACT** Without the session inputs the final T2 model would lose about 0.004 (first fold: 0.3993 base, 0.4030 with
   the customer's connection, 0.4131 with the contact sequence and site mentions as well).
 - **STATE** Best T2 files on the hub: `t2_blend` 0.4206, `t2_max2` 0.4204. The Conquerors reached 0.4352 on 14 December;
   nothing we measured explains a lead of that size.
@@ -386,7 +386,7 @@ public score, which for T3 is currently a probe and not a formula.
 - **PROVEN** Position notes beat threshold notes: same 13 parameters and weights, E (position among the
   customers of the product) 0.2153, D (good / bad thresholds) 0.1683.
 - **PROVEN, the big one** Timing inside the window. By definition a November churner was inactive in November,
-  and the SmartCare window starts mid-November, so a churner with any data is a line that came back in
+  and the session window starts mid-November, so a churner with any data is a line that came back in
   December. In the data: 3.2 % of mobile lines with calls made none in November (mobile churn rate about
   3.6 %); 1.7 % of boxes first appear after the first December day (Maxbox churn rate about 1.7 %).
   Parameters: share of outgoing calls and of all calls made in November, day of the first outgoing call,
@@ -402,7 +402,7 @@ public score, which for T3 is currently a probe and not a formula.
   parameters) 0.3020. Plateau near 0.30: over-weighting timing hurts, centring hurts, more November
   parameters repeat what timing already says.
 - **PROVEN OFFLINE, a different kind of input** The customer's BSS state in October. Rehearsed with real labels one
-  month earlier (September state against October churn, T3 customers with SmartCare data, churners matched one to
+  month earlier (September state against October churn, T3 customers with session data, churners matched one to
   one on product, offer, tenure band, traffic band and call band, 20 random matchings):
   a block of ten BSS terms alone gives linear 0.452 (mobile 0.517, Maxbox 0.221), standard deviation 0.012.
   Strongest term: whether the mobile line was active in the last 30 days of the month before (separation 0.755):
@@ -411,8 +411,8 @@ public score, which for T3 is currently a probe and not a formula.
   message that everything is allowed. `config/qoe_formula_h1.yaml`.
 - **MEASURED on the hub** With the BSS block: H1 (first-guess block) 0.5522, block alone 0.5216; tuned block at three
   weights H5 0.5356, H4 0.5503, H3 0.5576 (the less the block dominates, the better); H8 (block halved) 0.5467.
-- **PROVEN** Terms that read the two sources together, "able to churn in October AND silent or late in the SmartCare
-  window": H7 (two terms) 0.5829, **H6 (five terms) 0.5954**. Cannot be rehearsed offline (no SmartCare before
+- **PROVEN** Terms that read the two sources together, "able to churn in October AND silent or late in the session data
+  window": H7 (two terms) 0.5829, **H6 (five terms) 0.5954**. Cannot be rehearsed offline (no session data before
   mid-November); confirmed by the size of the jump.
 - **PROVEN, small** Gate (a customer not able to churn takes the top score of its product): H9 0.5971 (+0.002).
   BSS block re-tuned among customers able to churn: **H10 0.6076**. Combined terms at 1.5 x weight: H11 0.6030.
@@ -422,8 +422,8 @@ public score, which for T3 is currently a probe and not a formula.
   So "inactive" means no completed traffic in either direction, incoming included.
   Maxbox: churn in month m = status goes from active to suspended (or deactivated) in m, with billing on in m-1 and
   off in m (8,134 of 8,134). A suspended box uses no data (0.1 %).
-- **LEAD, built** The exact mobile definition on SmartCare: active in October and no ANSWERED call in either direction
-  and no real data session in the November part of the window. 515 mobile lines (2.3 % of those with SmartCare
+- **LEAD, built** The exact mobile definition on session data: active in October and no ANSWERED call in either direction
+  and no real data session in the November part of the window. 515 mobile lines (2.3 % of those with session data
   evidence), 216 of them back in December. The terms used so far were off the definition: "no call record in
   November" is too narrow (185 lines: failed attempts still leave records) and "no successful outgoing call in
   November" too broad (1,870 lines: many lines only receive calls). Variants H12, H13, H14.
@@ -442,7 +442,7 @@ public score, which for T3 is currently a probe and not a formula.
   H20 0.5948 (H17: 0.6472); the same reading as a graded term, H19 0.6380. So some churners do have answered
   outgoing calls in late November. Cut-off search (same term with the date 15, 18, 21, 24, 27 November, 5 December):
   0.6490, 0.6388, 0.6366, 0.6381, 0.6411, 0.6364. No date stands out and only the earliest matches H17. The November
-  BSS row was most likely extracted before SmartCare starts (12 November), so SmartCare timing can only be a soft
+  BSS row was most likely extracted before session data starts (12 November), so session data timing can only be a soft
   hint, never a rule. BSS cannot show the extraction date: each row is self-consistent whatever its cut-off.
 - **PROVEN, rehearsed then confirmed** Products on a common scale and a flatter model note. Rehearsal, held-out groups:
   Maxbox scores spread x 1.5 and shifted 10 points lower +0.015; note 100 x (1 - p^(1/4)) +0.007; separate shapes per
@@ -452,11 +452,11 @@ public score, which for T3 is currently a probe and not a formula.
   doubled) 0.6610. All within 0.005: noise. H21 is kept because its settings are the ones the rehearsal chose.
 - **ESTIMATE for the private part** T3 about 0.65 (0.63 to 0.67): 0.01 to 0.02 taken off for fine choices made on the
   hub, and about 0.02 either way from the change of sample.
-- **PROVEN OFFLINE, a new kind of evidence** The SmartCare signature of the inactive state, learnt from lines whose
+- **PROVEN OFFLINE, a new kind of evidence** The session signature of the inactive state, learnt from lines whose
   state is known (`models/qoe_formula/signature.py`). A mobile line with the activity flag off in October (a box not
-  billed in October) is still in that state in November for about 95 % of them, so its SmartCare records show what
+  billed in October) is still in that state in November for about 95 % of them, so its session records show what
   "inactive" looks like in our window. A small boosted model separates those lines from the lines active in October,
-  from SmartCare parameters only, trained on pairs matched at equal offer, tenure band and traffic bands. Scored on
+  from session parameters only, trained on pairs matched at equal offer, tenure band and traffic bands. Scored on
   matched pairs it never trained on: mobile 0.47 (0.40 on lines that became inactive in October itself, the closest
   thing to a November churner), Maxbox 0.20 (0.27 on recent cases). Among lines able to churn, the top tenth of the
   signature has a T1 churn risk of 0.096 against 0.038 in the middle. No hub upload was used.
@@ -466,7 +466,7 @@ public score, which for T3 is currently a probe and not a formula.
 - **BUILT** Bayes form (`models/qoe_formula/bayes.py`): for a customer able to churn, odds from the T1 model on the
   October row times the likelihood ratio s / (1 - s) of the signature; score = 100 / (1 + odds x LR / kappa); 100 for
   a customer not able to churn. kappa per product from the rehearsal (0.08 mobile, 0.03 Maxbox): on the rehearsal the
-  form without SmartCare scores 0.5895 against 0.5936 for the p^(1/4) form of H21, so the two are equivalent there.
+  form without session scores 0.5895 against 0.5936 for the p^(1/4) form of H21, so the two are equivalent there.
   Files `t3_bayes` (gamma 1), `t3_bayes_g06` (signature trusted less), and `t3_h28` (H21 plus the signature as a term).
 - **DEAD END, offline** A churn model trained on pairs matched like the organisers' (same product, offer, tenure band,
   usage bands, customers able to churn only): 0.567 to 0.572 on the rehearsal against 0.594 for the T1 model; their
@@ -478,20 +478,20 @@ public score, which for T3 is currently a probe and not a formula.
   H31 equals H21 (0.6639), which has about 25 hand-built terms tuned over many uploads: the bulk of the score does not
   depend on anything fitted to the public sample. The hand-built terms add about 0.02 on top.
 - **ESTIMATE for the private part** H30 0.66 to 0.69; H31 0.645 to 0.685.
-- **PROVEN OFFLINE, a complete rehearsal with SmartCare** For the T3 customers we have the September BSS row, the SmartCare
-  records and the October churn: the T3 question one month earlier, with SmartCare in it. On matched pairs (customers able
-  to churn and seen in SmartCare: 61,024, of which 827 churned in October), linear score:
-  T1 churn score alone 0.596 (mobile 0.646, Maxbox 0.404); churn score + SmartCare signature mixed with weights
+- **PROVEN OFFLINE, a complete rehearsal with session data** For the T3 customers we have the September BSS row, the session data
+  records and the October churn: the T3 question one month earlier, with session data in it. On matched pairs (customers able
+  to churn and seen in session data: 61,024, of which 827 churned in October), linear score:
+  T1 churn score alone 0.596 (mobile 0.646, Maxbox 0.404); churn score + session signature mixed with weights
   0.630 / 0.632 / 0.621 for a signature weight of 0.5 / 1 / 2 times the churn score; one model trained on both sources
   together (`models/qoe_formula/joint.py`) 0.632 (mobile 0.692, Maxbox 0.417).
-  So SmartCare adds +0.036 against true churn, the joint model and the weighted mix are equal, and the best signature
-  weight is between 0.5 and 1. Caveat: in the rehearsal SmartCare is seen one to two months after the churn month, in the
+  So session data adds +0.036 against true churn, the joint model and the weighted mix are equal, and the best signature
+  weight is between 0.5 and 1. Caveat: in the rehearsal session data is seen one to two months after the churn month, in the
   real task during and just after it. Files `t3_joint` (the joint model alone) and `t3_h32` (H30 plus the joint model).
 - **MEASURED on the hub** The joint model alone (`t3_joint`): 0.6742, above every hand-built file before H29 and with no
   constant chosen on the hub. H30 plus the joint model as one more term (`t3_h32`): 0.6948, best so far. H32 is in effect
   0.68 x H30 + 0.21 x joint model.
 - **PROVEN OFFLINE** Joint model, second version: (a) every customer is scored, also one month later, only by models that
-  never saw that customer (the rehearsal customers and the scored customers are the same people, with the same SmartCare
+  never saw that customer (the rehearsal customers and the scored customers are the same people, with the same session data
   records); this cannot be measured on the rehearsal, it removes a known flaw; (b) counts of customer-service contacts
   during the month in question as inputs: rehearsal 0.6322 to 0.6390, Maxbox 0.417 to 0.468, mobile unchanged.
   Caution on (b): hand-built contact terms raised the rehearsal before and not the hub.
@@ -509,7 +509,7 @@ public score, which for T3 is currently a probe and not a formula.
 
 ## Platform, product and process
 
-- **PROVEN** Customer-first score engine (QoE from SmartCare, QoS from KPIs and incidents, behaviour from BSS),
+- **PROVEN** Customer-first score engine (QoE from session data, QoS from KPIs and incidents, behaviour from BSS),
   triage by same-cell peers, digital twin, daily forecast, agent with tool-written answers. All still valid
   for the T4 web app. Figures in `docs/plan.md` were computed before the 18:00 update and must be rebuilt on
   the new files before they are shown.
@@ -547,7 +547,7 @@ public score, which for T3 is currently a probe and not a formula.
 | 00:35 | T2 labelled check with BSS of the contact's month | public 0.3953, not our final |
 | 00:43 | T2 labelled check, same and next month BSS | public 0.3956 |
 | 00:56 | T2 labelled check, own typed contacts | public 0.3568 (offline 0.391): does not transfer |
-| 00:56 | T1 labelled check, SmartCare of Nov–Dec | offline 0.599, public 0.6396 |
+| 00:56 | T1 labelled check, session data of Nov–Dec | offline 0.599, public 0.6396 |
 | 00:56 | T1 final pinned to the clean blend (0.5557); teammates' later-data files are on the account too | team to confirm |
 | 01:00 | T1 recency, balance and stability inputs; tree settings | +0.005 for the inputs, nothing for the settings; not yet in an uploaded file |
 | 01:30 | T3 versions 7, 8 and usage-pattern variant uploaded | 0.1366, 0.1405, 0.2107 |

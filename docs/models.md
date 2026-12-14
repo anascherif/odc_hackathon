@@ -43,7 +43,7 @@ $PY -m pipeline.extract.userplane maxbox --workers 7
 ## 2. T1 · Churn in October
 
 Two kinds of file exist. The first follows the original fair-play rule (data up to 30 September for test customers).
-The second also uses SmartCare data sessions of late November and December, after the organisers' message of
+The second also uses data sessions of late November and December, after the organisers' message of
 14 December that every source may be used.
 
 ```bash
@@ -79,7 +79,7 @@ $PY -m models.features.contact_context                 # what is known about eac
 $PY -m models.typology.train --seeds 3                 # only information dated before the contact -> t2_typology.csv
 $PY -m models.typology.train --max2 --seeds 3          # every source, including after the contact -> t2_typology_max2.csv
 # final file
-$PY -m models.typology.customer_qoe                    # the customer's own measured connection (SmartCare sessions and calls)
+$PY -m models.typology.customer_qoe                    # the customer's own measured connection (sessions and calls)
 $PY -m models.typology.sequence                        # place in the customer's sequence of contacts, site mentions on the other contacts
 $PY -m models.typology.train --max2 --cqoe --seq --seeds 3
 $PY -m models.typology.train --max --extra-trees --seeds 3      # second model type, offered to the file builder
@@ -100,7 +100,7 @@ maximise weighted F1.
 | `t2_typology_all_final.csv` (chosen as final) | 0.428 | 0.4348 |
 
 The final model adds three groups of inputs to the previous one, none built from a label: the customer's own
-connection as SmartCare measures it (speed, response time, technology, hours that deliver nothing, device), the place
+connection as the sessions measure it (speed, response time, technology, hours that deliver nothing, device), the place
 of the contact in the customer's sequence of contacts (time to the next and previous contact, contacts around it),
 and site mentions on the customer's other contacts. The last two came out of an independent review of the pipeline.
 Train-versus-test audit of each group: 0.508, 0.487, 0.500.
@@ -111,9 +111,9 @@ counts of the customer's own typed contacts, and a whole-year site window of oth
 ## 4. T3 · QoE score
 
 ```bash
-$PY -m models.qoe_formula.params                       # parameters per customer (SmartCare, home-site network, October BSS state)
+$PY -m models.qoe_formula.params                       # parameters per customer (session data, home-site network, October BSS state)
 $PY -m models.churn.predict                            # T1 panel model on the October row: risk of churning in November
-$PY -m models.qoe_formula.signature                    # SmartCare signature of the inactive state, learnt on known October states
+$PY -m models.qoe_formula.signature                    # session signature of the inactive state, learnt on known October states
 $PY -m models.qoe_formula.joint                        # one model on both sources, trained on a labelled rehearsal one month earlier
 $PY -m models.qoe_formula.score --name t3_final        # config/qoe_formula.yaml -> identical to t3_avg50.csv, the file chosen as final
 ```
@@ -122,10 +122,10 @@ Four levels, each containing the one before, so the jury can take the one that f
 
 | Level | Configuration | What it contains | Public linear |
 |---|---|---|---|
-| SmartCare formula, fixed weights, no model | `qoe_formula_f5.yaml` | completion, timing of use | 0.3038 |
+| session formula, fixed weights, no model | `qoe_formula_f5.yaml` | completion, timing of use | 0.3038 |
 | + BSS terms, still fixed weights, no model | `qoe_formula_h12.yaml` | October state of the customer, weights from a labelled rehearsal | 0.6327 |
-| + two trained models | `qoe_formula_h30.yaml` | T1 churn model on October, SmartCare signature of the inactive state | 0.6875 |
-| Final: averaged with the joint model | `qoe_formula.yaml` | half the level above, half one model trained on BSS and SmartCare together | 0.6962 |
+| + two trained models | `qoe_formula_h30.yaml` | T1 churn model on October, session signature of the inactive state | 0.6875 |
+| Final: averaged with the joint model | `qoe_formula.yaml` | half the level above, half one model trained on BSS and session data together | 0.6962 |
 
 [`docs/qoe_formula.md`](docs/qoe_formula.md) describes every term, the checks and the limits; `docs/findings.md` has
 every step, including the ones that failed. `qoe_formula_v2.yaml` is the first formula (public 0.1458).

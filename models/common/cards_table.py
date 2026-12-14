@@ -36,11 +36,11 @@ def main() -> None:
     if c:
         add("contact_reason", "Contact reason", "Type of a contact without its text: technical, commercial, termination",
             "5 folds grouped by customer", "macro-F1", c["oof_macro_f1_stage2"], c["always_technique_macro_f1"], "always answering 'technique'")
-    # T1 file of the competition: later SmartCare sessions, never used in the app
+    # T1 file of the competition: later sessions, never used in the app
     c = load("churn_later_ensemble")
     if c:
         base = load("churn") or {}
-        add("churn_t1_file", "Churn, T1 file", "Churn in October for the T1 test customers, with the SmartCare sessions of November and December",
+        add("churn_t1_file", "Churn, T1 file", "Churn in October for the T1 test customers, with the sessions of November and December",
             "5 folds of training customers", "average precision", c["blend_average_precision"],
             (base.get("backtest_B_both_lines") or {}).get("churn_rate"), "churn rate (score of a random ranking)",
             "Final file: rank average with the second team model, public 0.6542. Uses data dated after the predicted month: not used in the app", card=c)

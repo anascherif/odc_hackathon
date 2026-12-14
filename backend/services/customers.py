@@ -163,7 +163,7 @@ def card(ref):
 def _evidence_lines(c, site, device):
     lines = []
     if c["qoe"] is None:
-        return ["QoE not measured in the SmartCare window: no verdict."]
+        return ["QoE not measured in the session window: no verdict."]
     if site["mean_qoe"] is not None:
         lines.append(f"Other customers on {c['home_site']}: mean QoE {site['mean_qoe']}/100 ({site['n']} customers).")
     if device["mean_qoe"] is not None:

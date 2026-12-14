@@ -193,7 +193,7 @@ def _real_views(con, d):
             FROM {f('timeline_national')} WHERE NOT is_forecast GROUP BY 1""")
         _present.add("timeline_national")
     elif has("qos_site_week"):
-        # The year in real data is the network: customer QoE exists only for the SmartCare window.
+        # The year in real data is the network: customer QoE exists only for the session window.
         # mean_score = mean weekly site network score; share_below_65 = % of sites under 80 that week.
         con.execute(f"""CREATE VIEW timeline_national AS
             SELECT week, 'all' AS product, round(avg(qos), 1) AS mean_score,

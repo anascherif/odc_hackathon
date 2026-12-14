@@ -3,17 +3,17 @@
     python -m models.qoe_formula.joint
 
 The customers of the T3 list are the T1 training customers, so for them we know: the BSS state at the end of September,
-the SmartCare records of the window (12 November to 10 December), and whether they churned in October. That is the T3
+the session records of the window (12 November to 10 December), and whether they churned in October. That is the T3
 question shifted by one month, with its answer. A model per product learns churn in the month after the BSS row from the
-BSS row, the T1 churn score and the SmartCare parameters together, on customers able to churn and seen in SmartCare.
+BSS row, the T1 churn score and the session parameters together, on customers able to churn and seen in session data.
 
 It is checked the way the organisers score: churners matched one to one with non-churners of the same product, offer,
 tenure band and traffic bands, linear correlation on out-of-fold predictions. The same check is printed for the T1 churn
-score alone and for the weighted mix used so far (churn score + SmartCare signature), so the three can be compared.
+score alone and for the weighted mix used so far (churn score + session signature), so the three can be compared.
 
-Then the model is applied one month later: BSS row of October, the same SmartCare parameters, churn in November.
-What does not carry over exactly: in the rehearsal SmartCare is seen one to two months after the churn month, in the
-real task during and just after it. The SmartCare patterns of a line that stopped are the same kind, only fresher.
+Then the model is applied one month later: BSS row of October, the same session parameters, churn in November.
+What does not carry over exactly: in the rehearsal session data is seen one to two months after the churn month, in the
+real task during and just after it. The session data patterns of a line that stopped are the same kind, only fresher.
 """
 from __future__ import annotations
 
@@ -113,12 +113,12 @@ def main(argv: list[str]) -> None:
     feats = bss + ["t1_risk"] + sc + (["cm_n", "cm_days", "cm_early", "cm_late", "cm_last_day"] if "--no-contacts" not in argv else [])
     prod = R["product"].values
     use = (R["able"] & R["seen"]).values
-    print(f"rehearsal: {len(R):,} customers, able to churn and seen in SmartCare {use.sum():,}, of which churned in October {int(y[use].sum()):,} | "
-          f"inputs: {len(bss)} BSS + T1 score + {len(sc)} SmartCare  {time.time() - t0:,.0f}s", flush=True)
+    print(f"rehearsal: {len(R):,} customers, able to churn and seen in session data {use.sum():,}, of which churned in October {int(y[use].sum()):,} | "
+          f"inputs: {len(bss)} BSS + T1 score + {len(sc)} session data  {time.time() - t0:,.0f}s", flush=True)
 
     # Each customer is scored, in the rehearsal AND one month later, only by models that never saw that customer. The same
     # customers are in both: a November churner is a "did not churn in October" example in the rehearsal, with the very
-    # SmartCare records it is scored on, and a model that has seen it has learnt to call that line safe.
+    # session records it is scored on, and a model that has seen it has learnt to call that line safe.
     pa = A["product"].values
     use_a = (A["able"] & A["seen"]).values
     pos_a = pd.Series(np.arange(len(A)), index=A["msisdn"].values)
@@ -147,7 +147,7 @@ def main(argv: list[str]) -> None:
         imp = pd.Series(gain, index=feats).sort_values(ascending=False)
         top[p] = [(f, round(float(g / imp.sum()), 3)) for f, g in imp.head(12).items()]
     pred = pred / np.maximum(n_pred, 1)
-    # customers able to churn but not seen in SmartCare keep the T1 score; customers not able to churn cannot churn
+    # customers able to churn but not seen in session data keep the T1 score; customers not able to churn cannot churn
     t1 = R["t1_risk"].fillna(0).clip(0, 1).values
     joint = np.where(R["able"].values, np.where(use, oof, t1), 0.0)
     base = np.where(R["able"].values, t1, 0.0)

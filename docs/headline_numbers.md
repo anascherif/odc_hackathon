@@ -1,6 +1,6 @@
 # Headline numbers
 
-Computed by `scripts/headline_numbers.py` through the app's services on the real tables (SmartCare window 22 Nov to 10 Dec 2026). Re-run it after every rebuild.
+Computed by `scripts/headline_numbers.py` through the app's services on the real tables (session window 22 Nov to 10 Dec 2026). Re-run it after every rebuild.
 
 ## The country
 

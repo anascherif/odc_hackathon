@@ -121,11 +121,11 @@ def main(argv: list[str]) -> None:
     params = pd.read_parquet(paths.FEATURES / "qoe_params.parquet")
     sig = paths.FEATURES / "qoe_signature.parquet"
     if sig.exists():
-        # the learnt SmartCare signature of the inactive state, as a note: 100 = looks in use, 0 = looks inactive.
+        # the learnt session signature of the inactive state, as a note: 100 = looks in use, 0 = looks inactive.
         # Only for customers able to churn; the others are not read on it.
         params = params.merge(pd.read_parquet(sig), on="msisdn", how="left")
         # mobile: average of the model learnt on every inactive line and of the one learnt on recently inactive lines only
-        # (0.48 / 0.41 and 0.41 / 0.43 on all pairs / recent pairs); Maxbox: the model on every SmartCare parameter
+        # (0.48 / 0.41 and 0.41 / 0.43 on all pairs / recent pairs); Maxbox: the model on every session parameter
         mob = params[[c for c in ("sig_mobile_state", "sig_mobile_state_recent2") if c in params.columns]].mean(axis=1)
         s = np.where(params["product"] == "mobile", mob, params["sig_maxbox_all"])
         able = np.where(params["product"] == "mobile", params["bss_flag_30"] == 1, params["bss_flag_facturation"] == 1)

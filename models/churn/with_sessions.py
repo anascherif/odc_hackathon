@@ -1,16 +1,16 @@
-"""Churn task T1, variant that also joins SmartCare, as the task README allows.
+"""Churn task T1, variant that also joins session data, as the task README allows.
 
-    python -m models.churn.with_smartcare
+    python -m models.churn.with_sessions
 
-WARNING: SmartCare covers 12 November to 10 December, after the October month being predicted.
-A box or line seen in SmartCare in November was mostly not lost in October, so these columns
+WARNING: session data covers 12 November to 10 December, after the October month being predicted.
+A box or line seen in session data in November was mostly not lost in October, so these columns
 carry the answer backwards in time.
 
 Evidence on intent: the organisers removed every test customer from the voice file, and their
 complaints after 30 September. The user plane still contains them, at the same rate as train
 customers. So later records were meant to be unavailable, and the user plane looks like an oversight.
 Only user-plane columns are used here (voice columns would exist for train customers only). This variant is NOT a forecasting model and is never used
-in the app. It exists only because the task README lists SmartCare among the joinable data and
+in the app. It exists only because the task README lists session data among the joinable data and
 the test customers are present in it. Whether to submit it is a team decision.
 
 Trained on the train customers' September rows (label: October), 5 folds by customer.
@@ -39,7 +39,7 @@ SC = ["up_seen", "up_days", "up_days_nov", "up_days_dec", "up_first_day", "up_la
       "up_thr", "up_lat", "up_rel", "up_con"]
 
 
-def smartcare() -> pd.DataFrame:
+def sessions() -> pd.DataFrame:
     con = connect(threads=4)
     M = paths.MARTS
     return con.execute(f"""
@@ -79,7 +79,7 @@ def main() -> None:
     p_clean = clean_scores(full, base_all)
     df = full[full["as_of"] == 202609].copy()
     df["p_clean"] = p_clean
-    df = df.merge(smartcare(), on="msisdn", how="left")
+    df = df.merge(sessions(), on="msisdn", how="left")
     df["up_seen"] = df["up_seen"].fillna(0)
     train = pd.read_parquet(paths.SLIM / "task_churn_train.parquet")
     test = pd.read_parquet(paths.SLIM / "task_churn_test.parquet")
@@ -105,9 +105,9 @@ def main() -> None:
     feats = base + SC
     p = np.mean([lgb.train({**params, "seed": s}, lgb.Dataset(tr[feats], y), rounds["+ user plane (Nov-Dec)"]).predict(te[feats]) for s in (7, 11, 23, 42, 99)], axis=0)
     sub = pd.DataFrame({"msisdn": te["msisdn"].values, "score": np.nan_to_num(p, nan=0.0)})
-    path = write_submission("churn", sub, "t1_churn_with_smartcare")
-    write_card("churn_with_smartcare", {
-        "warning": "uses the SmartCare user plane (22 Nov to 10 Dec), dated after the predicted month; not a forecasting model; never used in the app. The organisers removed the test customers from the voice file and from complaints after 30 September, which shows they meant later records to be unavailable: the user plane looks like an oversight",
+    path = write_submission("churn", sub, "t1_churn_with_sessions")
+    write_card("churn_with_sessions", {
+        "warning": "uses the user plane (22 Nov to 10 Dec), dated after the predicted month; not a forecasting model; never used in the app. The organisers removed the test customers from the voice file and from complaints after 30 September, which shows they meant later records to be unavailable: the user plane looks like an oversight",
         "validation": "5 folds on the train customers' September rows, label October", "average_precision": res,
         "test_customers_seen_in_user_plane": int(te["up_seen"].sum()),
         "train_test_coverage_check": {"train_seen_share": float(tr["up_seen"].mean()), "test_seen_share": float(te["up_seen"].mean())}, "submission": path, "seconds": round(time.time() - t0, 1)})

@@ -341,7 +341,7 @@ def timeline(product=None):
         share_label = "Sites below 65" if "m_timeline_national" in available_tables() else "Sites below 80"
         return {"rows": rows, "events": event_table, "labels": {"score": "Network score", "share": share_label},
                 "scope": "Network, all sites", "unit_share": "% of sites with a weekly network score under 80",
-                "note": "Customer QoE exists only for the SmartCare window (22 Nov to 10 Dec); the year is shown with the network score of every site. Flags: dated events (approximate religious dates) and the worst weeks found in the data. A gap around an event is associated with it, not caused by it.",
+                "note": "Customer QoE exists only for the session window (22 Nov to 10 Dec); the year is shown with the network score of every site. Flags: dated events (approximate religious dates) and the worst weeks found in the data. A gap around an event is associated with it, not caused by it.",
                 "forecast": forecast,
                 "forecast_note": ("Dashed: M8 forecast of the network score for the next 4 weeks (P50), band P10 to P90. "
                                   "Backtest on 8 held-out weeks: error 1.5 to 1.7 points, below both simple references; "

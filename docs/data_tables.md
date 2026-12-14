@@ -351,7 +351,7 @@ Promise gap per customer: median of (session throughput / reference). 1.0 = rece
 
 ## `customer_qoe`
 
-QoE per customer over the whole SmartCare window, with every dimension note. Rows: 162,301.
+QoE per customer over the whole session window, with every dimension note. Rows: 162,301.
 
 | Column | Type |
 |---|---|
@@ -806,7 +806,7 @@ Good / degraded / eligible counts per customer, day and usage (data, video). Any
 | `note_cancellation_contact_in_november` | DOUBLE |
 | `note_non_technical_contacts_in_november` | DOUBLE |
 | `note_churn_model` | DOUBLE |
-| `note_smartcare_signature` | DOUBLE |
+| `note_session_signature` | DOUBLE |
 | `weight_measured` | DOUBLE |
 | `score_absolute` | DOUBLE |
 | `score` | DOUBLE |

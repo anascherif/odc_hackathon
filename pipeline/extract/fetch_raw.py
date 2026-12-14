@@ -16,11 +16,11 @@ from pipeline.common.db import write_log
 GROUPS = {
     "small": [paths.LOT + p for p in ("bss/", "reclamations/", "incidents/", "inventaire/")],
     "competition": [paths.COMP],
-    "voice": [paths.LOT + "smartcare/"],
+    "voice": [paths.VOICE_DIR],
     "kpi_daily": [paths.LOT + "kpi_radio/"],
     "kpi_hourly": [paths.LOT + "kpi_radio_hourly/"],
-    "up_mobile": [paths.LOT + "smartcare_userplane/mobile/"],
-    "up_maxbox": [paths.LOT + "smartcare_userplane/maxbox/"],
+    "up_mobile": [paths.SESSIONS_DIR + "mobile/"],
+    "up_maxbox": [paths.SESSIONS_DIR + "maxbox/"],
 }
 ORDER = ["small", "competition", "up_mobile", "voice", "kpi_daily", "kpi_hourly", "up_maxbox"]
 

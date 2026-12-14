@@ -37,7 +37,7 @@
         "min_measured": 20
       },
       "formula": "zones ordered by share of measured customers with a global score below 65; aggregate of customer_scores, measured customers only",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     }
   ],
   "provider": "bedrock:amazon.nova-lite-v1:0",

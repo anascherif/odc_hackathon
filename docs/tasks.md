@@ -119,7 +119,7 @@ X1 … X5
 ### D1 · Extract the small tables
 - **Goal:** BSS, complaints, incidents, inventory, dictionaries and task files as Parquet.
 - **Runs on:** EC2.
-- **Reads:** `LOT/bss/*.csv`, `LOT/reclamations/*.csv`, `LOT/incidents/*.csv`, `LOT/inventaire/*.csv`, `LOT/kpi_radio_hourly/kpi_hourly_dictionnaire.csv`, `LOT/smartcare/smartcare_voix_dictionnaire.csv`, `COMP/t1_churn/*`, `COMP/t2_typology/*`, `COMP/t3_contact_reason/*`, `COMP/t4_segmentation/*`.
+- **Reads:** `LOT/bss/*.csv`, `LOT/reclamations/*.csv`, `LOT/incidents/*.csv`, `LOT/inventaire/*.csv`, `LOT/kpi_radio_hourly/kpi_hourly_dictionnaire.csv`, the voice dictionary, `COMP/t1_churn/*`, `COMP/t2_typology/*`, `COMP/t3_contact_reason/*`, `COMP/t4_segmentation/*`.
 - **Context:** plan Part C (files, false friends); `~/DATA_CATALOG.md` on EC2.
 - **Creates:** `pipeline/extract/small_tables.py`; `data/slim/bss_month`, `complaints_meta`, `incidents`, `incidents_sites`, `inv_sites`, `inv_cells`, `dict_*`, `task_*`.
 - **Depends on:** S3.
@@ -128,7 +128,7 @@ X1 … X5
 ### D2 · Slim extract of the user plane
 - **Goal:** read the 23 user-plane files once and keep only what the scores need.
 - **Runs on:** EC2, under `tmux`. The longest job; start it first.
-- **Reads:** `LOT/smartcare_userplane/mobile/up_mobile_*.csv.gz` (16 files), `LOT/smartcare_userplane/maxbox/up_maxbox_*.csv.gz` (7 files).
+- **Reads:** the session files, `up_mobile_*.csv.gz` (16 files) and `up_maxbox_*.csv.gz` (7 files).
 - **Context:** plan Part G (limits, read once), Part F1 (columns used), Part C point 6.
 - **Creates:** `pipeline/extract/userplane.py`; `data/slim/up/product=…/day=…/*.parquet` with `start_time`, `end_time`, `msisdn`, `device_brand`, `device_model`, `device_os`, `service_type`, `protocol_category`, `app_name`, `rat`, `cell`, `dl_traffic_kb`, `ul_traffic_kb`, `dl_thr_kbps`, `dl_packet_loss_pct`, `dl_delay_ms`, `dl_rtt_us`, `dl_tcp_retrans_pct`, `dl_jitter_ms`, and the streaming columns (`streaming_success`, `initial_buffer_delay_ms`, `stall_count`, `stall_duration_ms`).
 - **Depends on:** S3.
@@ -137,7 +137,7 @@ X1 … X5
 ### D3 · Slim extract of the voice records
 - **Goal:** voice calls as Parquet.
 - **Runs on:** EC2.
-- **Reads:** `LOT/smartcare/smartcare_voix_cdr.csv` (1.4 GB).
+- **Reads:** the voice CDR file (1.4 GB).
 - **Context:** plan Part F1 (voice); the voice dictionary from D1.
 - **Creates:** `pipeline/extract/voice.py`; `data/slim/voice/day=…` with `direction`, `msisdn`, `start_time`, `service_type`, `connection_status`, `cdr_status`, `initial_cell`, `last_cell`, `initial_access_type`, `last_access_type`, `release_cause_id`, `alerting_time_ms`, `answer_time_ms`, `end_time_ms`, `wireless_drop_time_ms`, `device_brand`, `device_model`.
 - **Depends on:** S3.

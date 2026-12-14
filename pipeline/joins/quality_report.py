@@ -34,8 +34,8 @@ def main() -> None:
         "BSS rows (customer x month)": f"SELECT count(*) FROM '{S}/bss_month.parquet'",
         "BSS customers": f"SELECT count(DISTINCT msisdn) FROM '{S}/bss_month.parquet'",
         "Contacts with customer care": f"SELECT count(*) FROM '{S}/complaints_meta.parquet'",
-        "Voice calls (SmartCare)": f"SELECT count(*) FROM '{S}/voice.parquet'",
-        "Data sessions (SmartCare user plane)": f"SELECT count(*) FROM {up}",
+        "Voice calls (session data)": f"SELECT count(*) FROM '{S}/voice.parquet'",
+        "Data sessions (user plane)": f"SELECT count(*) FROM {up}",
         "Daily KPI rows (cell x day, 2G to 5G)": f"SELECT count(*) FROM read_parquet('{S}/kpi_daily/*.parquet', union_by_name = true)",
         "Hourly KPI rows (cell x hour, 4G and 5G)": f"SELECT count(*) FROM read_parquet('{S}/kpi_hourly/*.parquet', union_by_name = true)",
         "Incidents x sites": f"SELECT count(*) FROM '{S}/incidents_sites.parquet'",
@@ -84,9 +84,9 @@ def main() -> None:
         n, m = q(f"SELECT count(*), count(d.site_code) FROM '{M}/dim_customer.parquet' c LEFT JOIN '{M}/dim_site.parquet' d ON d.site_code = c.home_site WHERE c.product = '{prod}'")
         add("join", f"BSS {prod} customers -> home site in the inventory", n, m)
         n, m = q(f"SELECT count(*), count(c.msisdn) FROM '{M}/customer_qoe.parquet' qe LEFT JOIN '{M}/dim_customer.parquet' c USING (msisdn) WHERE qe.product = '{prod}'")
-        add("join", f"SmartCare {prod} customers -> BSS", n, m, "Maxbox: about half of the boxes seen in SmartCare have no BSS row in the lot" if prod == "maxbox" else "")
+        add("join", f"session data {prod} customers -> BSS", n, m, "Maxbox: about half of the boxes seen in session data have no BSS row in the lot" if prod == "maxbox" else "")
         n, m = q(f"SELECT count(*), count(qe.msisdn) FROM '{M}/dim_customer.parquet' c LEFT JOIN '{M}/customer_qoe.parquet' qe USING (msisdn) WHERE c.product = '{prod}' AND c.last_month = 202611")
-        add("join", f"BSS {prod} customers active in November -> SmartCare", n, m, "the others have no measured QoE: partial score")
+        add("join", f"BSS {prod} customers active in November -> session data", n, m, "the others have no measured QoE: partial score")
     n, m = q(f"SELECT count(*), count(c.msisdn) FROM (SELECT DISTINCT msisdn FROM '{S}/complaints_meta.parquet') x LEFT JOIN '{M}/dim_customer.parquet' c USING (msisdn)")
     add("join", "Customers with a contact -> BSS", n, m)
     n, m = q(f"SELECT count(*), count(d.site_code) FROM (SELECT DISTINCT site_code FROM '{S}/incidents_sites.parquet') i LEFT JOIN '{M}/dim_site.parquet' d USING (site_code)")

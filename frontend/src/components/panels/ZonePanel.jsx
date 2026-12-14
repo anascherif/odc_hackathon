@@ -116,7 +116,7 @@ export default function ZonePanel({ level, id, name, onClose, onSite, onToast, p
             <div className="nv-box flat">
               <h3>Read from nearby sites</h3>
               <p className="mb-0">
-                No measured customer lives on a site inside this imada{z.own_customers ? ` (${num(z.own_customers)} customers, none measured by SmartCare)` : ''}.
+                No measured customer lives on a site inside this imada{z.own_customers ? ` (${num(z.own_customers)} customers, none measured by session data)` : ''}.
                 These figures are the measured customers of the {z.served.sites.length === 1 ? 'nearest site' : `${z.served.sites.length} nearest sites`} that
                 cover it: {z.served.sites.map((s) => `${s.site_code} (${s.km === 0 ? 'inside' : `${s.km} km`})`).join(', ')}.
               </p>

@@ -3,7 +3,7 @@
     python -m models.transfer.train
 
 Question it answers: when a cell's network KPIs change, how do the QoE notes of the sessions on
-that cell change? One row per cell and day where both exist (the SmartCare days, 22 November to
+that cell change? One row per cell and day where both exist (the session days, 22 November to
 10 December; daily KPIs cover them all, so Gate B of the plan passes).
 
 Targets: the throughput, latency and reliability notes of the cell's sessions that day (0 to 100).

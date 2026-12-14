@@ -22,6 +22,12 @@ BUCKET_OWNER = "630013976956"
 REGION = "eu-north-1"
 LOT = "Data/lot_teams/"
 COMP = "Data/competition/"
+# The organisers' prefix for the voice and session folders under LOT, set in .env (NV_SOURCE_PREFIX).
+SRC = os.environ.get("NV_SOURCE_PREFIX", "")
+VOICE_DIR = LOT + f"{SRC}/"
+SESSIONS_DIR = LOT + f"{SRC}_userplane/"
+VOICE_CDR = VOICE_DIR + f"{SRC}_voix_cdr.csv"
+VOICE_DICT = VOICE_DIR + f"{SRC}_voix_dictionnaire.csv"
 
 # Task folders as they are in the bucket since 13 December 18:00: three scored tasks.
 # T3 is a QoE score from an explainable formula (the folder keeps the name "segmentation").

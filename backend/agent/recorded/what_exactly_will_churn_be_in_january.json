@@ -147,7 +147,7 @@
         "zone": "Tunisia"
       },
       "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     },
     {
       "tool": "get_forecast",
@@ -156,7 +156,7 @@
         "zone": "Tunisia"
       },
       "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     },
     {
       "tool": "get_forecast",
@@ -165,7 +165,7 @@
         "zone": "Tunisia"
       },
       "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     },
     {
       "tool": "get_forecast",
@@ -174,7 +174,7 @@
         "zone": "Tunisia"
       },
       "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     },
     {
       "tool": "get_forecast",
@@ -183,7 +183,7 @@
         "zone": "Tunisia"
       },
       "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     },
     {
       "tool": "get_forecast",
@@ -192,7 +192,7 @@
         "zone": "Tunisia"
       },
       "formula": "quantile model (P10, P50, P90) on site history, users, incidents and calendar; tested on the last 8 weeks",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     }
   ],
   "provider": "bedrock:amazon.nova-lite-v1:0",

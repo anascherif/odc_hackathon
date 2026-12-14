@@ -1,5 +1,5 @@
 # T3 · MEASURED-WEIGHT VARIANT. Built after the organisers' message of 14 December ("everything is allowed, the
-# objective is to get the best score"). Every SmartCare / network parameter we measured alone on the hub enters,
+# objective is to get the best score"). Every session data / network parameter we measured alone on the hub enters,
 # in the direction that the hub measured and with a weight equal to the strength it measured.
 # note = position of the customer among the measured customers of the same product (0 to 100);
 # QoE = weighted mean of the notes of the measured parameters. Several directions read against intuition

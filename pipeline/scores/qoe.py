@@ -1,4 +1,4 @@
-"""D8. QoE per customer, from SmartCare (plan Part F1).
+"""D8. QoE per customer, from session data (plan Part F1).
 
     python -m pipeline.scores.qoe counts          # one pass over the slim user plane and voice
     python -m pipeline.scores.qoe score [END]     # customer scores up to END (default: all days)

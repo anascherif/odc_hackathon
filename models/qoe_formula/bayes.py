@@ -5,17 +5,17 @@
 For a customer able to churn in November (mobile line active in October, box billed in October):
 
     odds  = p / (1 - p)            p = probability of churning in November from the BSS history (T1 model on the October row)
-    LR    = (s / (1 - s)) ^ gamma  s = SmartCare signature of the inactive state (models/qoe_formula/signature.py),
+    LR    = (s / (1 - s)) ^ gamma  s = session signature of the inactive state (models/qoe_formula/signature.py),
                                        learnt on pairs matched at equal traffic, so s / (1 - s) is a likelihood ratio
     stay  = 1 / (1 + odds x LR / kappa)
     score = 100 x stay
 
 A customer not able to churn scores 100 (churn is an event: an inactive line cannot become inactive).
-A customer without SmartCare records has LR = 1.
+A customer without session records has LR = 1.
 
 kappa turns odds in the population into a probability on matched pairs. It is set per product on the labelled
 rehearsal (September state against October churn, pairs matched like the organisers'): 0.08 mobile, 0.03 Maxbox.
-gamma = 1 is Bayes' rule taken literally; a value under 1 trusts the SmartCare signature less.
+gamma = 1 is Bayes' rule taken literally; a value under 1 trusts the session signature less.
 """
 from __future__ import annotations
 

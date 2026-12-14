@@ -32,6 +32,6 @@ echo "Copied to data/marts. Start the API with: DATA_MODE=real python -m uvicorn
 #   scp odc-data:/tmp/kpi_site.parquet data/marts/kpi_site.parquet
 #
 # kpi_cell_window (the per-cell twin, simulation/twin_cells.py): per 4G cell, the mean of the eleven KPIs the
-# B6 engine reads over the SmartCare window (22 Nov - 10 Dec), joined to its site through dim_cell. Built the
+# B6 engine reads over the session window (22 Nov - 10 Dec), joined to its site through dim_cell. Built the
 # same way on the workspace into /tmp/kpi_cell_window.parquet, then copied to data/marts/.
 

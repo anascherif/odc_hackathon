@@ -489,7 +489,7 @@ parameters:
     weight: 150
     products:
     - mobile
-    source: BSS and SmartCare read together
+    source: BSS and session data read together
     why: A line that could churn and stopped calling out is the line that became inactive.
   risk_and_late_box:
     label: Billed in October, box only seen after the first December days
@@ -499,7 +499,7 @@ parameters:
     weight: 100
     products:
     - maxbox
-    source: BSS and SmartCare read together
+    source: BSS and session data read together
     why: A box that could be suspended and comes back late was suspended.
 product_stretch:
   mobile: 1.0

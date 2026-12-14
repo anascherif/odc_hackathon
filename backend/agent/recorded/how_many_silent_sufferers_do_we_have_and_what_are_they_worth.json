@@ -54,7 +54,7 @@
         "zone": "national"
       },
       "formula": "QoE below 65, no contact in 3 months, churn risk in the top third of the product line",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     },
     {
       "tool": "rank_customers",
@@ -64,7 +64,7 @@
         "silent_sufferers": true
       },
       "formula": "gravity from QoE: 0 (>=80), 0.5 (65-80), 1 (50-65), 2 (<50); Maxbox value uses an assumed price",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     }
   ],
   "provider": "bedrock:amazon.nova-lite-v1:0",

@@ -6,7 +6,7 @@ Global = 0.4 behaviour + 0.2 QoS + 0.4 QoE.
 State:  measured      all three parts exist
         partial       QoE not measured: (0.4 behaviour + 0.2 QoS) / 0.6, never mixed into averages
         not_evaluated behaviour missing, or two parts missing
-Customers seen in SmartCare but absent from the BSS files are kept and marked `in_bss = 0`.
+Customers seen in session data but absent from the BSS files are kept and marked `in_bss = 0`.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from pipeline.common.config import thresholds
 from pipeline.common.db import connect, write_log
 
 LAST_MONTH = 202611
-QOS_FROM, QOS_TO = "2026-11-12", "2026-12-10"      # the SmartCare window
+QOS_FROM, QOS_TO = "2026-11-12", "2026-12-10"      # the session window
 
 
 def main() -> None:
@@ -26,7 +26,7 @@ def main() -> None:
     con = connect()
     t0 = time.time()
     M = paths.MARTS
-    # network score of each cell and site over the SmartCare window
+    # network score of each cell and site over the session window
     con.execute(f"""CREATE TEMP TABLE cellq AS SELECT cell, avg(qos) AS qos FROM '{M}/qos_cell_day.parquet'
                     WHERE date BETWEEN DATE '{QOS_FROM}' AND DATE '{QOS_TO}' GROUP BY 1""")
     con.execute(f"""CREATE TEMP TABLE siteq AS SELECT site_code, avg(qos) AS qos, avg(availability) AS availability,

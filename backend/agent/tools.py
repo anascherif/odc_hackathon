@@ -13,7 +13,7 @@ from . import data
 
 log = logging.getLogger("netvision")
 
-PERIOD = "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+PERIOD = "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
 RULE_CUSTOMER = "P_customer = value over 12 months x churn probability x (1 + gravity)"
 RULE_SITE = "P_site = N x G x (1 + Rec)"
 VERDICT_ACTION = {
@@ -69,7 +69,7 @@ def explain_score(customer: str) -> dict:
                f"It is 0.4 x behaviour ({p['behaviour']['score']}) + 0.2 x QoS ({p['qos']['score']}) + 0.4 x QoE ({p['qoe']['score']}). "
                f"The lowest part is {low} at {p[low]['score']}.")
     elif c["state"] == "partial":
-        say = (f"Customer {c['customer']} has a partial score of {c['global_score']}/100: QoE is not measured (no SmartCare sessions), "
+        say = (f"Customer {c['customer']} has a partial score of {c['global_score']}/100: QoE is not measured (no sessions), "
                f"so only behaviour ({p['behaviour']['score']}) and QoS ({p['qos']['score']}) are used, and the customer is left out of averages.")
     else:
         say = f"Customer {c['customer']} is not evaluated: the data needed for the three scores is missing (behaviour {p['behaviour']['score']}, QoS {p['qos']['score']}, QoE {p['qoe']['score']})."
@@ -151,7 +151,7 @@ def compare(zone_a: str, zone_b: str, product: str = "all") -> dict:
     say = (f"{a['zone']}: {_pct(a['share_below_65_pct'])} of measured customers below 65 ({a['map_colour']}), mean QoE {a['mean_qoe']}, network score {a['mean_qos']}. "
            f"{b['zone']}: {_pct(b['share_below_65_pct'])} below 65 ({b['map_colour']}), mean QoE {b['mean_qoe']}, network score {b['mean_qos']}.")
     return {"say": say, "result": {"a": a, "b": b,
-                       "note": "one period is available for QoE (the SmartCare window), so two zones can be compared, not two months of QoE"},
+                       "note": "one period is available for QoE (the session window), so two zones can be compared, not two months of QoE"},
             "proof": _proof("agg_zone", {"zones": [za["zone_name"], zb["zone_name"]], "product": product}, "same formulas for both zones"),
             "ui_actions": [{"type": "compare", "a": za["zone_id"], "b": zb["zone_id"]}]}
 

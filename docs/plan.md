@@ -36,7 +36,7 @@ These replace earlier assumptions wherever they differ. Details are in the model
 | Churn flag | It is an event, not a state: a line that churned in month m never churns in m + 1. A mobile line can only churn if `flag_30 = 1` the month before; a Maxbox only if `flag_facturation = 1` | The "persistence" note of Part D is wrong. Lines that cannot churn get score 0 |
 | Gate A | Home-site network history does not improve churn prediction on either backtest | Gate A fails: the digital twin shows customers brought above 65 and the value exposed, never "churn avoided" |
 | Video | The full files contain real `Video Streaming` sessions (the sample had none). Stalls are almost always zero | Video QoE is measured, not a proxy; it rests mainly on throughput |
-| Maxbox identities | 130,804 Maxbox customers appear in SmartCare; only 63,921 exist in the BSS file | The others have QoE but no behaviour: "not evaluated". Ask the organisers why |
+| Maxbox identities | 130,804 Maxbox customers appear in session data; only 63,921 exist in the BSS file | The others have QoE but no behaviour: "not evaluated". Ask the organisers why |
 | QoE | 158,598 customers scored. Below 65: Maxbox 7.3 %, mobile 8.3 % (after the calibration check) | — |
 | QoS | Site-day mean 91; 0.2 % of site-days below 65, except July (5.1 %) and August (2.4 %) | A summer dip for the timeline. The network looks green while about 7 % of customers do not: the hook, in real numbers |
 | Global score | Fully measured: 44,038 Maxbox customers (1.8 % below 65) and 21,197 mobile (9.5 %) | Most zones fall in the first map bucket. Governorates above 10 %: Sidi Bou Zid (15.1 %), Kairouan (12.2 %), Kassérine (12.0 %), Zaghouan (11.7 %). Delegations: 175 green, 62 yellow, 24 orange, 3 red |
@@ -113,13 +113,13 @@ Three things the first edition of this plan assumed do not exist in the referenc
 - **How (a chain, not one model):**
   1. **Action → new site KPIs**, from the existing physics simulator (`simulation/simulator.py`) with its guardrails and plausibility check. ADAPT (checked: `simulate_action` works on one cell and reads hourly slice files, so it needs an adapter that feeds it cell KPIs from the new tables and sums the result per site)
   2. **New KPIs → QoS**, recomputed with the Part F2 formula (deterministic). NEW
-  3. **New KPIs → QoE, through a fitted transfer model.** The QoE formula reads SmartCare sessions, not site KPIs, so it cannot be re-run on simulated KPIs. Per cell and day, a model predicts the good / degraded / bad shares of each QoE dimension from the cell's KPIs (load, user throughput, CQI, drop rate, users). It is constrained to be monotone (more load never improves QoE), tested on held-out days and held-out sites, and its error is published. NEW
+  3. **New KPIs → QoE, through a fitted transfer model.** The QoE formula reads sessions, not site KPIs, so it cannot be re-run on simulated KPIs. Per cell and day, a model predicts the good / degraded / bad shares of each QoE dimension from the cell's KPIs (load, user throughput, CQI, drop rate, users). It is constrained to be monotone (more load never improves QoE), tested on held-out days and held-out sites, and its error is published. NEW
   4. **Applied as a difference.** `new QoE = old QoE + Σ over the customer's cells (usage share × (predicted after − predicted before))`. Each customer keeps their own offset (device, location). NEW
   5. **The triage is respected.** Customers with a "device" or "customer side" verdict get no gain. The twin says "this fix helps N of the M unhappy customers here". NEW
   6. **New QoS → churn probability**, re-scored with the same churn model through its home-site QoS features, which carry monotone constraints. NEW
   7. **Output:** Δ customers below 65, Δ expected churners, Δ TND at risk, payback against an editable fix cost. NEW
-- **Gate A, before the churn step is built.** Train the churn model with and without the site-QoS features and compare on the test month. If QoS adds nothing, the twin does not show "churn avoided". It shows customers brought above 65 and the value of those customers, labelled "value exposed". A direct link from QoE to churn cannot be learned from this lot: SmartCare starts in late November and BSS ends in November.
-- **Gate B, for the transfer model.** It needs days where KPI and SmartCare overlap. The first and last rows of the daily KPI files read 14 February (5G: 1 March) and 10 December, so the daily KPIs appear to cover every SmartCare day, Maxbox included. Confirm on the full files that no day is missing in between, then fit the transfer model on daily KPIs. The hourly files stop in November and overlap only the mobile days of 22 to 30 November.
+- **Gate A, before the churn step is built.** Train the churn model with and without the site-QoS features and compare on the test month. If QoS adds nothing, the twin does not show "churn avoided". It shows customers brought above 65 and the value of those customers, labelled "value exposed". A direct link from QoE to churn cannot be learned from this lot: session data starts in late November and BSS ends in November.
+- **Gate B, for the transfer model.** It needs days where KPI and session data overlap. The first and last rows of the daily KPI files read 14 February (5G: 1 March) and 10 December, so the daily KPIs appear to cover every session day, Maxbox included. Confirm on the full files that no day is missing in between, then fit the transfer model on daily KPIs. The hourly files stop in November and overlap only the mobile days of 22 to 30 November.
 - **Frozen references.** The twin never recomputes the throughput references or percentile thresholds of Part F. They are fixed on the baseline period.
 - **Honesty rule:** every result is labelled "simulation, hypothesis" and shown as a range (P10 to P90 of the transfer model's residuals, carried through to customers and dinars). This respects the brief's "association ≠ causality".
 - **Do not use ns-3** for the demo. It needs WSL and blocks the simulation when anything is down.
@@ -144,8 +144,8 @@ Three things the first edition of this plan assumed do not exist in the referenc
 
 - **Honesty rule:** the verdict is "probable", shown with its evidence (cell peers' score, device peers' score, BSS facts).
 - **No ground truth exists** for the verdicts. Publish the split and two sanity checks: network verdicts should sit on cells with more bad `rca_id` hours, and technical complaints "confirmed by measurement" should be more frequent among network verdicts.
-- **Data available:** `device_brand` and `device_model` exist in SmartCare voice and user plane (plus `device_os` on mobile), so the device verdict is feasible. Maxbox has very few box models, which makes the box comparison simple. The hourly KPI files already carry a root-cause code (`rca_id`) per cell, which feeds the network verdict directly.
-- **Peers:** compare on the cells the customer really used (SmartCare `cell`), not only the home site.
+- **Data available:** `device_brand` and `device_model` exist in voice and user plane (plus `device_os` on mobile), so the device verdict is feasible. Maxbox has very few box models, which makes the box comparison simple. The hourly KPI files already carry a root-cause code (`rca_id`) per cell, which feeds the network verdict directly.
+- **Peers:** compare on the cells the customer really used (session data `cell`), not only the home site.
 - **Wow:** it explains the green-but-angry sites. "The network is fine here. 60 % of the unhappy customers on this site share two device models."
 - **Brief coverage:** Objective 2 (explain the cause), Objective 6 (recommend the action), M10.
 
@@ -163,7 +163,7 @@ Three things the first edition of this plan assumed do not exist in the referenc
   - Priority in dinars (Part F5), recommended action and its owner.
   - Coverage of the data behind the score, or "not evaluated".
 - **How:** one precomputed row per customer in a `customer_scores` table, built along the chain marketing data → QoS → QoE. Every aggregate on the map is computed from this table. NEW
-- **Score history:** behaviour and QoS month by month over 11 months. QoE only over the SmartCare window (15 days); say so on the card.
+- **Score history:** behaviour and QoS month by month over 11 months. QoE only over the session window (15 days); say so on the card.
 - **For marketing (target lists):** filter customers by score, verdict, segment, value, offer and zone, rank them by the displayed priority rule, then export after confirmation. Examples:
   - High-value customers with QoE below 65 and a "device" verdict → device or box replacement campaign.
   - Customers receiving less than half of their plan speed → proactive compensation or plan change.
@@ -277,7 +277,7 @@ Not ideas, but every item must exist on screen.
 |---|---|---|
 | M1 Preparation | Import, joins (customer → site → cell → `ville` / delegation → governorate), quality report. Keys in Part C | ADAPT (import dry-run, schema diff, spatial join exist) |
 | M2 QoS score | Each KPI classed good / degraded / bad, score /100 per site, probable cause (saturation, availability, coverage). Formula and thresholds in Part F2 | ADAPT (congestion rules, RAN issue classification, busy-hour recurrence) |
-| M3 QoE score | Score /100 per customer and per usage from SmartCare. Formula in Part F1 | NEW |
+| M3 QoE score | Score /100 per customer and per usage from session data. Formula in Part F1 | NEW |
 | M4 Behaviour and value | Behaviour score, value segment, usage and top-up trends, breaks, SOS-credit dependence. Formula in Part F3 | NEW |
 | M5 Complaints | Volumes by family, rate per 1,000 customers. Multi-complainer: 3 or more contacts with the same `type_reclamation` in one month. Unresolved: the same `typologie` in two consecutive months. Family from the CRM columns where filled, the contact-reason task labels, then the team's own text classifier | NEW |
 | M6 Churn | Model per product line, temporal split, probability per customer, reasons variable by variable, explicit churn definition | NEW |
@@ -310,14 +310,14 @@ Source: `DATA_CATALOG.md`, built by the team from the organisers' S3 bucket. Its
 |---|---|---|---|---|
 | BSS (marketing data) | `bss_mobile_2026.csv` (~746k rows), `bss_maxbox_2026.csv` (~827k rows), 47 columns | Customer × month | 202601 to 202611 | Offer, value, behaviour, home site, churn flags |
 | Complaints | `reclamations_mobile_2026.csv` (17,224), `reclamations_maxbox_2026.csv` (100,834) | One contact | January to early December 2026 | Complaint KPIs, complaint-vs-measurement, churn features |
-| SmartCare voice | `smartcare_voix_cdr.csv` (~7.5M rows) | One call, 2G/3G | Starts 12 Nov 2026 in the sample | Voice QoE |
-| SmartCare user plane, mobile | 16 daily files, 22 Nov to 10 Dec with gaps (~58M rows) | One data session | About two weeks | Data QoE, cells used, device |
-| SmartCare user plane, Maxbox | 7 daily files, 1 to 8 Dec without 2 Dec (~184M rows, 11.5 GB compressed) | One data session | One week | Data QoE, cells used, box model |
+| voice | the voice CDR file (~7.5M rows) | One call, 2G/3G | Starts 12 Nov 2026 in the sample | Voice QoE |
+| user plane, mobile | 16 daily files, 22 Nov to 10 Dec with gaps (~58M rows) | One data session | About two weeks | Data QoE, cells used, device |
+| user plane, Maxbox | 7 daily files, 1 to 8 Dec without 2 Dec (~184M rows, 11.5 GB compressed) | One data session | One week | Data QoE, cells used, box model |
 | Network KPI, daily | `kpi_radio_2g/3g/4g/5g_daily.csv` (2.6M, 4.3M, 8.7M, 1.25M rows) | Cell × day | Sample starts 14 Feb 2026 (5G: 1 Mar); check the full range | QoS score, degraded zones, recurrence, forecast |
 | Network KPI, hourly | `kpi_4g_hourly_2026-08…11.csv.gz` (~81M rows), `kpi_5g_hourly_…` (~14M rows) | Cell × hour | August to November 2026 | Busy hours, ready-made root cause, event effects |
 | Incidents | `incidents_2026.csv` (15,951), `incidents_sites_2026.csv` (27,439) | Incident; incident × site | 2026 | QoS, probable cause, event tags |
 | Inventory | `inventaire_sites.csv` (2,634 sites), `inventaire_cellules.csv` (59,129 cells) | Site; cell | — | Map, joins |
-| Dictionaries | `kpi_hourly_dictionnaire.csv`, `smartcare_voix_dictionnaire.csv` | Code → label | — | Decoding `rca_id`, `etat_id`, release causes |
+| Dictionaries | `kpi_hourly_dictionnaire.csv`, the voice dictionary | Code → label | — | Decoding `rca_id`, `etat_id`, release causes |
 
 ### The chain: marketing data → QoS → QoE
 
@@ -327,7 +327,7 @@ Guidance from a jury member, as the team understood it. Confirm the exact wordin
 |---|---|---|
 | 1. Marketing data | BSS: `offer_name`, `type_offre`, `ligne_pdt`, `prgname`, revenue and top-up columns, `life_time`, `contract_status`, home `site` | Who is the customer, what were they sold, what are they worth? |
 | 2. QoS | KPI files and incidents of the customer's home site and of the cells they used | What did the network deliver there? |
-| 3. QoE | SmartCare rows of that `msisdn`: throughput, delay, loss, call success, device | What did this customer actually experience? |
+| 3. QoE | session data rows of that `msisdn`: throughput, delay, loss, call success, device | What did this customer actually experience? |
 | 4. Reaction | Complaints by `msisdn`; top-ups and `churn_mobile` / `churn_max` in BSS | What did they do about it? |
 
 **Why marketing data comes first**
@@ -337,13 +337,13 @@ Guidance from a jury member, as the team understood it. Confirm the exact wordin
 - **It carries the value.** Prioritisation and dinars at risk depend on the revenue columns.
 - **It holds the outcome.** Behaviour is 40 % of the global score, and the churn flags live there.
 
-**"Real experience" of a customer, as computed by NetVision:** their own SmartCare measurements, judged against (a) the offer they bought and (b) what the same cells and site delivered to other customers. The second comparison is the triage in idea 2.
+**"Real experience" of a customer, as computed by NetVision:** their own session measurements, judged against (a) the offer they bought and (b) what the same cells and site delivered to other customers. The second comparison is the triage in idea 2.
 
 ### Join keys between the tables (confirmed from the catalog)
 
 | Join | Key | Notes |
 |---|---|---|
-| Customer across BSS, complaints, SmartCare voice, SmartCare user plane and the task files | `msisdn` (`MSI` + 40-character hash) | One key everywhere |
+| Customer across BSS, complaints, voice, user plane and the task files | `msisdn` (`MSI` + 40-character hash) | One key everywhere |
 | Customer → home site | BSS `site` (a site code such as `Z02_0171`), with `localisation` (governorate) | The official link, used by the task READMEs. Empty for about 4 % of Maxbox rows and 17 % of mobile rows in the sample |
 | Customer → cells actually used | User plane `cell`; voice CDR `initial_cell` and `last_cell` | **The link to real experience**, session by session |
 | Cell → site | `inventaire_cellules.cell_name` → `site_code` | The site code is also the first 8 characters of a standard cell name (`Z02_0003_C01_309_f1` → `Z02_0003`). Some cells do not follow the pattern (`4G_Pilot_C1`), so use the inventory first |
@@ -353,7 +353,7 @@ Guidance from a jury member, as the team understood it. Confirm the exact wordin
 | Incident → site | `incidents_2026.incident_id` = `incidents_sites_2026.incident_id` → `site_code`, with `date_debut` and `date_fin` | Incidents are per site, not per customer |
 | Complaint → site | Through the customer's home site | `site_mentionne` is filled for fewer than 5 % of contacts |
 | Complaint ↔ task files | `contact_id` | |
-| Time | BSS `month` (YYYYMM); complaints `creation_date`; KPI `date` and `hour`; SmartCare `start_time`; incidents `date_debut` to `date_fin` | Align hourly → daily → monthly before joining |
+| Time | BSS `month` (YYYYMM); complaints `creation_date`; KPI `date` and `hour`; session data `start_time`; incidents `date_debut` to `date_fin` | Align hourly → daily → monthly before joining |
 
 **False friend:** `site` in BSS is a site code; `site` in `kpi_radio_2g_daily.csv` is a node name. Same column name, different format.
 
@@ -362,7 +362,7 @@ Guidance from a jury member, as the team understood it. Confirm the exact wordin
 1. For each join above, measure the match rate in both directions and the cardinality.
 2. Normalise before judging: trim, unify case, strip node suffixes, clean device model variants.
 3. Publish every join rate and unmatched count in the quality report.
-4. For each customer, keep the home site from BSS and the cells really used from SmartCare, with a usage weight per cell. Report how often the two disagree.
+4. For each customer, keep the home site from BSS and the cells really used from session data, with a usage weight per cell. Report how often the two disagree.
 5. Never drop unmatched rows silently. They become "not evaluated".
 
 ### What the real data changes in the plan
@@ -384,7 +384,7 @@ Guidance from a jury member, as the team understood it. Confirm the exact wordin
 9. **Maxbox revenue, top-up and SOS columns are zero in the sample.** Check the full file. If they stay zero, Maxbox value comes from an offer price table, shown as an assumption, and the Maxbox behaviour score uses three components only (Part F3).
 10. **SOS credit columns exist** (`total_sos`, `montant_achat_sos_*`, `montant_remb_sos_*`), so SOS dependence is computable for mobile.
 11. **Churn is defined by the organisers.** Mobile: the line is inactive that month (`churn_mobile = 1`). Maxbox: the box is suspended that month (`churn_max = 1`). It is a monthly event and reversible: most churners come back, so past churn flags are useful features. About 2.6 % of customers churn in a month.
-12. **Date overlap, first check done.** Read from the first and last rows of each file (which assumes the files are sorted by date): daily KPIs run from 14 February (5G: 1 March) to 10 December; voice records from 12 November to 9 December; BSS from 202601 to 202611. Daily KPIs therefore appear to cover every SmartCare day, including the Maxbox week of December. Hourly KPIs stop in November. Still to confirm on the full files: no missing days in between. This is also Gate B of the digital twin.
+12. **Date overlap, first check done.** Read from the first and last rows of each file (which assumes the files are sorted by date): daily KPIs run from 14 February (5G: 1 March) to 10 December; voice records from 12 November to 9 December; BSS from 202601 to 202611. Daily KPIs therefore appear to cover every session day, including the Maxbox week of December. Hourly KPIs stop in November. Still to confirm on the full files: no missing days in between. This is also Gate B of the digital twin.
 13. **Volume is large.** About 240 million user-plane rows and 95 million hourly KPI rows. Read each raw file once from S3 with DuckDB and write a slim Parquet extract (about 15 useful columns) to disk; build the aggregated tables (customer × day × usage, cell × hour, site × day) from that extract. Never load raw files in memory; nothing heavy runs during the demo. See Part G.
 14. **Event coverage.** Hourly data covers August to November only. Ramadan (19 Feb to 19 Mar 2026) is visible only in daily data, with almost no "before" period.
 
@@ -392,7 +392,7 @@ Guidance from a jury member, as the team understood it. Confirm the exact wordin
 
 - **QoE exists for about two weeks only.** It cannot be trended over 11 months or used as history when training churn. Train churn on BSS, complaints, incidents and the QoS history of the home site, then show churn risk next to the current QoE score.
 - **Mobile is a sample, Maxbox is the full base.** Report mobile as rates, never as national totals.
-- **Customers with no SmartCare rows are not scored by default.** Their global score is "partial" or "not evaluated" (Part F4).
+- **Customers with no session data rows are not scored by default.** Their global score is "partial" or "not evaluated" (Part F4).
 - **Real data decides the story.** The hero site and every headline number are picked from the data. Mock mode is only a safety net and must be labelled.
 
 ### Scored competition tasks
@@ -437,14 +437,14 @@ No model is provided by the organisers. Each one is trained on the given data du
 |---|---|---|---|
 | Churn, mobile | Gradient-boosted trees (LightGBM), supervised | `churn_mobile` + BSS history, past churn flags, complaints, incidents, home-site QoS history | Average precision (the task metric) on all customers and on those active the month before, lift on the top 10 %, calibration, reasons per customer |
 | Churn, Maxbox | Same, separate model | `churn_max` + same feature families | Same |
-| KPI → QoE transfer (digital twin) | Monotone gradient-boosted trees per QoE dimension | Cell × day KPIs against the cell's SmartCare good / degraded / bad shares | Error on held-out days and held-out sites |
+| KPI → QoE transfer (digital twin) | Monotone gradient-boosted trees per QoE dimension | Cell × day KPIs against the cell's session data good / degraded / bad shares | Error on held-out days and held-out sites |
 | Degradation forecast | One global gradient-boosted model over all sites, quantile objectives (P10, P50, P90) | Daily KPIs, connected population, usage mix per product line, event flags, incidents | Error (MAE) against the seasonal baseline, share of actual values inside the predicted range |
 | Predictive CX KPIs | Per-customer probabilities, summed per site, region and product line | Complaint history, scores, incidents, BSS | Predicted vs observed gap on November |
 | Customer profiles | Clustering, unsupervised | 11-month BSS trajectories | Profile sizes and descriptions |
 | Bad starts and anomalies | Outlier detection, unsupervised | New-customer cohorts, daily site scores | Flag counts and examples |
 | Typology | Two steps: family first (reusing the contact-reason model), then the code within the family, with strong smoothing because there are only 549 training contacts for about 57 codes | Customer context before the contact: BSS, home-site QoS, incidents, earlier contacts and their typologies | Weighted F1 |
 | Contact reason | Gradient-boosted trees, 3 classes | Customer context before the contact: BSS, home-site QoS, incidents, earlier contacts | Macro-F1, on all labels and on CRM labels |
-| Segmentation | Risk of a technical complaint crossed with value, cut into 8 named segments | BSS, home-site QoS, incidents, SmartCare QoE, past complaints, up to 30 November | Separation AUC, segment sizes, one action per segment |
+| Segmentation | Risk of a technical complaint crossed with value, cut into 8 named segments | BSS, home-site QoS, incidents, session data QoE, past complaints, up to 30 November | Separation AUC, segment sizes, one action per segment |
 
 ### Churn: rules that make the score real
 
@@ -523,9 +523,9 @@ Mobile has about 0.6 complaints per site and month, too few for a per-site regre
 - **Frozen references.** Every reference value (median throughput, percentile thresholds) is computed once on the baseline period and stored.
 - **One threshold table.** All thresholds live in one file (`thresholds.yaml`), shown on the proof card.
 
-### F1. QoE per customer (SmartCare window only)
+### F1. QoE per customer (session window only)
 
-**Voice** — mobile, `smartcare_voix_cdr.csv`, rows with `cdr_status = normal`. The brief's weights are kept in proportion after removing audio quality, which the data does not have (30/15/25 becomes 43/21/36).
+**Voice** — mobile, the voice CDR file, rows with `cdr_status = normal`. The brief's weights are kept in proportion after removing audio quality, which the data does not have (30/15/25 becomes 43/21/36).
 
 | Dimension | Weight | Eligible | Good · degraded · bad |
 |---|---|---|---|
@@ -558,7 +558,7 @@ Mobile has about 0.6 complaints per site and month, too few for a per-site regre
 
 **Customer QoE** = weighted mean of the usages that were evaluated, weights renormalised. Mobile: data 50, voice 30, video 20. Maxbox: access 40, data 40, video 20. Weights are editable and shown.
 
-QoE exists only for the SmartCare window (voice from 12 November, mobile data 22 November to 10 December, Maxbox 1 to 8 December). It has no monthly history.
+QoE exists only for the session window (voice from 12 November, mobile data 22 November to 10 December, Maxbox 1 to 8 December). It has no monthly history.
 
 ### F2. QoS per site, then per customer
 
@@ -592,7 +592,7 @@ Severity from the label: `NORMAL` is good, a `_WARNING` suffix is degraded, ever
 
 **Step 4 — recurrence.** A site-week is degraded when the site score is below 65 on at least 3 days. `Rec = degraded weeks among the last 4 / 4`.
 
-**Step 5 — customer QoS.** `QoS_customer = Σ (share of the customer's sessions and calls on cell c × QoS of cell c)` over the cells really used in SmartCare. Without SmartCare rows, use the home site (BSS `site`) and label it "home site". Without either: "not evaluated". When the KPI days do not overlap the SmartCare days, use the latest 30 KPI days and label the period.
+**Step 5 — customer QoS.** `QoS_customer = Σ (share of the customer's sessions and calls on cell c × QoS of cell c)` over the cells really used in session data. Without session data rows, use the home site (BSS `site`) and label it "home site". Without either: "not evaluated". When the KPI days do not overlap the session days, use the latest 30 KPI days and label the period.
 
 ### F3. Behaviour score per customer (BSS and complaints)
 
@@ -696,7 +696,7 @@ Disk: 50, 100 or 150 GiB on both products.
 - **Checking.** A wrong join gives plausible numbers. Every figure on screen needs a human who has checked it against the data, and the jury will ask.
 - **A serial chain.** Joins → scores → triage and churn → twin → priority → cached agent answers → hero site. A late change upstream invalidates everything after it, including the rehearsed demo.
 - **Shared schema.** Parallel agents drift apart. Freeze the `customer_scores` columns and the tool signatures before fanning out.
-- **Unknowns that decide features.** Empty streaming columns, KPI and SmartCare date overlap, zero Maxbox revenue, whether QoS predicts churn (Gate A), whether a green-but-angry site exists. Each needs a yes/no check in the first hours and a decided fallback.
+- **Unknowns that decide features.** Empty streaming columns, KPI and session data date overlap, zero Maxbox revenue, whether QoS predicts churn (Gate A), whether a green-but-angry site exists. Each needs a yes/no check in the first hours and a decided fallback.
 - **Waiting on the organisers.** See open decisions.
 - **Access.** The guide says to keep working files on EC2 and read the data from S3, so the demo app runs on the workspace (reached through the SSH tunnel) unless the organisers allow extracts out. The SSO session can expire mid-demo: run `aws sso login --profile odc-hackathon` just before going on stage. Venue Wi-Fi.
 - **Ten minutes of demo** for eleven ideas.
@@ -798,7 +798,7 @@ One person drives, one narrates. Keep a cached run of every prompt in case the A
 
 - **Join keys:** identified (Part C). Match rates still to be measured on the full files.
 - **Churn definition:** mobile line inactive that month; Maxbox suspended that month.
-- **Device field:** present in SmartCare (`device_brand`, `device_model`).
+- **Device field:** present in session data (`device_brand`, `device_model`).
 - **Gemini reachability:** the endpoint answers from the EC2 workspace.
 - **Score formulas:** written in Part F; thresholds still to calibrate on the full files.
 - **Task numbering:** T1 churn, T2 typology, T3 contact reason, T4 segmentation, as the bucket stands since 13 December 16:13.

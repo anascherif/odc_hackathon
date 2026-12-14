@@ -46,7 +46,7 @@ def _segments():
 def meta():
     return {
         "data_mode": DATA_MODE,
-        "period": "SmartCare 22 Nov – 10 Dec" if DATA_MODE == "real" else "Mock period",
+        "period": "Sessions 22 Nov – 10 Dec" if DATA_MODE == "real" else "Mock period",
         "products": [{"id": "mobile", "label": "Mobile"}, {"id": "maxbox", "label": "Maxbox"}],
         "offers": [r["offer_name"] for r in query("SELECT DISTINCT offer_name FROM customer_scores ORDER BY 1")],
         "governorates": query("""SELECT DISTINCT gov_id AS id, gouvernorat AS name

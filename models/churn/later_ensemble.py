@@ -19,7 +19,7 @@ from sklearn.model_selection import StratifiedKFold
 from models.churn.direct import calendar_columns
 from models.churn.later_data import PARAMS, session_parameters
 from models.churn.train import DROP, EXCLUDED, LINES, load
-from models.churn.with_smartcare import clean_scores
+from models.churn.with_sessions import clean_scores
 from models.common.cards import write_card
 from models.common.submission import write_submission
 from pipeline.common import paths
@@ -99,7 +99,7 @@ def main() -> None:
     lo = np.log(np.clip(blend_oof, 1e-9, 1 - 1e-9) / (1 - np.clip(blend_oof, 1e-9, 1 - 1e-9)))
     off = {c: round(float(AP(y, np.where(~mob_tr, lo + c, lo))), 4) for c in (-0.6, -0.3, 0.0, 0.3, 0.6)}
     print(f"Maxbox log-odds offset -> AP: {off}", flush=True)
-    card = {"warning": "uses SmartCare data sessions dated after the predicted month; never used in the app", "variants": scores, "blend": chosen,
+    card = {"warning": "uses data sessions dated after the predicted month; never used in the app", "variants": scores, "blend": chosen,
             "blend_average_precision": best, "plain_average_all": float(AP(y, equal)), "maxbox_offset_check": off,
             "submission": write_submission("churn", pd.DataFrame({"msisdn": te["msisdn"].values, "score": blend_te}), "t1_churn_later_ensemble"),
             "seconds": round(time.time() - t0, 1)}

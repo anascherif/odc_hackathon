@@ -16,7 +16,7 @@ NOTES = {
     "dim_cell": "One row per cell, with its site.",
     "dim_customer": "One row per BSS customer, latest month. `customer_ref` is the ID to show.",
     "customer_scores": "**The central table.** One row per customer: behaviour, QoS, QoE, global score, state, grid label.",
-    "customer_qoe": "QoE per customer over the whole SmartCare window, with every dimension note.",
+    "customer_qoe": "QoE per customer over the whole session window, with every dimension note.",
     "customer_qoe_to_nov30": "Same, cut at 30 November (the segmentation task's rule).",
     "qoe_data_daily": "Good / degraded / eligible counts per customer, day and usage (data, video). Any period is a re-sum.",
     "qoe_voice_daily": "Same for voice calls.",

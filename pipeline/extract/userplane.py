@@ -1,4 +1,4 @@
-"""D2. One pass over the SmartCare user-plane files, keeping only what the scores need.
+"""D2. One pass over the user plane files, keeping only what the scores need.
 
     python -m pipeline.extract.userplane [mobile|maxbox] [--workers 4]
 
@@ -59,7 +59,7 @@ def main(argv: list[str]) -> None:
     products = [a for a in argv if a in ("mobile", "maxbox")] or ["mobile", "maxbox"]
     jobs = []
     for product in products:
-        folder = paths.raw_path(paths.LOT + f"smartcare_userplane/{product}/")
+        folder = paths.raw_path(paths.SESSIONS_DIR + f"{product}/")
         jobs += [(product, str(p)) for p in sorted(folder.glob("up_*.csv.gz"), key=lambda p: p.stat().st_size)]
     print(f"{len(jobs)} files, {workers} workers", flush=True)
     results = []

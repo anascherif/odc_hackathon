@@ -31,7 +31,7 @@
         "customer": "C-134098"
       },
       "formula": "global = 0.4 x behaviour + 0.2 x QoS + 0.4 x QoE; note = 100 x (good + 0.5 x degraded) / eligible",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     }
   ],
   "provider": "bedrock:amazon.nova-lite-v1:0",

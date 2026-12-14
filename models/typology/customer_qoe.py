@@ -1,15 +1,15 @@
-"""T2: the customer's own measured connection (SmartCare), one row per customer of the T2 files.
+"""T2: the customer's own measured connection (session data), one row per customer of the T2 files.
 
     python -m models.typology.customer_qoe
 
-The contact context only had the network figures of the customer's home SITE. SmartCare also has every line's and box's
+The contact context only had the network figures of the customer's home SITE. session data also has every line's and box's
 own sessions (22 November to 10 December) and calls (12 November to 9 December). They are dated after most contacts
 (allowed since the organisers' message of 14 December), but the radio conditions of a fixed box change little over
 months, and they describe what the three large technical codes are about: slow, cannot connect, keeps dropping.
 
 Per customer: speed, response time, retransmission and loss, share of sessions on each technology, cells used, hours and
 days seen, hours and sessions that deliver nothing, evening share; for mobile lines the call failures and drops; and
-the device seen. A customer never seen in SmartCare has every column empty and `q_seen` = 0, which is itself information
+the device seen. A customer never seen in session data has every column empty and `q_seen` = 0, which is itself information
 (a box that is gone by December). The same computation for training and test customers; no label is used.
 """
 from __future__ import annotations

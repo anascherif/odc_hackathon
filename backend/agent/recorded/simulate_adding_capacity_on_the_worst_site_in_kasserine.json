@@ -86,7 +86,7 @@
         "zone": "Kass\u00e9rine"
       },
       "formula": "N = measured customers below 65; G = mean gravity (1 for 50-65, 2 below 50); Rec = degraded weeks in the last 4 / 4",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     },
     {
       "tool": "simulate_fix",
@@ -96,7 +96,7 @@
         "fix": "add_band"
       },
       "formula": "fix -> KPIs (reference recovery rate) -> QoS (engine thresholds) -> QoE (transfer model, 4G sessions) -> customers; range = half to full recovery rate",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     },
     {
       "tool": "simulate_fix",
@@ -106,7 +106,7 @@
         "fix": "add_band"
       },
       "formula": "fix -> KPIs (reference recovery rate) -> QoS (engine thresholds) -> QoE (transfer model, 4G sessions) -> customers; range = half to full recovery rate",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     }
   ],
   "provider": "bedrock:amazon.nova-lite-v1:0",

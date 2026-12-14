@@ -75,7 +75,7 @@
         "product": "all"
       },
       "formula": "global = 0.4 behaviour + 0.2 QoS + 0.4 QoE; share_below_65 = customers below 65 / measured customers",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     },
     {
       "tool": "explain_zone",
@@ -86,7 +86,7 @@
         "product": "all"
       },
       "formula": "global = 0.4 behaviour + 0.2 QoS + 0.4 QoE; share_below_65 = customers below 65 / measured customers",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     }
   ],
   "provider": "bedrock:amazon.nova-lite-v1:0",

@@ -69,8 +69,8 @@ md("""
 **What the joins show**
 
 - One customer key (`msisdn`) links BSS, contacts, voice and data sessions.
-- A customer is attached to the cells they really used (SmartCare), not only to the home site of BSS. The two agree for about 4 customers in 5.
-- About half of the Maxbox boxes seen in SmartCare have no BSS row in the lot. They get a QoE but no behaviour score, so their global score is "not evaluated".
+- A customer is attached to the cells they really used (session data), not only to the home site of BSS. The two agree for about 4 customers in 5.
+- About half of the Maxbox boxes seen in session data have no BSS row in the lot. They get a QoE but no behaviour score, so their global score is "not evaluated".
 - The inventory has no delegation column: sites are attached to the 264 delegations by town name, then by position.
 """)
 md("""

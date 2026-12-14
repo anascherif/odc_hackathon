@@ -1,13 +1,13 @@
-"""T3: what an inactive line looks like in SmartCare, learnt from lines whose state is known.
+"""T3: what an inactive line looks like in session data, learnt from lines whose state is known.
 
     python -m models.qoe_formula.signature
 
-November churn is not in our data, so no SmartCare weight can be fitted to it. But the state the churn flag describes
+November churn is not in our data, so no session data weight can be fitted to it. But the state the churn flag describes
 is known for October: a mobile line with the activity flag off in October (a box not billed in October) is, for about
-95 % of them, still in that state in November. Their SmartCare records in the window show what "inactive" looks like;
+95 % of them, still in that state in November. Their session records in the window show what "inactive" looks like;
 the lines active in October show what "in use" looks like.
 
-For each product a small boosted model separates the two groups from SmartCare parameters only, trained on pairs matched
+For each product a small boosted model separates the two groups from session parameters only, trained on pairs matched
 the way the organisers match their hidden set (same offer, tenure band, data volume band, call band), so it learns the
 pattern at equal traffic, not the amount of traffic. Every customer is scored by models that never saw it (5 folds).
 
@@ -32,7 +32,7 @@ from sklearn.model_selection import KFold
 from models.common.cards import write_card
 from pipeline.common import paths
 
-# not SmartCare, or built from the BSS flag itself, or plain amounts of traffic (the hidden pairs have the same amount)
+# not session data, or built from the BSS flag itself, or plain amounts of traffic (the hidden pairs have the same amount)
 EXCLUDE_PREFIX = ("bss_", "churn_model", "mob_risk", "mob_silent_until", "box_risk", "c_nov")
 AMOUNTS = {"sessions", "dl_kb", "calls", "calls_mo", "calls_connected", "connected_hours", "thr_n", "rtt_n", "rel_n", "page_n", "video_n",
            "cells", "data_hours", "sessions_nov", "sessions_nov_real", "sessions_dec_real", "calls_mo_nov", "calls_mo_ok_nov",
@@ -144,7 +144,7 @@ def main() -> None:
     num = [c for c in p.columns if c not in ("msisdn", "product", "home_site", "offer_name", "churn_p") and p[c].dtype.kind in "fiub"
            and not c.startswith(EXCLUDE_PREFIX) and c not in AMOUNTS]
     state = [c for c in num if not c.startswith(PLACE_DEVICE)]
-    print(f"SmartCare parameters: {len(num)} in all, {len(state)} describing the state of the line", flush=True)
+    print(f"session parameters: {len(num)} in all, {len(state)} describing the state of the line", flush=True)
     card, out = {}, p[["msisdn"]].copy()
     runs = (("mobile", "bss_flag_30", "bss_churn_now", "bss_flag_30_lag2", (("state", state, "all"), ("state_recent2", state, "recent2"), ("all", num, "all"))),
             ("maxbox", "bss_flag_facturation", "bss_churn_now", "bss_flag_fact_lag2", (("state", state, "all"), ("all", num, "all"), ("all_recent2", num, "recent2"))))

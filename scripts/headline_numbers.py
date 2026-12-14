@@ -32,7 +32,7 @@ verdicts = {v["verdict"]: v["n"] for v in d["verdicts"]}
 
 print("# Headline numbers\n")
 print("Computed by `scripts/headline_numbers.py` through the app's services on the real tables "
-      "(SmartCare window 22 Nov to 10 Dec 2026). Re-run it after every rebuild.\n")
+      "(session window 22 Nov to 10 Dec 2026). Re-run it after every rebuild.\n")
 print("## The country\n")
 print(f"- **{n['customers']:,} customers**, of whom **{n['measured']:,} have a measured experience** ({n['coverage']} %). The others are never averaged.")
 print(f"- **{n['below_65']:,} measured customers are below 65** ({n['share_below_65']} %); national mean score **{n['mean_score']}/100**.")

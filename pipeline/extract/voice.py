@@ -1,4 +1,4 @@
-"""D3. SmartCare voice call records to Parquet.
+"""D3. voice call records to Parquet.
 
     python -m pipeline.extract.voice
 """
@@ -23,7 +23,7 @@ TYPES = {
 
 
 def main() -> None:
-    src = paths.raw_path(paths.LOT + "smartcare/smartcare_voix_cdr.csv")
+    src = paths.raw_path(paths.VOICE_CDR)
     out = paths.SLIM / "voice.parquet"
     con = connect()
     t0 = time.time()

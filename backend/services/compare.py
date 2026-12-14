@@ -66,6 +66,6 @@ def compare(a_ref, b_ref, f: Filters):
         rows.append({"metric": key, "label": label, "unit": unit, "a": va, "b": vb, "gap": gap,
                      "better": better, "leader": lead})
     return {"a": a, "b": b, "metrics": rows, "filters": f.as_dict(),
-            "note": "One QoE period exists (the SmartCare window): two zones can be compared, not two months of QoE. "
+            "note": "One QoE period exists (the session window): two zones can be compared, not two months of QoE. "
                     "Averages count measured customers only.",
             "source": "customer_scores · same formulas for both sides"}, None

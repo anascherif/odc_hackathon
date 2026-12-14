@@ -47,7 +47,7 @@
         "customer": "C-134098"
       },
       "formula": "gap = own QoE - QoE of other customers on the same cells; network if peers are bad or the network score is low; device if the model is flagged across many sites",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     },
     {
       "tool": "explain_churn",
@@ -56,7 +56,7 @@
         "customer": "C-134098"
       },
       "formula": "LightGBM probability for December 2026; reasons = largest positive contributions",
-      "period": "SmartCare window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
+      "period": "session window (12 Nov to 10 Dec 2026); behaviour as of November 2026"
     }
   ],
   "provider": "bedrock:amazon.nova-lite-v1:0",

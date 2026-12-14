@@ -1,5 +1,5 @@
-# T3 · VARIANT H6 = H3 (hub 0.5576) plus five terms that read BSS and SmartCare together:
-# able to churn in October (active line / billed box) AND silent or late in the SmartCare window.
+# T3 · VARIANT H6 = H3 (hub 0.5576) plus five terms that read BSS and session data together:
+# able to churn in October (active line / billed box) AND silent or late in the session window.
 neutral_score: 50
 min_evidence:
   sessions: 5
@@ -490,7 +490,7 @@ parameters:
     weight: 150
     products:
     - mobile
-    source: BSS and SmartCare read together
+    source: BSS and session data read together
     why: A line that could churn and stopped calling out is the line that became inactive.
   risk_and_no_outgoing:
     label: Active in October, no successful outgoing call in November
@@ -500,7 +500,7 @@ parameters:
     weight: 60
     products:
     - mobile
-    source: BSS and SmartCare read together
+    source: BSS and session data read together
     why: Same idea as an on/off reading.
   risk_and_no_calls:
     label: Active in October, no call at all in November
@@ -510,7 +510,7 @@ parameters:
     weight: 40
     products:
     - mobile
-    source: BSS and SmartCare read together
+    source: BSS and session data read together
     why: The line only reappears in December.
   risk_and_silent_data:
     label: Active in October, then few days with data in November
@@ -520,7 +520,7 @@ parameters:
     weight: 60
     products:
     - mobile
-    source: BSS and SmartCare read together
+    source: BSS and session data read together
     why: Same reading on data sessions.
   risk_and_late_box:
     label: Billed in October, box only seen after the first December days
@@ -530,7 +530,7 @@ parameters:
     weight: 100
     products:
     - maxbox
-    source: BSS and SmartCare read together
+    source: BSS and session data read together
     why: A box that could be suspended and comes back late was suspended.
 product_stretch:
   mobile: 1.0

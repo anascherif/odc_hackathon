@@ -1,4 +1,4 @@
-# T3 · VARIANT H5 = F5 (the SmartCare part, hub 0.3038) plus a BSS block tuned offline.
+# T3 · VARIANT H5 = F5 (the session data part, hub 0.3038) plus a BSS block tuned offline.
 # The block's terms, directions and weights were chosen on a rehearsal with real labels one month earlier
 # (September state against October churn, same customers, churners matched one to one on product, offer, tenure band,
 # traffic band and call band). Chosen on half of the groups, checked on the other half: linear 0.51 for the block alone.

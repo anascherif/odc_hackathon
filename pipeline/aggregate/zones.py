@@ -4,7 +4,7 @@
 
 One row per (level, zone, product) with product in mobile / maxbox / all.
 Levels: national, governorate, delegation, site. A customer belongs to the site they used most
-(SmartCare), else to their home site (BSS). Colour bucket = share of MEASURED customers below 65.
+(session data), else to their home site (BSS). Colour bucket = share of MEASURED customers below 65.
 Mobile is a sample: its counts are sample counts, to be shown as rates.
 """
 from __future__ import annotations
