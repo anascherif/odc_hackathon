@@ -887,11 +887,12 @@ h2 .nv-fchip { font-size: 12px; }
 .nv-agent { background: var(--bg-2); }
 .nv-agent > header { min-height: var(--head); padding: 12px 18px; }
 
-/* ── Blur-fade reveal as sections scroll in (scroll-driven: no JS, nothing hidden when unsupported) ── */
+/* ── Short fade as sections scroll in (scroll-driven: no JS, nothing hidden when unsupported).
+   No blur, and a fixed 120px range: a percentage of a tall box left most of it faded on screen. ── */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .nv-main .nv-box, .nv-main .nv-hero, .nv-main .nv-insights { animation: nv-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
-    @keyframes nv-reveal { from { opacity: 0; transform: translateY(14px); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
+    .nv-main .nv-box, .nv-main .nv-hero, .nv-main .nv-insights { animation: nv-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 120px; }
+    @keyframes nv-reveal { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
   }
 }
 
