@@ -1,118 +1,121 @@
-# T3 · The QoE formula
+# T3 · The QoE score
 
-One score per customer, from 0 (very bad experience) to 100 (very good), computed from SmartCare
-measurements with fixed thresholds and fixed weights. No model is trained.
+One score per customer, from 0 to 100. The hub reads it against churn in November on a hidden set of matched
+customers (linear and rank correlation). This page describes the file chosen as final on 14 December,
+`t3_avg50.csv` (public linear 0.6962), and the simpler levels it is built on.
 
-- Configuration (every threshold, weight and reason): `config/qoe_formula.yaml`
-- Parameters per customer: `python -m models.qoe_formula.params`
-- Score and submission file: `python -m models.qoe_formula.score`
+- Configuration (every term, threshold, weight and reason): `config/qoe_formula.yaml`
+- Rebuild the final file exactly: see "Reproduce" at the end.
+- Every step tried, including the ones that failed: `docs/findings.md`.
 
-Both commands read only the organisers' files and rebuild the uploaded file exactly.
+## Four levels
 
-## The formula
+Each level contains the one before. The first two train nothing.
 
-```
-note(parameter) = 100                                   at the "good" value or better
-                = 0                                     at the "bad" value or worse
-                = straight line between the two         otherwise
-
-QoE = sum(weight x note) / sum(weight)                  over the parameters measured for the customer
-```
-
-A parameter is measured when the customer has at least 5 data sessions (data parameters) or 3 calls
-(voice parameters) in the observation window. A parameter that is not measured gives its weight to the
-others. A customer with nothing measured gets the neutral score, 50.
-
-Shares are read with caution when there are few attempts:
-
-```
-share used = (failures + 20 x average share of the product) / (attempts + 20)
-```
-
-so one failure in two calls does not weigh more than thirty failures in three hundred.
-
-## Parameters and weights
-
-| # | Parameter | What is measured | Good (100) | Bad (0) | Weight | Thresholds from |
-|---|---|---|---|---|---|---|
-| 1 | Outgoing calls that connect | Share of the customer's outgoing calls that did not connect | 5 % | 60 % | 30 | data |
-| 2 | Data sessions that deliver something | Share of sessions that brought back less than 10 KB | 10 % | 60 % | 20 | data |
-| 3 | Requests that get an answer | Share of sessions where more was sent than received | 5 % | 50 % | 20 | data |
-| 4 | Packet loss | Mean downlink packet loss of the sessions | 0.02 % | 0.30 % | 8 | data |
-| 5 | Download speed | Median throughput of sessions of 500 KB or more | 5,000 kbit/s | 1,000 kbit/s | 6 | organisers' dictionary |
-| 6 | Response time of the network | Median round-trip time | 50 ms | 150 ms | 6 | brief |
-| 7 | Calls not cut | Share of connected calls cut by the radio | 1.5 % | 3 % | 5 | organisers' dictionary |
-| 8 | Time to ring | Median time before the called phone rings | 4,500 ms | 5,000 ms | 5 | organisers' dictionary |
-
-Parameters 1 to 3 answer "does the service work at all" and carry 70 % of the weight.
-Parameters 4 to 8 answer "how good is it when it works" and carry 30 %.
-A Maxbox has no voice calls, so its score comes from parameters 2 to 6.
-
-## Why these weights
-
-**Success first, quality second.** This is the structure of ETSI TR 103 559 (best-practice scoring of mobile
-network quality): the success ratio of a service carries half of its score, access time and quality share the
-rest. A page that never loads matters more than a page that loads slowly.
-
-**On this data, completion is what separates churners.** We measured each parameter on its own against
-November churn, one at a time, through the hub's public score (the only place where November churn can be
-seen). Results, for a parameter turned into a 0–100 position within the product, higher = better:
-
-| Parameter | Linear correlation with staying |
-|---|---|
-| Failed outgoing calls | +0.118 |
-| Sessions sending more than they receive | +0.109 |
-| Near-empty sessions | +0.091 |
-| Packet loss | +0.056 |
-| Call setup failure (all calls) | +0.046 |
-| Page response time | −0.023 |
-| Home-site network score (radio KPIs and incidents) | −0.028 |
-| Call drop rate | −0.040 |
-| Retransmission | −0.047 |
-| Stalls | −0.056 |
-| Round-trip time | −0.070 |
-| Throughput | −0.076 |
-
-Customers who left in November were not the customers with the slowest network. At equal product, offer,
-tenure and traffic, their throughput and latency were no worse than those of customers who stayed. What they
-had more of is calls that do not connect and sessions that open and bring nothing back.
-
-**Quality parameters stay in the score, in their natural direction, at a small weight.** A slower network is
-never scored as better. Their thresholds are the organisers' and the brief's, not ours, and most customers
-pass them, which is itself a finding: on the official thresholds, radio quality is good for most customers
-and does not tell churners apart.
-
-## What the score says to each team
-
-- **Customer care**: a low score with low notes on parameters 1 to 3 is a line that does not work for the
-  customer, whatever the radio shows. These are the customers to call first.
-- **Network**: notes 4 to 8 are the radio part. A site whose customers are low on these and fine on 1 to 3 has
-  a quality problem; the reverse points away from the radio (credit, barring, device, configuration).
-- **Marketing**: the completion parameters are partly commercial. A prepaid line without credit fails its
-  outgoing calls; a suspended box opens sessions that return nothing. The score therefore sees the customer's
-  experience of the service as a whole, not only of the radio. This is stated, not hidden: it is the part of
-  the experience that precedes churn.
-
-## Results
-
-| Version | Linear (Pearson) | Rank (Spearman) | Note |
+| Level | Configuration | What it adds | Public linear |
 |---|---|---|---|
-| v1: table above, evidence from 20 sessions or 5 calls, shares as measured | 0.1485 | 0.1463 | |
-| **v2: cautious shares, evidence from 5 sessions or 3 calls** | **0.1458** | **0.1549** | selected as final |
-| v2 turned into a position within product and usage band | 0.1168 | 0.1247 | rejected |
+| 1. SmartCare formula | `qoe_formula_f5.yaml` | completion of calls and sessions, timing of use; fixed thresholds and weights | 0.3038 |
+| 2. + BSS state | `qoe_formula_h12.yaml` | the customer's October state crossed with November silence; still fixed weights, no model | 0.6327 |
+| 3. + two trained models | `qoe_formula_h30.yaml` | T1 churn model on the October row; SmartCare signature of the inactive state | 0.6875 |
+| 4. Final | `qoe_formula.yaml` | level 3 averaged, half and half, with one model trained on both sources | 0.6962 |
 
-Public part of the hub (30 % of the hidden set). v2 is the version in the repository.
+If the jury wants a formula with no trained model, level 2 is the one to read: every term is a threshold on a
+measured quantity and every weight is written in the file.
+
+## The formula (levels 1 to 3)
+
+```
+note(term)  = 100 at the "good" value or better, 0 at the "bad" value or worse, straight line in between
+score       = sum(weight x note) / sum(weight)        over the terms measured for the customer
+```
+
+- A term is measured when the customer has at least 5 data sessions (data terms) or 3 calls (voice terms) in the
+  SmartCare window. A term that is not measured gives its weight to the others. Nothing measured: neutral score, 50.
+- Shares are read with caution when attempts are few:
+  `share used = (failures + 20 x average share of the product) / (attempts + 20)`.
+- "Position" terms take the customer's rank among the customers of the same product (0 to 100) in place of a fixed
+  threshold, because the two products do not live on the same scale.
+- A customer who cannot churn in November (mobile line already inactive in October, box not billed in October) is
+  placed at the top of the scale: the score is read against November churn, which cannot happen to them.
+- Maxbox scores are spread 1.5 times wider around their mean and set 10 points below mobile, as measured on the
+  labelled rehearsal described below.
+
+## Terms and weights of level 3
+
+Total weight 3,046. By block:
+
+| Block | Weight | Share | Terms |
+|---|---|---|---|
+| Quality and use seen in SmartCare | 176 | 5.8 % | outgoing calls failing on the customer's side (22) and in the network (18); calls ended by the network platform (26); connected hours and sessions that deliver something (13, 10); requests that get an answer (10); volume per connected hour (10); packet loss (5); session duration (3); staying on the same cells (3); days seen between first and last day (28); hours seen per day and share of days seen, mobile (14, 14) |
+| Timing inside the window | 80 | 2.6 % | share of calls, outgoing calls and data sessions made in November (12, 18, 15); day of the first outgoing call (9); first day with data (18); days the box was seen (8) |
+| October state crossed with November silence | 960 | 31.5 % | mobile, active in October and then: no completed call and no real data session in November (300), few such days (150), few days with a successful outgoing call (150), no outgoing call (60), few days with data (60), no call at all (40), nothing in November but back in December (100); Maxbox, billed in October and box only seen after the first December days (100) |
+| Contacts in November, Maxbox | 230 | 7.6 % | a cancellation contact (150); contacts that are not technical (80) |
+| T1 churn model | 600 | 19.7 % | the T1 panel model applied to the October row: note = 100 x (1 - p^(1/4)), p = probability of churning in November |
+| SmartCare signature of the inactive state | 1,000 | 32.8 % | a classifier on SmartCare parameters only, trained to tell lines whose October state is known to be inactive from active ones; note = 100 x (1 - signature) |
+
+What the blocks say, plainly: network quality as SmartCare measures it explains little of November churn (level 1,
+0.30). What explains it is whether the line is still in use, and the three large blocks are three ways of reading
+that: fixed rules, the churn model on BSS, and a learnt pattern on SmartCare.
+
+## The second half of the final score
+
+`models/qoe_formula/joint.py` trains one model per product on both sources together, on a complete labelled
+rehearsal one month earlier:
+
+- the customers of the T3 list are the T1 training customers, so for each we know the BSS state at the end of
+  September, the SmartCare records, and whether they churned in October;
+- inputs: 181 BSS columns of the row, the T1 churn score, 109 SmartCare parameters, and counts of customer-service
+  contacts during the month in question;
+- it is then applied one month later (October row, churn in November). Every customer is scored only by models that
+  never saw that customer, since the rehearsal customers and the scored customers are the same people;
+- note = 100 x (1 - risk^(1/4)), with the same Maxbox alignment as the formula.
+
+Nothing in this half was chosen on the hub. Alone it scores 0.6719 to 0.6742 in public.
+
+```
+final score = 0.5 x formula score (level 3) + 0.5 x joint-model score
+```
+
+## Checks
+
+Rehearsal, scored the way the hub scores (churners matched one to one with non-churners of the same product, offer,
+tenure band and traffic bands; 61,024 customers able to churn and seen in SmartCare, 827 churned in October; linear
+correlation on out-of-fold predictions, mean of 20 matchings):
+
+| Score | All | Mobile | Maxbox |
+|---|---|---|---|
+| T1 churn score alone | 0.596 | 0.646 | 0.404 |
+| Churn score + SmartCare signature, fixed weights (stand-in for the formula) | 0.632 | 0.689 | 0.410 |
+| Joint model | 0.639 | 0.690 | 0.468 |
+| Half and half | 0.646 | 0.698 | 0.462 |
+
+The share of one half is the top of a flat curve (0.642 at one quarter, 0.645 at three quarters).
+
+Public scores of the files around the final: `t3_avg35` 0.6983, `t3_avg50` 0.6962, `t3_h32` 0.6948. One public
+score moves by about 0.02 by chance, so these three are equal; the half-and-half file was chosen because it leans
+least on the half whose weights were adjusted across hub uploads.
 
 ## Limits, stated plainly
 
-- **How the weights were informed.** November churn is not in our data. The direction and rough size of each
-  parameter's link with churn come from single-parameter uploads to the hub, listed in `docs/findings.md`.
-  The weights are round numbers set once from that reading and from the ETSI structure; they were not
-  optimised. The private 70 % of the hidden set has not been seen.
-- **Small effects.** The best single parameter correlates at 0.12 and the formula at 0.15. Experience measured
-  on the network explains a small part of churn. This is consistent with our churn model, where the network
-  history of the home site adds nothing to the prediction.
-- **Coverage.** 50 % of the 109,465 customers have enough SmartCare evidence to be scored from measurements
-  (Maxbox 76 %, mobile 44 %). The others get the neutral score.
-- **Window.** Data sessions exist from 22 November to 10 December and calls from 12 November to 9 December.
-  For a customer who churned in November, part of what is measured comes after the churn month.
+- Most of the signal is "is this line still used", not "is the experience good". A score read against churn rewards
+  that. The quality terms are kept and documented, with a small weight, because their link with churn is small.
+- Levels 3 and 4 contain trained models. The organisers' message of 14 December allows every source and method;
+  level 2 remains available as the formula with no model.
+- The weights of level 3 were adjusted with public scores (about thirty uploads). The joint model and the share of
+  each half were not.
+- In the rehearsal SmartCare is seen one to two months after the churn month; in the real task, during and just
+  after it. The patterns of a line that stopped are the same kind, only fresher.
+- Maxbox is the weak side (0.40 to 0.47 on the rehearsal against 0.65 to 0.70 for mobile).
+
+## Reproduce
+
+```bash
+$PY -m models.qoe_formula.params          # parameters per customer
+$PY -m models.churn.predict               # T1 panel model on the October row
+$PY -m models.qoe_formula.signature       # SmartCare signature of the inactive state
+$PY -m models.qoe_formula.joint           # joint model -> features/qoe_joint2.parquet
+$PY -m models.qoe_formula.score --name t3_final   # config/qoe_formula.yaml -> identical to t3_avg50.csv
+```
+
+The last command also writes the table `marts/qoe_formula_score.parquet`: one row per customer with the note of
+every term, `formula_score`, `joint_score` and the final `score`.

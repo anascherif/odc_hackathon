@@ -10,7 +10,7 @@ The T3 formula, parameter by parameter, is in [`docs/qoe_formula.md`](docs/qoe_f
 
 - Data stays on the workspace. The repository holds code, configuration and aggregate figures only.
 - Every task has a file that follows the original rules (T1: nothing after 30 September for test customers; T2: only
-  information dated before the contact; T3: a formula with fixed thresholds and weights, no trained model).
+  information dated before the contact; T3: a formula with fixed thresholds and weights, no trained model; the final files go further, as the organisers' message of 14 December allows).
 - After the organisers' message of 14 December ("everything is allowed, the objective is to get the best score") we
   also built variants that use later-dated data and trained models. They are separate commands and separate files,
   and each says in its header what it uses.
@@ -70,6 +70,10 @@ days, hours that deliver nothing, near-empty sessions), validated by folds of tr
 |---|---|---|
 | `t1_churn.csv` (to September) | 0.518 | 0.5557 |
 | `t1_churn_later_ensemble.csv` | 0.615 | 0.6430 |
+| `t1_blend_50_50.csv` (chosen as final) | not measured | 0.6542 |
+
+The final file is the rank average, half and half, of `t1_churn_later_ensemble.csv` and of the second team model
+(`t1_v13_unified_1seed.csv`, built on the teammates' branch, public 0.6496). The two rankings agree at 0.94.
 
 ## 3. T2 · Typology of a contact
 
@@ -99,22 +103,23 @@ counts of the customer's own typed contacts, and a whole-year site window of oth
 
 ```bash
 $PY -m models.qoe_formula.params                       # parameters per customer (SmartCare, home-site network, October BSS state)
-$PY -m models.qoe_formula.score                        # fixed-weight SmartCare formula, config/qoe_formula.yaml -> t3_qoe_score.csv
-# variants that go beyond the brief (labelled as such in their configuration files)
 $PY -m models.churn.predict                            # T1 panel model on the October row: risk of churning in November
 $PY -m models.qoe_formula.signature                    # SmartCare signature of the inactive state, learnt on known October states
-$PY -m models.qoe_formula.score --config qoe_formula_h30.yaml --name t3_h30
+$PY -m models.qoe_formula.joint                        # one model on both sources, trained on a labelled rehearsal one month earlier
+$PY -m models.qoe_formula.score --name t3_final        # config/qoe_formula.yaml -> identical to t3_avg50.csv, the file chosen as final
 ```
 
-Three levels, each a strict superset of the one before, so the jury can take the one that fits the brief:
+Four levels, each containing the one before, so the jury can take the one that fits the brief:
 
-| Level | File / configuration | What it contains | Public linear |
+| Level | Configuration | What it contains | Public linear |
 |---|---|---|---|
 | SmartCare formula, fixed weights, no model | `qoe_formula_f5.yaml` | completion, timing of use | 0.3038 |
 | + BSS terms, still fixed weights, no model | `qoe_formula_h12.yaml` | October state of the customer, weights from a labelled rehearsal | 0.6327 |
-| + two trained models | `qoe_formula_h30.yaml` (`h31`: the two models alone) | T1 churn model on October, SmartCare signature of the inactive state | 0.6875 (0.6662) |
+| + two trained models | `qoe_formula_h30.yaml` | T1 churn model on October, SmartCare signature of the inactive state | 0.6875 |
+| Final: averaged with the joint model | `qoe_formula.yaml` | half the level above, half one model trained on BSS and SmartCare together | 0.6962 |
 
-`docs/qoe_formula.md` describes the fixed-weight formula; `docs/findings.md` has every step, including the ones that failed.
+[`docs/qoe_formula.md`](docs/qoe_formula.md) describes every term, the checks and the limits; `docs/findings.md` has
+every step, including the ones that failed. `qoe_formula_v2.yaml` is the first formula (public 0.1458).
 
 ## 5. Checks
 
