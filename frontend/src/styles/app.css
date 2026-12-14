@@ -134,7 +134,7 @@ em { font-style: normal; color: var(--text); }
 .nv-head .caption { font-size: 13px; color: var(--text-2); margin-top: 4px; }
 
 /* Page entrance: sections rise once, staggered. Nothing loops. */
-.nv-main > *, .nv-main > .row > * { animation: rise .5s var(--ease) both; }
+.nv-main > *, .nv-main > .row > * { animation: rise .5s var(--ease) backwards; } /* not "both": a filled animation keeps a stacking context for good and buries popups under the next block */
 .nv-main > *:nth-child(2), .nv-main > .row > *:nth-child(2) { animation-delay: .05s; }
 .nv-main > *:nth-child(3) { animation-delay: .1s; }
 .nv-main > *:nth-child(4) { animation-delay: .15s; }
@@ -381,6 +381,7 @@ code, .code { font-family: var(--mono); font-size: 12px; background: rgba(255,25
 .nv-tabs2 button.on { color: var(--text); border-bottom-color: var(--orange); }
 .nv-tabs2 button.on .icon { color: var(--orange); }
 .nv-tabs2 .icon { font-size: 18px; }
+.nv-tabs2 button.on .nv-glyph { color: var(--orange); }
 details summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
 details summary::marker { color: var(--muted); }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -1194,7 +1195,7 @@ html[data-theme="light"] .nv-ts-code .t-l { color: #6e56cf; }
 .nv-insights-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(212px, 1fr)); gap: 12px; }
 .nv-insight { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; transition: border-color .2s var(--ease), transform .2s var(--ease); }
 .nv-insight:hover { border-color: var(--line-2); }
-.nv-insight { animation: nv-rise .4s var(--ease) both; animation-delay: calc(var(--k, 0) * 50ms); }
+.nv-insight { animation: nv-rise .4s var(--ease) backwards; animation-delay: calc(var(--k, 0) * 50ms); }
 @keyframes nv-rise { from { opacity: 0; transform: translateY(8px); } }
 .nv-insight .fig { font-size: 30px; font-weight: 600; letter-spacing: -.035em; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nv-insight .fig small { font-size: 13px; color: var(--muted); font-weight: 500; letter-spacing: 0; margin-left: 3px; }

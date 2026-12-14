@@ -13,6 +13,7 @@ import SortTable from '@/components/lists/SortTable';
 import Quadrant, { QUADRANTS } from '@/components/charts/Quadrant';
 import ZonePanel from '@/components/panels/ZonePanel';
 import How from '@/components/ui/How';
+import Glyph from '@/components/ui/Glyph';
 import { useToast } from '@/components/ui/Toast';
 
 export default function Priorities() {
@@ -59,8 +60,8 @@ export default function Priorities() {
           <button type="button" className="btn-close" aria-label="Close panel" onClick={() => setSite(null)} />
         </div>
         <div className="nv-tabs2" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'twin'} className={tab === 'twin' ? 'on' : ''} onClick={() => nav({ tab: 'twin' })}><span className="icon">science</span>Digital twin</button>
-          <button type="button" role="tab" aria-selected={tab === 'site'} className={tab === 'site' ? 'on' : ''} onClick={() => nav({ tab: 'site' })}><span className="icon">cell_tower</span>Site</button>
+          <button type="button" role="tab" aria-selected={tab === 'twin'} className={tab === 'twin' ? 'on' : ''} onClick={() => nav({ tab: 'twin' })}><Glyph name="twin" size={18} stroke={1.7} />Digital twin</button>
+          <button type="button" role="tab" aria-selected={tab === 'site'} className={tab === 'site' ? 'on' : ''} onClick={() => nav({ tab: 'site' })}><Glyph name="network" size={18} stroke={1.7} />Site</button>
         </div>
         {tab === 'twin' ? <TwinPanel key={site} site={site} onToast={notify} /> : <ZonePanel key={site} level="site" id={site} onClose={() => setSite(null)} onToast={notify} />}
       </>

@@ -16,6 +16,8 @@ const P = {
   device: <><rect x="3.8" y="3.5" width="8.4" height="15.5" rx="2" /><path d="M7 16h2" /><rect x="14.3" y="10.5" width="6.4" height="8.5" rx="1.6" /><path d="M17.5 13.2v.01M16.5 16.3h2" /></>,
   customer_side: <><path d="M4.5 14.5V12a7.5 7.5 0 0 1 15 0v2.5" /><rect x="3.5" y="13" width="3.8" height="5.6" rx="1.4" /><rect x="16.7" y="13" width="3.8" height="5.6" rx="1.4" /><path d="M18.6 18.6c0 1.6-1.3 2.6-3 2.6H13" /></>,
   low_usage: <><path d="M4.6 17.2a8 8 0 1 1 14.8 0" /><path d="m12 13.4-4.3-2.6" /><circle cx="12" cy="13.4" r="1.3" /><path d="M7 20h10" /></>,
+  // the digital twin: a model of the site, one face lit
+  twin: <><path d="M12 3.4 19.4 7.7v8.6L12 20.6l-7.4-4.3V7.7z" /><path d="M4.6 7.7 12 12l7.4-4.3M12 12v8.6" /><path d="M12 12l7.4-4.3v8.6L12 20.6z" fill="currentColor" fillOpacity=".22" stroke="none" /></>,
   undetermined: <><circle cx="12" cy="12" r="8.4" strokeDasharray="2.6 2.9" /><path d="M9.9 9.7a2.2 2.2 0 1 1 3.1 2c-.6.3-1 .8-1 1.4v.4" /><circle cx="12" cy="16.4" r=".35" /></>,
 };
 
