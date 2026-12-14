@@ -25,7 +25,7 @@ TABLES = ["customer_scores", "dim_site", "kpi_site", "complaints", "timeline_nat
 REAL_EXTRA = ["priority_sites", "site_quadrant", "silent_sufferers", "complaint_check", "device_effects",
               "qos_site_week", "qos_site_day", "churn_scores", "forecast_site_day", "quality_report",
               "complaint_flags", "complaint_kpi_month", "event_effects", "trajectories", "bad_starts", "timeline_national", "cx_kpi_pred",
-              "inv_cells", "incidents", "incidents_sites", "forecast_backtest_site"]
+              "inv_cells", "incidents", "incidents_sites", "forecast_backtest_site", "behaviour_month"]
 
 _con = None
 _lock = threading.Lock()

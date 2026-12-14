@@ -99,11 +99,26 @@ export function OverviewSkeleton() {
   );
 }
 
+/** The customers table as the CRM draws it: checkbox, avatar and reference, tags, owner, figures, meter, bars, date. */
 export function CustomersSkeleton() {
+  const cols = [180, 230, 130, 50, 110, 110, 60, 70, 170, 30];
   return (
-    <Wrap label="Loading the customers">
-      <div className="sk-row" style={{ justifyContent: 'space-between', margin: '4px 0 14px' }}><Bone w={130} h={13} /><div className="sk-row" style={{ gap: 18 }}><Bone w={200} h={13} /><Bone w={230} h={13} /></div></div>
-      <div className="sk-card" style={{ padding: 0 }}><SkTable rows={10} cols={[1, 1.5, 1.2, 2.6, 1]} /></div>
+    <Wrap label="Loading the customers" className="sk-crm">
+      <div className="sk-crm-row head">{cols.map((w, i) => <Bone key={i} w={Math.min(w, i === 0 ? 90 : 70)} h={10} />)}</div>
+      {Array.from({ length: 12 }, (_, r) => (
+        <div key={r} className="sk-crm-row" style={{ '--k': r }}>
+          <span className="sk-row" style={{ gap: 20, width: cols[0] }}><Bone w={16} h={16} r={4} /><span className="sk-row" style={{ gap: 8 }}><Circle d={20} /><Bone w={72} h={12} /></span></span>
+          <span className="sk-row" style={{ gap: 3, width: cols[1] }}><Bone w={92} h={22} r={11} /><Bone w={84} h={22} r={11} /></span>
+          <span className="sk-row" style={{ gap: 6, width: cols[2] }}><Circle d={20} /><Bone w={84} h={12} /></span>
+          <Bone w={14} h={12} />
+          <Bone w={70} h={12} />
+          <span className="sk-row" style={{ gap: 8 }}><Bone w={74} h={14} r={2} /><Bone w={20} h={12} /></span>
+          <Bone w={30} h={12} />
+          <span className="sk-row" style={{ gap: 1, alignItems: 'flex-end', height: 14 }}>{[6, 9, 12, 10, 8, 12, 14, 11, 9, 13, 7].map((h, i) => <Bone key={i} w={4} h={h} r={1} />)}</span>
+          <span className="sk-row" style={{ gap: 6, width: cols[8] }}><Bone w={14} h={14} r={3} /><Bone w={44} h={12} /><Bone w={60} h={12} /></span>
+          <Bone w={16} h={4} r={2} />
+        </div>
+      ))}
     </Wrap>
   );
 }

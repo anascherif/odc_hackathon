@@ -3,6 +3,7 @@ import 'boosted/dist/css/boosted-utilities.min.css';
 import '@/styles/app.css';
 import '@/styles/overview.css';
 import '@/styles/skeleton.css';
+import '@/styles/crm.css';
 import { Chart as ChartJS } from 'chart.js';
 import { useEffect } from 'react';
 import { FilterProvider } from '@/state/filters';

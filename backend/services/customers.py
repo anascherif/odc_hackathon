@@ -1,7 +1,7 @@
 """Customer scorecard and target lists. The msisdn token leaves this module only in card() (T4 brief); lists never carry it."""
 import json
 
-from ..deps import query, query_one
+from ..deps import available_tables, query, query_one
 from .common import PRESETS, Filters, grid_label
 
 LIST_COLUMNS = """customer_ref, product, offer_name, gouvernorat, ville, home_site, state,
@@ -23,15 +23,42 @@ def gravity(qoe):
 def list_customers(f: Filters, sort="priority", limit=50, offset=0):
     where, params = f.where("customer_ref IS NOT NULL")
     total = query_one(f"SELECT count(*) AS n FROM customer_scores WHERE {where}", params)["n"]
-    rows = query(f"""SELECT {LIST_COLUMNS} FROM customer_scores WHERE {where}
+    rows = query(f"""SELECT msisdn, {LIST_COLUMNS} FROM customer_scores WHERE {where}
                      ORDER BY {SORTS.get(sort, SORTS['priority'])} LIMIT ? OFFSET ?""",
                  params + [limit, offset])
+    _row_history(rows)
     for r in rows:
         r["grid_label"] = grid_label(r["global"])
+        r.pop("msisdn", None)
     preset = PRESETS.get(f.preset)
     return {"total": total, "rows": rows, "sort": sort,
             "rule": "P = value over 12 months × churn probability × (1 + gravity)",
             "preset": {"id": f.preset, **{k: preset[k] for k in ("name", "action")}} if preset else None}
+
+
+TREND_MONTHS = [202600 + m for m in range(1, 12)]  # January to November, the months behaviour_month covers
+
+
+def _row_history(rows):
+    """Per row: the behaviour score month by month (the table's trend) and the customer's latest contact.
+    Looked up by token inside the query only; the token itself is dropped before the rows leave the module."""
+    ids = [r["msisdn"] for r in rows if r.get("msisdn")]
+    trend, last = {}, {}
+    if ids:
+        marks = ", ".join("?" * len(ids))
+        if "m_behaviour_month" in available_tables():
+            for t in query(f"""SELECT msisdn, list(struct_pack(m := month, b := behaviour)) AS pts
+                               FROM m_behaviour_month WHERE msisdn IN ({marks}) GROUP BY 1""", ids):
+                by = {p["m"]: p["b"] for p in t["pts"]}
+                trend[t["msisdn"]] = [None if by.get(m) is None else round(by[m], 1) for m in TREND_MONTHS]
+        for c in query(f"""SELECT msisdn, count(*) AS n, max(creation_date) AS at, arg_max(family, creation_date) AS family
+                           FROM complaints WHERE msisdn IN ({marks}) GROUP BY 1""", ids):
+            last[c["msisdn"]] = c
+    for r in rows:
+        c = last.get(r.get("msisdn"))
+        r["trend"] = trend.get(r.get("msisdn"))
+        r["contacts"] = c["n"] if c else 0
+        r["last_contact"] = {"date": str(c["at"])[:10], "family": c["family"]} if c else None
 
 
 def _peer_mean(sql, params):
@@ -50,6 +77,9 @@ def card(ref):
         return None
     msisdn = c.pop("msisdn")
     c["token"] = msisdn
+    hist = {"msisdn": msisdn}
+    _row_history([hist])
+    c["trend"] = hist["trend"]
     # Churn model explanation (M2): top features pushing this customer's risk up. Not a cause.
     try:
         c["churn_reasons"] = json.loads(c.get("churn_reasons") or "[]")
@@ -98,5 +128,6 @@ def _evidence_lines(c, site, device):
     if device["mean_qoe"] is not None:
         lines.append(f"Same device ({c['device_model']}) on other sites: mean QoE {device['mean_qoe']}/100 "
                      f"({device['n']} customers).")
-    lines.append(f"Home-site network score (QoS): {c['qos']}/100.")
+    if c["qos"] is not None:
+        lines.append(f"Home-site network score (QoS): {round(c['qos'], 1)}/100.")
     return lines

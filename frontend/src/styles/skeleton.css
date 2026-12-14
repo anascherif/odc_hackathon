@@ -59,3 +59,8 @@ html:not([data-theme="light"]) .sk::after { background: linear-gradient(90deg, t
 /* the map's own overlay, while MapLibre and the boundaries load: the map skeleton, fading out when ready */
 .nv-netvision .loading-overlay.sk-mapover { display: block; background: var(--card-2); }
 .sk-mapover .sk-map { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; background: transparent; }
+/* customers table (CRM layout) */
+.sk-crm { display: flex; flex-direction: column; gap: 0 !important; padding: 0 !important; }
+.sk-crm-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 42px; padding: 0 12px; border-bottom: 1px solid var(--c-border, var(--line)); }
+.sk-crm-row.head { height: 38px; }
+.sk-crm-row > * { flex: none; }
