@@ -36,7 +36,7 @@
   --ease: cubic-bezier(.22, 1, .36, 1);
 
   --side: 72px;
-  --head: 56px;
+  --head: 48px;
   --panel: 460px;
 
   --sans: 'Inter', 'Helvetica Neue', 'Segoe UI', system-ui, sans-serif;
@@ -125,7 +125,7 @@ em { font-style: normal; color: var(--text); }
 .nv-select::after { content: 'expand_more'; font-family: 'Material Symbols Outlined'; position: absolute; right: 7px; font-size: 16px; color: var(--muted); pointer-events: none; }
 
 .nv-body { margin-left: var(--side); display: flex; align-items: flex-start; }
-.nv-main { flex: 1; min-width: 0; padding: 24px 28px 56px; }
+.nv-main { flex: 1; min-width: 0; padding: 14px 28px 56px; }
 .nv-side { width: var(--panel); flex: none; position: sticky; top: var(--head); height: calc(100vh - var(--head)); overflow-y: auto; padding: 22px 22px 40px; background: var(--bg-2); border-left: 1px solid var(--line); animation: slidein .32s var(--ease); }
 @keyframes slidein { from { transform: translateX(20px); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -1593,3 +1593,25 @@ html[data-theme="light"] .nv-composer { background: rgba(0, 0, 0, .045); }
 .nv-cause-why dt { font-size: 12.5px; font-weight: 600; color: var(--text); display: flex; align-items: center; margin-bottom: 2px; }
 .nv-cause-why dd { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
 .nv-how-body .nv-cause-why { grid-template-columns: 1fr; margin: 0; gap: 9px; }
+
+/* Digital twin panel: the verdict first, plain text instead of grey captions */
+.nv-twin-verdict { margin-bottom: 14px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--orange) 45%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--orange) 8%, transparent); color: var(--text); }
+.nv-twin-verdict.soft { border-color: var(--line-2); background: none; }
+.nv-twin-verdict strong { display: block; margin-bottom: 6px; font-size: 16px; font-weight: 650; }
+.nv-twin-verdict p { margin: 0 0 6px; font-size: 14px; line-height: 1.45; }
+.nv-twin-verdict .cvx-btn { margin-top: 6px; }
+.nv-twin-note { margin: 6px 0 10px; font-size: 13.5px; line-height: 1.45; color: var(--text); }
+.nv-fix .gain { font-size: 13px; color: var(--text); }
+.nv-twin-kpi .lbl { color: var(--text); }
+.nv-twin-cells { margin-bottom: 6px; }
+.nv-twin-cells .cvx-cell .lbl { font-size: 13.5px; }
+.nv-twin-cells .cvx-cell .val strong { font-size: 24px; }
+
+/* Ask AI: a round orange key at the bottom right, hidden while the drawer (also on the right) is open */
+.nv-askbtn { left: auto; right: 24px; bottom: 24px; width: 56px; height: 56px; color: #000; background: var(--orange); box-shadow: 0 0 0 1px var(--orange), 0 10px 28px rgba(255, 121, 0, .35); transition: transform .18s ease, opacity .18s ease, box-shadow .15s ease; }
+html[data-theme="light"] .nv-askbtn { background: var(--orange); box-shadow: 0 0 0 1px var(--orange), 0 10px 26px rgba(255, 121, 0, .3); }
+.nv-askbtn:hover, html[data-theme="light"] .nv-askbtn:hover { box-shadow: 0 0 0 4px rgba(255, 121, 0, .22), 0 12px 30px rgba(255, 121, 0, .4); }
+.nv-askbtn.on { opacity: 0; transform: scale(.6); pointer-events: none; }
+.nv-askbtn .nv-askbtn-arc { color: #000; }
+.nv-askbtn .nv-dock-tip { left: auto; right: calc(100% + 12px); }
+.nv-shell:has(.crm-page) .nv-askbtn, body:has(.crm-page) .nv-askbtn { bottom: 68px; }

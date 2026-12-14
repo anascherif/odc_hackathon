@@ -8,7 +8,7 @@ export default function Layout({ title, side, filters = true, mainClass = '', ch
   return (
     <>
       <Head><title>{title ? `${title} · NetVision` : 'NetVision'}</title></Head>
-      <TopBar title={title} />
+      <TopBar />
       {filters && <FilterBar />}
       <div className="nv-body">
         <main className={`nv-main${mainClass ? ` ${mainClass}` : ''}`}>{children}</main>

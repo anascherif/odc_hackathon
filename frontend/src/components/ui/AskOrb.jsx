@@ -13,7 +13,7 @@ export default function AskOrb({ onClick, busy = false, open = false, label = 'A
       aria-label={`${label} (${keys})`} aria-expanded={open} aria-keyshortcuts="Control+J Meta+J"
       initial="rest" animate="rest" whileHover="hover" whileTap="tap"
       onPointerEnter={() => setTip(true)} onPointerLeave={() => setTip(false)} onFocus={() => setTip(true)} onBlur={() => setTip(false)}>
-      <SparkIcon busy={busy} size={20} />
+      <SparkIcon busy={busy} size={24} />
       {busy && (
         <svg className="nv-askbtn-arc" viewBox="0 0 48 48" aria-hidden="true">
           <circle cx="24" cy="24" r="22.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="22 120" />
@@ -21,7 +21,7 @@ export default function AskOrb({ onClick, busy = false, open = false, label = 'A
       )}
       <AnimatePresence>
         {tip && !open && (
-          <motion.span className="nv-dock-tip" aria-hidden="true" initial={{ opacity: 0, x: -3 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}
+          <motion.span className="nv-dock-tip" aria-hidden="true" initial={{ opacity: 0, x: 3 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}
             transition={{ duration: 0.12 }}>{label}<kbd>{keys}</kbd></motion.span>
         )}
       </AnimatePresence>

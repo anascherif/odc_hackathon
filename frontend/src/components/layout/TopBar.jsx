@@ -36,30 +36,23 @@ function DockItem({ href, label, icon, active }) {
 
 export function Sidebar() {
   const router = useRouter();
-  const { meta } = useFilters();
-  const down = meta?.error;
   return (
     <aside className="nv-sidebar">
       <Link href="/" className="nv-logo" aria-label="NetVision home" title="NetVision CX Pulse"><LogoMark /></Link>
       <nav className="nv-dock" aria-label="Views">
         {TABS.map(([href, label, icon]) => <DockItem key={href} href={href} label={label} icon={icon} active={router.pathname === href} />)}
       </nav>
-      {meta && <div className="nv-side-foot" title={down ? 'The API does not answer' : 'The API answers'}><span className="nv-pulse" style={down ? { background: 'var(--bad)' } : null} />{down ? 'Offline' : 'Online'}</div>}
     </aside>
   );
 }
 
-export default function TopBar({ title }) {
+export default function TopBar() {
   const { meta } = useFilters();
   const [mac, setMac] = useState(false);
   useEffect(() => { setMac(/Mac|iPhone|iPad/.test(navigator.platform)); }, []);
   const open = () => window.dispatchEvent(new CustomEvent('nv:palette'));
   return (
     <header className="nv-header">
-      <div className="nv-title">
-        <span className="eyebrow">CX Pulse</span>
-        <span className="name">{title}</span>
-      </div>
       <div className="grow" />
       {meta && !meta.error && meta.data_mode !== 'real' && <span className="nv-mock" title="Generated data with the real schema">Mock data</span>}
       {meta?.error && <span className="nv-mock err">API unreachable</span>}
